@@ -280,7 +280,7 @@ export class CollectPage extends Page {
     at(frame, 0, 40);
     const art = img(cell, `card/${sp.id}`, 140, 140, 'art');
     at(art, 0, 40);
-    // 名牌几乎和格子一样宽（格子 224）：生物名字号不缩，英文名都按能放 200 起的（放不下就精简文字）
+    // 名牌几乎和格子一样宽（格子 224）：卡名字号不缩，英文名都按能放 200 起的（放不下就精简文字）
     const plate = slice(cell, 'kit/capsule', 216, 52, 'plate');
     at(plate, 0, -58);
     if (owned > 0) {

@@ -138,7 +138,7 @@ export function markTip(save: SaveData, key: string): void {
   save.seenTips[key] = true;
 }
 
-/** 头像换成收藏里的生物：只能选已经拥有的卡；传空串恢复平台头像。成功返回 true（docs/01） */
+/** 头像换成收藏里的卡面：只能选已经拥有的卡；传空串恢复平台头像。成功返回 true（docs/01） */
 export function setAvatar(save: SaveData, cardId: string): boolean {
   if (cardId === '') {
     delete save.avatar;
@@ -149,7 +149,7 @@ export function setAvatar(save: SaveData, cardId: string): boolean {
   return true;
 }
 
-/** 当前头像用的生物 id；空串 = 平台头像 */
+/** 当前头像用的收藏卡 id；空串 = 平台头像 */
 export function avatarOf(save: SaveData): string {
   const id = save.avatar ?? '';
   return id && save.cards[id] > 0 ? id : '';

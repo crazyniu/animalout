@@ -10,10 +10,9 @@ client/assets/scripts 里字符串字面量中的汉字（core/ 除外；少数�
 引擎适配层对下载来的 TTF 调 wx.loadFont 失败时会静默退回 Arial，界面就全成了系统字体。
 
 用法: ./run.sh font-subset [--src 原字体.ttf] [--out 输出.ttf]
-字体是荆南麦圆体（ 从五款里选的：原来的资源圆体太像系统字体，没有游戏感；
-先选了荆南波波黑，看着像加粗的普通字，改成这款）。不带 --src 时用 art/raw/fonts/KNMaiyuan-Regular.ttf（不进仓库；
+字体是荆南麦圆体（从五款里选的：资源圆体太像系统字体、没有游戏感，荆南波波黑看着像加粗的普通字）。不带 --src 时用 art/raw/fonts/KNMaiyuan-Regular.ttf（不进仓库；
 没有就从 https://github.com/maoken-fonts/KNMaiyuan/releases 下载 KNMaiyuan-Regular.ttf 放过去，OFL 许可）。
-这款字的字形偏小、偏低：裁完按比例放大到汉字高 0.93 个字号（和原来的资源圆体一样大），
+这款字的字形偏小、偏低：裁完按比例放大到汉字高 0.93 个字号（和资源圆体一样大），
 再整体上移到汉字中心对准 Cocos 的节点中心（见 normalize()）。
 需要 fonttools 与 brotli：pip install fonttools brotli（Linux 上建议装进虚拟环境）。
 """

@@ -12,7 +12,7 @@ import { cardName } from '../ui/popups';
 import { Scroller } from '../ui/scroll';
 import { ui } from '../ui/shell';
 
-/** 头像图：换过生物就是生物图，否则是默认头像 */
+/** 头像图：换过就是那张收藏卡的卡面，否则是默认头像 */
 export function avatarPath(): string {
   const id = PlayerData.avatarOf(App.save.data);
   return id ? `card/${id}` : 'icon/avatar';
@@ -62,7 +62,7 @@ export function profilePopup(): void {
   });
 }
 
-/** 选头像：已拥有的收藏生物网格 + 第一格「默认」 */
+/** 选头像：已拥有的收藏卡网格 + 第一格「默认」 */
 function avatarPicker(): void {
   const s = App.save.data;
   const owned = App.config.cards.filter((sp) => (s.cards[sp.id] ?? 0) > 0);

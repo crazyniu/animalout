@@ -61,7 +61,7 @@ export const INK = {
 
 const ON_DARK: Ink = { text: COLOR.white, accent: COLOR.yellow, glyph: null, outline: COLOR.navy };
 const ON_LIGHT: Ink = { text: INK.ink, accent: INK.amber, glyph: hex('#3F8DFF'), outline: null };
-/** 平面的彩色部件（的新设计）：白字不描边，下面压一道和部件下边同色的实色 */
+/** 平面的彩色部件：白字不描边，下面压一道和部件下边同色的实色 */
 const flatInk = (o: string, accent: Color = COLOR.white): Ink => ({ text: COLOR.white, accent, glyph: null, outline: null, depth: hex(o) });
 const ON_GREEN = flatInk('#268F1B');
 const ON_BLUE = flatInk('#1E55C4');

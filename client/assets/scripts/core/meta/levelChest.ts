@@ -88,7 +88,7 @@ function roll(save: SaveData, eco: EconomyConfig, species: CardDef[], challenge:
   return res;
 }
 
-// ---------------------------------------------------------------- 卡藏在关卡里（稀客）
+// ---------------------------------------------------------------- 卡藏在关卡里
 
 /**
  * 开局先定好这关的宝箱开出什么（docs/01，收藏卡要在关卡里出现）。不改存档。
@@ -98,7 +98,7 @@ export interface ChestPlan {
   kind: ChestResult['kind'];
   coins: number;
   skill: string;
-  /** 开出卡时是哪一只（稀客），否则空串 */
+  /** 开出卡时是哪一张（cards.json 的 id），否则空串 */
   cardId: string;
   pity: boolean;
 }

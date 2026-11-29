@@ -216,7 +216,7 @@ class TopBar {
     const k = this.k;
     const av0 = this.AV;
     setImg(this.frame, Album.hasFrame(s) ? 'skin/f_avatar_gold' : 'skin/f_avatar', av0, av0);
-    // 头像换成收藏生物（docs/01）
+    // 头像换成收藏卡的卡面（docs/01）
     const av = PlayerData.avatarOf(s);
     if (av !== this.shownAvatar) {
       this.shownAvatar = av;

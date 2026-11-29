@@ -138,7 +138,7 @@ export function miniCard(parent: Node, id: string, rarity: string, w: number, na
 export const CARD_ASPECT = 495 / 360;
 
 /**
- * 一个奖品格：图标 + 数量。收藏卡是一张 Codex 画的小卡（稀有度框，窗口里是生物，没有名字白条），
+ * 一个奖品格：图标 + 数量。收藏卡是一张 Codex 画的小卡（稀有度框，窗口里是卡面，没有名字白条），
  * 稀有度写在卡下面、不压在卡上
  */
 export function prizeCell(parent: Node, it: PrizeItem, s = 110): Node {
@@ -704,7 +704,7 @@ export function revealCards(cards: CardResult[], done?: () => void): void {
   // 名字在卡框下面那条浅色名字条上：深蓝字、不描边
   const name = text(front, sp ? cardName(sp.id) : c.id, 40, { color: INK.ink, outline: null, shadow: false });
   at(name.node, 0, -160);
-  // 名字条宽 293：生物名都放得下，不缩字
+  // 名字条宽 293：卡名都放得下，不缩字
   fit(name, 270, 40, 24);
   // 稀有度写在卡片上面（放下面挤着「已自动换成」那一行），翻完才出来
   const rar = text(p.body, tr(`UI_RARITY_${c.rarity.toUpperCase()}`), 44, { color: RARITY_GLOW[c.rarity] });

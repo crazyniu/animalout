@@ -294,7 +294,7 @@ def ribbon(face: str, edge: str) -> Image.Image:
 
 
 def card_frame(face: str, edge: str, inner: str) -> Image.Image:
-    """收藏卡的卡框 600×803：稀有度颜色的凸起卡片，上面一扇浅色的窗（放生物），下面一条浅色的名字条。"""
+    """收藏卡的卡框 600×803：稀有度颜色的凸起卡片，上面一扇浅色的窗（放卡面），下面一条浅色的名字条。"""
     w, h = 600, 803
     W, HH = w * SS, h * SS
     im = Image.new('RGBA', (W, HH), (0, 0, 0, 0))

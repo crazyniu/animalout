@@ -62,7 +62,7 @@ export interface SaveData {
   seenTips: Record<string, boolean>;
   fails: { level: number; count: number };
   settings: { sound: boolean; music: boolean; vibrate: boolean; lang?: string };
-  /** 头像换成的收藏生物 id；没有 = 用平台头像（docs/01） */
+  /** 头像换成的收藏卡 id；没有 = 用平台头像（docs/01） */
   avatar?: string;
   /** 每关拿过最好几颗星（docs/01），键是关卡号 */
   stars: Record<string, number>;

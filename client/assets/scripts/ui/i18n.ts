@@ -8,7 +8,7 @@ const listeners = new Set<() => void>();
 
 /**
  * 各语言用自己的文字写的名字（设置里的语言列表；不随界面语言变，所以不进 strings.csv）。
- * 语言代码：zh_CN 简体、zh_TW 繁体（台湾、香港、澳门）、pt 是巴西葡萄牙语（的这一套，docs/10 第 8 节）
+ * 语言代码：zh_CN 简体、zh_TW 繁体（台湾、香港、澳门）、pt 是巴西葡萄牙语（docs/10 第 8 节）
  */
 export const LANGUAGE_NAMES: Record<string, string> = {
   zh_CN: '简体中文',
