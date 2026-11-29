@@ -119,7 +119,7 @@ export class PlatformNative extends PlatformBase {
       if (this.failsLogged.has(key)) return;
       this.failsLogged.add(key);
       console.warn(`[ads] ${format} 拉取失败 ${code} ${String(r.msg ?? '')}`);
-      this.track('ad_load_fail', { format, code });
+      this.track('ad_load_fail', { format, code: String(code) });
     });
     for (const ev of [EV.rewarded, EV.interstitial, EV.share]) {
       bridge.addNativeEventListener(ev, (arg: string) => {
@@ -259,18 +259,18 @@ export class PlatformNative extends PlatformBase {
 
 /**
  * Firebase Analytics 的规矩：事件名、参数名只能是字母数字下划线、字母开头、最长 40；不能用 firebase_ / google_ / ga_ 开头；
- * 一个事件最多 25 个参数；字符串值最长 100。参数值只留字符串、有限的数字、布尔。名字不合规矩的事件整个不发
+ * 一个事件最多 25 个参数；字符串值最长 100。参数值只留字符串、有限的数字、布尔。布尔发成文字 '1' / '0'：数字参数登记成 GA 的维度后全是 (not set)，要当维度看的一律发文字（docs/05 第 7 节）。名字不合规矩的事件整个不发
  */
-export function analyticsEvent(event: string, params: Record<string, unknown>): { name: string; params: Record<string, string | number | boolean> } | null {
+export function analyticsEvent(event: string, params: Record<string, unknown>): { name: string; params: Record<string, string | number> } | null {
   const ok = (n: string) => /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(n) && !/^(firebase_|google_|ga_)/.test(n);
   if (!ok(event)) return null;
-  const out: Record<string, string | number | boolean> = {};
+  const out: Record<string, string | number> = {};
   let n = 0;
   for (const [k, v] of Object.entries(params)) {
     if (n >= 25 || !ok(k)) continue;
     if (typeof v === 'string') out[k] = v.slice(0, 100);
     else if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
-    else if (typeof v === 'boolean') out[k] = v;
+    else if (typeof v === 'boolean') out[k] = v ? '1' : '0';
     else continue;
     n++;
   }

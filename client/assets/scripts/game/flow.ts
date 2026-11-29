@@ -614,7 +614,7 @@ export async function afterResult(d: WinData, next: boolean): Promise<void> {
         ui.busy(false);
       }
       // 到了该弹的时候弹没弹出来（没拉到广告时 shown 为 0），docs/05 第 7 节
-      if (!TestMode.isOn()) App.platform.track('ad_interstitial', { level_name: String(d.level), shown: shown ? 1 : 0 });
+      if (!TestMode.isOn()) App.platform.track('ad_interstitial', { level_name: String(d.level), shown });
       if (shown) {
         Meta.markInterstitial(s, d.level, adNow());
         App.save.write();

@@ -32,7 +32,7 @@ import * as TestMode from '../devtools/testMode';
 export function offerAd(placement: string): boolean {
   if (!App.platform.hasCapability('ads')) return false;
   const on = App.platform.adsAvailable();
-  App.platform.track('ad_offer', { placement, available: on ? 1 : 0 });
+  App.platform.track('ad_offer', { placement, available: on });
   return on;
 }
 
