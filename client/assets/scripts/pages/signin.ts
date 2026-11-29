@@ -8,7 +8,7 @@ import { App } from '../services/app';
 import { now, today } from '../services/clock';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, button, fmt, img, slice, text } from '../ui/kit';
+import { Btn, at, button, fmt, img, slice, text } from '../ui/kit';
 import { openPopup } from '../ui/popup';
 import { PrizeItem, cardItem, offerAd, rewardPopup, watchAd } from '../ui/popups';
 
@@ -66,15 +66,17 @@ export function signInPopup(changed: () => void): void {
   });
   // 这一版没有广告时没有「看广告领双倍」
   // 拉不到广告时只有「领取」，不出看广告翻倍
-  const hasAds = offerAd('rv_signin_double');
+  let hasAds = offerAd('rv_signin_double');
   const claim = (doubled: boolean) => {
     const day = today();
     const r = SignIn.claim(s, eco, App.config.cards, rng, day, now(), doubled);
     if (!r) return;
+    claimed = true;
     App.save.write();
     p.close();
     changed();
     const its = items(r);
+    let doubledPrize: SignIn.SignInResult | null = null;
     rewardPopup(its, {
       onClose: changed,
       double: doubled || !hasAds
@@ -82,24 +84,31 @@ export function signInPopup(changed: () => void): void {
         : {
             label: tr('UI_CLAIM_DOUBLE'),
             onTap: async () => {
-              if (!(await watchAd('rv_signin_double'))) return;
+              if (!(await watchAd('rv_signin_double'))) return false;
               // 日期用领取那一刻的：广告跨零点播完，翻倍还是记在这条签到上（重新读日期会被当成「次日可领」拒掉，看了广告没奖励）
-              const d = SignIn.doubleToday(s, eco, App.config.cards, rng, day, now(), r);
+              doubledPrize = SignIn.doubleToday(s, eco, App.config.cards, rng, day, now(), r);
+              if (!doubledPrize) return false;
               App.save.write();
-              changed();
-              if (d) rewardPopup(items(d), { onClose: changed });
+              return true;
+            },
+            after: () => {
+              if (doubledPrize) rewardPopup(items(doubledPrize), { onClose: changed });
             },
           },
     });
   };
-  if (can && !hasAds) {
-    const b = button(p.body, { color: 'green', w: 400, h: 100, label: tr('UI_CLAIM'), onTap: () => claim(false) });
-    at(b.node, 0, -215);
-    fx.breathe(b.node, 0.04, 1.2);
-  } else if (can) {
-    const b = button(p.body, { color: 'green', w: 300, h: 100, label: tr('UI_CLAIM'), onTap: () => claim(false) });
-    at(b.node, -160, -215);
-    fx.breathe(b.node, 0.04, 1.2);
+  // 领取那一排：有广告时「领取」+「看广告双倍」，没有时只有「领取」。打开弹窗那会儿广告可能还没拉到，
+  // 拉到了（Popup.onAds）当场换成两个按钮；正看着广告时不换（按钮的回调还在等结果）
+  let claimed = false;
+  let watching = false;
+  let row: Btn[] = [];
+  const makeRow = (): void => {
+    for (const b of row) b.node.destroy();
+    const c = button(p.body, { color: 'green', w: hasAds ? 300 : 400, h: 100, label: tr('UI_CLAIM'), onTap: () => claim(false) });
+    at(c.node, hasAds ? -160 : 0, -215);
+    fx.breathe(c.node, 0.04, 1.2);
+    row = [c];
+    if (!hasAds) return;
     const d = button(p.body, {
       color: 'yellow',
       w: 300,
@@ -107,10 +116,27 @@ export function signInPopup(changed: () => void): void {
       icon: 'kit/ic_video',
       label: tr('UI_CLAIM_DOUBLE'),
       onTap: async () => {
-        if (await watchAd('rv_signin_double')) claim(true);
+        if (watching) return;
+        watching = true;
+        const ok = await watchAd('rv_signin_double');
+        watching = false;
+        if (ok) claim(true);
+        else syncRow();
       },
     });
     at(d.node, 160, -215);
+    row.push(d);
+  };
+  const syncRow = (): void => {
+    if (claimed || watching || !p.root.isValid) return;
+    const want = App.platform.hasCapability('ads') && App.platform.adsAvailable();
+    if (want === hasAds) return;
+    hasAds = want;
+    makeRow();
+  };
+  if (can) {
+    makeRow();
+    p.onAds = syncRow;
   } else {
     // 今天领过了：同一个位置放一个灰色、点不了的按钮（原来只有一行字，看着像空着）
     const done = button(p.body, { color: 'gray', w: 400, h: 100, label: tr('UI_CLAIMED') });

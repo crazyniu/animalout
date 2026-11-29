@@ -42,7 +42,8 @@ static void GameSend(NSString *event, NSDictionary *payload) {
     [[JsbBridgeWrapper sharedInstance] dispatchEventToScript:event arg:json];
 }
 
-static UIViewController *GameRootViewController(void) {
+/** 游戏自己的那个窗口的根界面（不管上面有没有盖着别的界面） */
+static UIViewController *GameBaseViewController(void) {
     UIWindow *window = nil;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if ([scene isKindOfClass:[UIWindowScene class]]) {
@@ -52,13 +53,17 @@ static UIViewController *GameRootViewController(void) {
         }
     }
     if (!window) window = UIApplication.sharedApplication.delegate.window;
-    UIViewController *vc = window.rootViewController;
+    return window.rootViewController;
+}
+
+static UIViewController *GameRootViewController(void) {
+    UIViewController *vc = GameBaseViewController();
     while (vc.presentedViewController) vc = vc.presentedViewController;
     return vc;
 }
 
 #if GAME_ADMOB
-@interface GameAds : NSObject <GADFullScreenContentDelegate>
+@interface GameAds : NSObject <GADFullScreenContentDelegate, GADBannerViewDelegate>
 @property(nonatomic, copy) NSString *rewardedUnit;
 @property(nonatomic, copy) NSString *interstitialUnit;
 @property(nonatomic, copy) NSString *bannerUnit;
@@ -73,6 +78,10 @@ static UIViewController *GameRootViewController(void) {
 @property(nonatomic, assign) NSTimeInterval consentRetry;
 @property(nonatomic, assign) BOOL rewardedLoading;
 @property(nonatomic, assign) BOOL interstitialLoading;
+// 横幅：拉到过（自动刷新失败时上一条还在，照样能显示）、正在拉、脚本这会儿要不要它露出来
+@property(nonatomic, assign) BOOL bannerLoaded;
+@property(nonatomic, assign) BOOL bannerLoading;
+@property(nonatomic, assign) BOOL bannerShown;
 @end
 
 static const NSTimeInterval GAME_RETRY_FIRST = 15;
@@ -136,13 +145,14 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
 
 - (void)startSdk {
     if (!UMPConsentInformation.sharedInstance.canRequestAds) {
-        // consent:false 让脚本那头插屏、横幅也停，之前发出的加载请求晚到的 ready 也不算（另一款游戏 #215）
+        // consent:false 让脚本那头插屏、横幅也停，之前发出的加载请求晚到的 ready 也不算
         GameSend(@"game.ads", @{@"ready" : @NO, @"consent" : @NO});
         return;
     }
     [GADMobileAds.sharedInstance startWithCompletionHandler:^(GADInitializationStatus *status) {
         // SDK 起来了：插屏、横幅从这时起就能请求，不用等激励视频加载好（激励一直拉不到时插屏、横幅原来也被挡着）
-        GameSend(@"game.ads", @{@"ready" : @NO, @"started" : @YES});
+        // 隐私选项关掉也会走到这里：激励视频可能早就拉好了，照实报，不然入口一直是灰的（拉好了就不会再拉、不会再报）
+        GameSend(@"game.ads", @{@"ready" : @(self.rewarded != nil), @"started" : @YES});
         [self loadRewarded];
         [self loadInterstitial];
     }];
@@ -156,7 +166,7 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
 - (void)loadRewarded {
     // 已经有一条或正在加载就不重复请求（点了入口、到点重试可能同时触发）
     if (self.rewardedUnit.length == 0 || self.rewarded || self.rewardedLoading) return;
-    // 同意被收回后，排队的重试不再发请求（另一款游戏 #215）
+    // 同意被收回后，排队的重试不再发请求
     if (!UMPConsentInformation.sharedInstance.canRequestAds) return;
     self.rewardedLoading = YES;
     [GADRewardedAd loadWithAdUnitID:self.rewardedUnit
@@ -187,6 +197,7 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
                           self.interstitialLoading = NO;
                           self.interstitial = error ? nil : ad;
                           self.interstitial.fullScreenContentDelegate = self;
+                          GameSend(@"game.inter", @{@"ready" : @(self.interstitial != nil)});
                           if (self.interstitial) {
                               self.interstitialRetry = GAME_RETRY_FIRST;
                           } else {
@@ -211,30 +222,84 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
 
 - (void)showInterstitial {
     if (!self.interstitial) {
-        GameSend(@"game.interstitial", @{@"shown" : @NO});
-        [self loadInterstitial];
+        [self interstitialDone:NO];
         return;
     }
     [self.interstitial presentFromRootViewController:GameRootViewController()];
 }
 
-- (void)setBannerVisible:(BOOL)show {
+/** 插屏关掉了，或者没播成：告诉脚本，再拉下一条（先说没有了，免得脚本当还有一条） */
+- (void)interstitialDone:(BOOL)shown {
+    self.interstitial = nil;
+    GameSend(@"game.inter", @{@"ready" : @NO});
+    GameSend(@"game.interstitial", @{@"shown" : @(shown)});
+    [self loadInterstitial];
+}
+
+#pragma mark 横幅
+
+/** game.banner：{load:true} 后台拉，不显示；{show:true | false} 显示 / 收起 */
+- (void)bannerMessage:(NSDictionary *)msg {
     if (self.bannerUnit.length == 0) return;
-    UIViewController *vc = GameRootViewController();
-    if (show && !self.banner) {
+    if ([msg[@"load"] boolValue]) {
+        [self loadBanner];
+        return;
+    }
+    self.bannerShown = [msg[@"show"] boolValue];
+    if (self.bannerShown) [self loadBanner];
+    [self applyBanner];
+}
+
+- (void)loadBanner {
+    if (self.bannerLoaded || self.bannerLoading) return;
+    if (!UMPConsentInformation.sharedInstance.canRequestAds) return;
+    if (!self.banner) {
+        // 挂在游戏自己的界面上：正放着全屏广告时取最上面那层，会挂到广告的界面上、跟着它一起没了
+        UIViewController *vc = GameBaseViewController();
+        if (!vc) return;
         CGFloat width = vc.view.bounds.size.width;
         self.banner = [[GADBannerView alloc] initWithAdSize:GADCurrentOrientationAnchoredAdaptiveBannerAdSizeWithWidth(width)];
         self.banner.adUnitID = self.bannerUnit;
         self.banner.rootViewController = vc;
+        self.banner.delegate = self;
+        self.banner.hidden = YES;
         self.banner.translatesAutoresizingMaskIntoConstraints = NO;
         [vc.view addSubview:self.banner];
         [NSLayoutConstraint activateConstraints:@[
             [self.banner.bottomAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.bottomAnchor],
             [self.banner.centerXAnchor constraintEqualToAnchor:vc.view.centerXAnchor],
         ]];
-        [self.banner loadRequest:[GADRequest request]];
     }
-    self.banner.hidden = !show;
+    self.bannerLoading = YES;
+    [self.banner loadRequest:[GADRequest request]];
+}
+
+- (void)applyBanner {
+    if (!self.banner) return;
+    self.banner.hidden = !(self.bannerShown && self.bannerLoaded);
+    [self sendBannerSpace];
+}
+
+/** 告诉脚本横幅的上沿离屏幕底边占屏幕高的几分之几；没拉到是 0 */
+- (void)sendBannerSpace {
+    double space = 0;
+    UIView *view = self.banner.superview;
+    if (self.bannerLoaded && view.bounds.size.height > 0) {
+        space = (CGSizeFromGADAdSize(self.banner.adSize).height + view.safeAreaInsets.bottom) / view.bounds.size.height;
+    }
+    GameSend(@"game.banner", @{@"space" : @(space)});
+}
+
+- (void)bannerViewDidReceiveAd:(GADBannerView *)bannerView {
+    self.bannerLoading = NO;
+    self.bannerLoaded = YES;
+    [self applyBanner];
+}
+
+- (void)bannerView:(GADBannerView *)bannerView didFailToReceiveAdWithError:(NSError *)error {
+    self.bannerLoading = NO;
+    [self reportFail:@"banner" error:error];
+    [self sendBannerSpace];
 }
 
 - (void)openPrivacyOptions {
@@ -262,9 +327,7 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
         GameSend(@"game.ads", @{@"ready" : @NO});
         [self loadRewarded];
     } else if (ad == self.interstitial) {
-        GameSend(@"game.interstitial", @{@"shown" : @YES});
-        self.interstitial = nil;
-        [self loadInterstitial];
+        [self interstitialDone:YES];
     }
 }
 
@@ -275,9 +338,7 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
         GameSend(@"game.ads", @{@"ready" : @NO});
         [self loadRewarded];
     } else if (ad == self.interstitial) {
-        GameSend(@"game.interstitial", @{@"shown" : @NO});
-        self.interstitial = nil;
-        [self loadInterstitial];
+        [self interstitialDone:NO];
     }
 }
 
@@ -382,10 +443,17 @@ static void GameScriptError(NSDictionary *o) {
 #endif
                           }];
 
+    [bridge addScriptEventListener:@"game.interload"
+                          listener:^(NSString *arg) {
+#if GAME_ADMOB
+                              [[GameAds shared] loadInterstitial];
+#endif
+                          }];
+
     [bridge addScriptEventListener:@"game.banner"
                           listener:^(NSString *arg) {
 #if GAME_ADMOB
-                              [[GameAds shared] setBannerVisible:[GameParse(arg)[@"show"] boolValue]];
+                              [[GameAds shared] bannerMessage:GameParse(arg)];
 #endif
                           }];
 

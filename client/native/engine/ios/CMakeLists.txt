@@ -31,7 +31,7 @@ cc_ios_after_target(${EXECUTABLE_NAME})
 # Cocos 的模板只把 Base.lproj 里的启动屏和 Localizable.strings 打进包；列进资源表又会被摊平到包根目录、同名文件互相覆盖，
 # 所以构建完（签名之前）按目录拷进 .app。GAME_LPROJ 由 apply.mjs 改写
 # 构建完往 .app 里拷东西一律走 game_copy_into_app：拷到 Xcode 正在打的那个 App（copy-into-app.sh）。
-# 不能直接拷到 $<TARGET_BUNDLE_DIR>：归档（IPA）时 App 不在那里，归档里就缺文件（另一款游戏 1.0.0（4）因此缺 Firebase 配置、启动即崩）
+# 不能直接拷到 $<TARGET_BUNDLE_DIR>：归档（IPA）时 App 不在那里，归档里就缺文件（缺 Firebase 配置的话启动即崩）
 function(game_copy_into_app src rel)
     add_custom_command(TARGET ${EXECUTABLE_NAME} POST_BUILD
         COMMAND /bin/sh "${CC_PROJECT_DIR}/copy-into-app.sh" "$<TARGET_BUNDLE_DIR:${EXECUTABLE_NAME}>" "${src}" "${rel}")

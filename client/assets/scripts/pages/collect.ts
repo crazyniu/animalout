@@ -63,6 +63,9 @@ export class CollectPage extends Page {
     return true;
   }
 
+  /** 这一页没有广告入口：广告拉到了不用整页重画 */
+  override adsChanged(): void {}
+
   override refresh(): void {
     // 领奖后整页重画（数字、按钮、红点一起变），不重播进场
     this.render(false);
@@ -157,7 +160,9 @@ export class CollectPage extends Page {
     fit(name, w - 36, 32, 20);
     const lowY = -h / 2 + 50;
     if (!open) {
-      for (const n of [cover, art]) (n.getComponent(Sprite) as Sprite).grayscale = true;
+      // 封面是切片（slice），图在子节点 skin 上；卡面的灰度由 silhouette 管
+      const face = cover.getChildByName('skin')?.getComponent(Sprite);
+      if (face) face.grayscale = true;
       silhouette(art);
       const t = text(card, tr('H_UNLOCKS_AT', unlock), 26, { color: COLOR.yellow });
       at(t.node, 16, lowY);

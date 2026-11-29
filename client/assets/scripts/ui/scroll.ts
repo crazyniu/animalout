@@ -13,6 +13,8 @@ export class Scroller {
   private vel = 0;
   private last = 0;
   private anim = { v: 0 };
+  /** 每次滚动位置变了调（offset = 往下滚了多少）：长列表按可见范围再读图用 */
+  onMove: ((offset: number) => void) | null = null;
 
   constructor(parent: Node, readonly w: number, readonly h: number) {
     this.node = box('scroll', parent, w, h);
@@ -63,6 +65,7 @@ export class Scroller {
       return;
     }
     this.content.setPosition(0, this.h / 2 + this.offset, 0);
+    this.onMove?.(this.offset);
   }
 
   private down(): void {

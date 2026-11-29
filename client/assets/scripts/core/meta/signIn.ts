@@ -5,6 +5,7 @@ import type { Rng } from '../rng/rng';
 import { deepCopy } from '../util';
 import * as Album from './album';
 import * as Cards from './cards';
+import * as Daily from './daily';
 import * as Features from './features';
 import * as Lives from './lives';
 import * as Skills from './skills';
@@ -21,8 +22,9 @@ export interface SignInResult {
   doubled: boolean;
 }
 
+/** 今天还没签：日期往回调一天以内不算新的一天（Daily.isNewDay） */
 export function canClaim(save: SaveData, day: number): boolean {
-  return save.signin.lastDay !== day;
+  return Daily.isNewDay(save.signin.lastDay, day);
 }
 
 /** 下一次领的是第几天（0 起，0–6） */
@@ -60,7 +62,7 @@ export function doubleToday(
   now: number,
   last: SignInResult | null,
 ): SignInResult | null {
-  if (canClaim(save, day) || (save.signin.doubledDay ?? -1) === day || last === null) return null;
+  if (canClaim(save, day) || (save.signin.doubledDay ?? -1) === save.signin.lastDay || last === null) return null;
   const res = deepCopy(last);
   double(save, eco, species, rng, now, res);
   return res;

@@ -81,7 +81,8 @@ export function win(save: SaveData, eco: EconomyConfig, args: WinArgs): WinResul
   }
   // 每日任务「过关」：重玩也算（docs/01）
   Tasks.add(save, eco, args.day, 'win');
-  save.fails = { level: 0, count: 0 };
+  // 连败记录只在过了那一关时清：重玩旧关过了不清，回到卡住的进度关照样是降难度的版本
+  if (save.fails.level === levelId) save.fails = { level: 0, count: 0 };
   if (levelId === save.level) {
     // 本周过关数（好友周榜的分数）只算首次通过，重玩旧关不算
     save.week.cleared += 1;

@@ -39,7 +39,13 @@ export class DailyPage extends Page {
     this.celebrating = false;
     this.render(true);
     const won = wonOf(arg);
+    // 开箱只演一次：窗口变了会带着同一个参数重开这一页
+    if (won) (arg as WonArg).won = undefined;
     if (won && won.prizes.length) this.celebrate(won);
+  }
+
+  override canRelayout(): boolean {
+    return !this.celebrating;
   }
 
   override refresh(): void {
@@ -71,7 +77,9 @@ export class DailyPage extends Page {
     const btnY = Screen.bottom + PAGE_BOTTOM + 40 + 64;
     // 这一版没有广告、或者现在拉不到广告时，再试一次只能用金币，看广告的按钮不出现
     const hasAds = offerAd('rv_daily_retry');
-    const hint = text(v, won ? tr('DAILY_TOMORROW') : free ? tr('DAILY_FREE') : tr(hasAds ? 'DAILY_RETRY_HINT' : 'DAILY_RETRY_HINT_COINS'), 30);
+    // 已经看完一次重试广告、还没进成关（读关卡失败、重启了）：不用新广告，按钮照样在、不带广告图标，点了直接进
+    const paid = Flow.dailyAdPaidFor(today());
+    const hint = text(v, won ? tr('DAILY_TOMORROW') : free ? tr('DAILY_FREE') : tr(hasAds || paid ? 'DAILY_RETRY_HINT' : 'DAILY_RETRY_HINT_COINS'), 30);
     at(hint.node, 0, btnY + 64 + 40);
     const PANEL_H = 400;
     const panelY = btnY + 64 + 40 + 44 + PANEL_H / 2;
@@ -137,12 +145,12 @@ export class DailyPage extends Page {
       at(b.node, 0, btnY);
       fx.breathe(b.node, 0.03, 1.3);
     } else {
-      if (hasAds) {
+      if (hasAds || paid) {
         const ad = button(v, {
           color: 'yellow',
           w: 320,
           h: 120,
-          icon: 'kit/ic_video',
+          icon: paid ? undefined : 'kit/ic_video',
           label: tr('DAILY_RETRY'),
           fontSize: 40,
           onTap: async () => {
@@ -162,7 +170,7 @@ export class DailyPage extends Page {
       }
       const coins = button(v, {
         color: 'green',
-        w: hasAds ? 300 : 420,
+        w: hasAds || paid ? 300 : 420,
         h: 120,
         icon: 'icon/coin',
         label: fmt(cfg.retryCoins),
@@ -180,7 +188,7 @@ export class DailyPage extends Page {
           Flow.startDaily('coins');
         },
       });
-      at(coins.node, hasAds ? 170 : 0, btnY);
+      at(coins.node, hasAds || paid ? 170 : 0, btnY);
     }
     if (enter) {
       fx.popIn(this.chest, 0, 0.3);

@@ -2,10 +2,10 @@
 // 「下一关」呼吸；点任意处跳到最终状态；全程 ≤ 3 秒（docs/09）。
 // 三颗星按成绩亮（docs/01）：一个道具都没用三颗；没拿到的星位留着、是灰的。第一次三星在奖励条里多一格。
 import { Node, Sprite, Tween, UITransform, Vec3, tween } from 'cc';
-import * as Meta from '../core/meta/meta';
 import * as Settle from '../core/meta/settle';
 import { App } from '../services/app';
 import { buzz, sfx } from '../services/audio';
+import { BANNER_GAP, bannerTop, hideBanner, showBanner } from '../ui/banner';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { at, box, Btn, button, COLOR, fit, img, lazyImg, onTap, opacity, plate, setImg, slice, text, textWidth } from '../ui/kit';
@@ -14,9 +14,6 @@ import { Screen } from '../ui/screen';
 import { Page } from '../ui/shell';
 import * as Flow from './flow';
 import { kindTag, levelKind } from './levelKind';
-
-/** 底部 Banner 广告的高度（设计单位） */
-const BANNER_H = 120;
 
 export class ResultPage extends Page {
   private d!: Flow.WinData;
@@ -36,17 +33,31 @@ export class ResultPage extends Page {
   }
 
   override back(): boolean {
-    void Flow.afterResult(this.d, false);
+    this.leave(false);
     return false;
   }
 
+  /** 离开结算页（下一关、主页、返回键、系统返回同一个门槛）：演出还没播完就先跳到最终状态、开始翻卡，播完了才走 */
+  private leave(next: boolean): void {
+    if (this.skipTo) this.skipTo();
+    else void Flow.afterResult(this.d, next);
+  }
+
   override hide(): void {
-    App.platform.hideBanner();
+    hideBanner();
+    this.skipTo = null;
+  }
+
+  /** 广告拉到了 / 没了：这一页不整页重画 */
+  override adsChanged(): void {}
+
+  /** 这一页不重排（重画会把双倍按钮放回来）：离开以后再排 */
+  override canRelayout(): boolean {
+    return false;
   }
 
   override show(arg?: unknown): void {
     this.d = arg as Flow.WinData;
-    if (Meta.shouldShowBanner(App.config.ads, this.d.level)) App.platform.showBanner('bn_result');
     this.content.destroyAllChildren();
     const d = this.d;
     const r = d.result;
@@ -54,10 +65,13 @@ export class ResultPage extends Page {
     const cfg = App.config.ui.win;
     const at0 = (k: string) => Number(cfg[k] ?? 0);
     const top = Screen.top;
-    // 从下往上排：底部给 Banner 留位（docs/01），最下面一行「主页」「分享」「翻倍」并排 → 下一关 → 奖励条 → 宝箱；
+    // 从下往上排：真拉到了横幅才在底部给它留位（docs/01，ui/banner.ts），最下面一行「主页」「翻倍」并排 → 下一关 → 奖励条 → 宝箱；
     // 横幅和星星贴顶（翻倍和主页放一行）
     const hasDouble = r.rewarded && r.coins > 0 && offerAd('rv_double_coin');
-    const homeY = Screen.bottom + BANNER_H + 64;
+    const ad = bannerTop(d.level);
+    const floor = ad === null ? Screen.bottom : Math.max(Screen.bottom, ad + BANNER_GAP);
+    if (ad !== null) showBanner('bn_result');
+    const homeY = floor + (ad === null ? 40 : 0) + 64;
     const nextY = homeY + 140;
     const rowY = nextY + 175;
     const ribbonY = top - 270;
@@ -191,9 +205,9 @@ export class ResultPage extends Page {
         },
       });
     }
-    const next = button(c, { color: 'green', w: 540, h: 130, label: tr('UI_NEXT_LEVEL'), fontSize: 64, onTap: () => void Flow.afterResult(d, true) });
+    const next = button(c, { color: 'green', w: 540, h: 130, label: tr('UI_NEXT_LEVEL'), fontSize: 64, onTap: () => this.leave(true) });
     at(next.node, 0, nextY);
-    const home = button(c, { color: 'blue', w: bw, h: 90, label: tr('RETURN_HOME'), onTap: () => void Flow.afterResult(d, false) });
+    const home = button(c, { color: 'blue', w: bw, h: 90, label: tr('RETURN_HOME'), onTap: () => this.leave(false) });
     const row = [home, dbl].filter((b): b is Btn => b !== null);
     row.forEach((b, i) => at(b.node, (i - (row.length - 1) / 2) * (bw + 16), homeY));
     const buttons = [dbl?.node, next.node, home.node].filter((n): n is Node => !!n);

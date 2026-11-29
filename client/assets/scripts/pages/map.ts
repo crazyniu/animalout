@@ -24,20 +24,28 @@ const DIM = new Color(185, 192, 210, 255);
 export class MapPage extends Page {
   private root!: Node;
   private view: Node | null = null;
+  private sc: Scroller | null = null;
+  /** 每张章节卡读背景图的函数，读过的置 null */
+  private pending: ((() => void) | null)[] = [];
 
   build(root: Node): void {
     this.root = root;
   }
 
   override show(): void {
-    this.render();
+    this.render(null);
   }
 
+  /** 存档变了重画：停在原来滚到的地方 */
   override refresh(): void {
-    this.render();
+    this.render(this.sc?.offsetNow ?? null);
   }
 
-  private render(): void {
+  /** 地图上没有广告入口：广告拉到了不用重画 */
+  override adsChanged(): void {}
+
+  /** keep：滚到哪（null = 停在现在的章节那一行） */
+  private render(keep: number | null): void {
     this.view?.destroy();
     const v = box('view', this.root, Screen.W, Screen.H);
     this.view = v;
@@ -55,8 +63,11 @@ export class MapPage extends Page {
     const y0 = Screen.headTop - HEAD_BOTTOM - 10;
     const y1 = Screen.bottom + PAGE_BOTTOM;
     const sc = new Scroller(v, Screen.W, y0 - y1);
+    this.sc = sc;
     at(sc.node, 0, (y0 + y1) / 2);
     const rowH = CARD_H + GAP_Y;
+    // 背景图只读看得到的几行和上下各一行，滚到了再读（不然一打开就读全部章节的整张背景）
+    this.pending = [];
     const cards = seas.map((sea, i) => {
       const from = sea.levelFrom;
       const to = (seas[i + 1]?.levelFrom ?? total + 1) - 1;
@@ -69,6 +80,24 @@ export class MapPage extends Page {
       return c;
     });
     sc.setContentHeight(Math.ceil(seas.length / 2) * rowH + 20);
+    // 设好高度以后再挂：下面的 scrollTo 停到哪就先读哪几行
+    const viewH = y0 - y1;
+    sc.onMove = (off) => {
+      const first = Math.floor(off / rowH) - 1;
+      const last = Math.floor((off + viewH) / rowH) + 1;
+      for (let i = 0; i < this.pending.length; i++) {
+        const row = Math.floor(i / 2);
+        const load = this.pending[i];
+        if (load && row >= first && row <= last) {
+          this.pending[i] = null;
+          load();
+        }
+      }
+    };
+    if (keep !== null) {
+      sc.scrollTo(keep);
+      return;
+    }
     // 打开时停在现在的章节那一行，上面露出一点前一行
     sc.scrollTo(Math.max(0, Math.floor(cur / 2) * rowH - CARD_H * 0.25));
     enterStagger(cards.slice(Math.max(0, cur - (cur % 2) - 2), cur - (cur % 2) + 4), 0.05);
@@ -84,15 +113,20 @@ export class MapPage extends Page {
     at(pic, 0, 4);
     pic.addComponent(Mask).type = Mask.Type.GRAPHICS_RECT;
     const iw = Math.max(pw, ph / 1.5);
-    const im = lazyImg(pic, `bg/chapter_${id}`, iw, iw * 1.5);
-    at(im, 0, 0);
-    if (!open) {
-      const sp = im.getComponent(Sprite);
-      if (sp) {
-        sp.grayscale = true;
-        sp.color = DIM;
+    // 滚到附近才读（render 里的 onMove）
+    this.pending[i] = () => {
+      if (!pic.isValid) return;
+      const im = lazyImg(pic, `bg/chapter_${id}`, iw, iw * 1.5);
+      im.setSiblingIndex(0);
+      at(im, 0, 0);
+      if (!open) {
+        const sp = im.getComponent(Sprite);
+        if (sp) {
+          sp.grayscale = true;
+          sp.color = DIM;
+        }
       }
-    }
+    };
     // 上：章节名
     const name = slice(n, 'kit/title_plate', 270, 62, 'name');
     at(name, 0, ph / 2 - 30);

@@ -24,20 +24,35 @@ export function labTray(): number {
   return lab.enabled ? App.config.ui.labTiers[lab.tier + 1].tray : 0;
 }
 
+/**
+ * 上架包里试玩、代打：换成临时存档（App.save.sandbox），进度挪到这一关、生命补满都只在临时存档里，回主页换回真存档。
+ * 开发版照旧直接改真存档（开发时要的就是跳进度）
+ */
+function prepare(id: number): void {
+  if (!App.platform.isDevBuild()) {
+    App.save.sandbox();
+    Lives.add(App.save.data, App.config.eco, App.config.eco.lives.max, now());
+  }
+  const s = App.save.data;
+  // 还没打到的关先把进度设过去，不然结算不认
+  if (id > s.level) {
+    s.level = id;
+    App.save.write();
+  }
+}
+
 export const labHooks: LabHooks = {
   progress: () => App.save.data.level,
   levelCount: () => App.config.levelCount,
   play: (id) => {
-    const s = App.save.data;
-    // 还没打到的关先把进度设过去，不然结算不认
-    if (id > s.level) {
-      s.level = id;
-      App.save.write();
-    }
+    prepare(id);
     Flow.startLevel(id);
   },
   demo: (id) => Flow.startDemo(id),
-  auto: (id) => AutoPlay.start(id),
+  auto: (id) => {
+    prepare(id);
+    AutoPlay.start(id);
+  },
   tierNote: (t) => {
     const b = App.config.ui.labTiers[t + 1].tray;
     return `暂存槽 ${b > 0 ? `多 ${b} 格` : b < 0 ? `少 ${-b} 格` : '照设计'}，连击窗口 ${App.config.eco.combo.windowSeconds} 秒`;

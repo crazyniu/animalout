@@ -54,6 +54,9 @@ export class TasksPage extends Page {
     this.render(true);
   }
 
+  /** 这一页没有广告入口：广告拉到了不用整页重画 */
+  override adsChanged(): void {}
+
   override refresh(): void {
     this.render(false);
   }

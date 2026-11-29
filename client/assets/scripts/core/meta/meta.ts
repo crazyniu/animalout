@@ -35,6 +35,15 @@ export function failLevel(save: SaveData, eco: EconomyConfig, levelId: number): 
   return easeFor(save, eco, levelId);
 }
 
+/**
+ * 游戏里的失败走这个：连败记录只有一条，只记进度关及以后；回玩已经过了的旧关失败或弃局不记，
+ * 不然会把进度关累积的降难清掉
+ */
+export function failProgress(save: SaveData, eco: EconomyConfig, levelId: number): number {
+  if (levelId < save.level) return easeFor(save, eco, levelId);
+  return failLevel(save, eco, levelId);
+}
+
 export function easeFor(save: SaveData, eco: EconomyConfig, levelId: number): number {
   if (save.fails.level !== levelId) return 0;
   let ease = 0;

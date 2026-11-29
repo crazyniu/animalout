@@ -50,19 +50,21 @@ export function sync(save: SaveData, eco: EconomyConfig, day: number): void {
   Daily.roll(save, day);
   const c = cfg(eco);
   if (c === null) return;
-  if (save.tasks.day !== day) {
+  if (Daily.isNewDay(save.tasks.day, day)) {
     save.tasks = { day, ids: pick(eco, day, save.level), prog: {}, claimed: [] };
     return;
   }
-  // 当天定表时开放的功能少、不够数（新玩家第一天）：之后开放了新功能就补上，补满为止；已有的任务和进度不动（docs/01）
+  // 当天定表时开放的功能少、不够数（新玩家第一天）：之后开放了新功能就补上，补满为止；已有的任务和进度不动（docs/01）。
+  // 存着的任务这会儿不在池子里了（平台没了对应能力，比如更新成没有广告的版本）：不算数，腾出位置补上。
+  // 进度留在 prog 里：补不满时那项能力又回来了，接着原来的进度
   const want = wanted(c);
-  if (save.tasks.ids.length >= want) return;
-  const before = save.tasks.ids.length;
-  const more = pick(eco, day, save.level).filter((id) => !save.tasks.ids.includes(id));
-  let room = want - before;
+  const ids = save.tasks.ids.filter((id) => def(eco, id) !== undefined);
+  if (ids.length >= want) return;
+  const more = pick(eco, day, save.level).filter((id) => !ids.includes(id));
+  let room = Math.min(want - ids.length, more.length);
   // 补的时候也保持偶数：只差一项又只有一项可补，也照补（补完是偶数）；凑不成偶数就先不补
-  if (c.count !== undefined) room = Math.min(room, more.length - ((before + Math.min(room, more.length)) % 2));
-  for (let i = 0; i < room && i < more.length; i++) save.tasks.ids.push(more[i]);
+  if (c.count !== undefined) room = Math.max(0, room - ((ids.length + room) % 2));
+  if (room > 0) save.tasks.ids = ids.concat(more.slice(0, room));
 }
 
 /** 今天的任务（按任务表的顺序） */

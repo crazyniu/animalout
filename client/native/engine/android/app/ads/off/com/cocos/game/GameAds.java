@@ -21,7 +21,9 @@ final class GameAds {
         GameBridge.send("game.interstitial", "{}");
     }
 
-    static void setBannerVisible(boolean show) {}
+    static void reloadInterstitial() {}
+
+    static void banner(JSONObject msg) {}
 
     static void openPrivacyOptions() {}
 }

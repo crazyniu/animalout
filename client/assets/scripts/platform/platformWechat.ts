@@ -1,7 +1,7 @@
 // 微信小游戏实现（docs/04 第 5 节、docs/06 第 2 节）。wx 只许出现在 platform/ 里。
 // 广告位在 game.json 的 ads.wechat（开通流量主后在后台建好填进来）；空着就当没有广告，看广告的入口自动隐藏（docs/01）。
 import { sys } from 'cc';
-import { AdResult, Capability, PlatformBase, VibrateKind, WindowRect } from './platformBase';
+import { AdResult, Capability, InterstitialResult, PlatformBase, VibrateKind, WindowRect } from './platformBase';
 import { adUnits, AdUnits, loadPlatformConfig } from './platformConfig';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -31,7 +31,12 @@ export class PlatformWechat extends PlatformBase {
   private rewardedReady = false;
   private playingRewarded = false;
   private interstitial: any = null;
+  private interstitialLoaded = false;
   private banner: any = null;
+  private bannerLoaded = false;
+  /** 横幅的实际大小（onResize 给的）；还没给是 0 */
+  private bannerW = 0;
+  private bannerH = 0;
   private title = '';
 
   private setReady(on: boolean): void {
@@ -67,9 +72,18 @@ export class PlatformWechat extends PlatformBase {
       wx.onShow(preload);
     }
     if (this.units.interstitial && typeof wx.createInterstitialAd === 'function') {
+      // 建好以后微信自己拉第一条；关掉以后要自己再拉
       this.interstitial = wx.createInterstitialAd({ adUnitId: this.units.interstitial });
-      this.interstitial.onError(() => undefined);
+      this.interstitial.onLoad(() => (this.interstitialLoaded = true));
+      this.interstitial.onError(() => (this.interstitialLoaded = false));
+      this.interstitial.onClose(() => this.loadInterstitial());
     }
+  }
+
+  private loadInterstitial(): void {
+    this.interstitialLoaded = false;
+    // 基础库里 load() 返回 Promise；老版本没有这个方法就等它自己拉
+    this.interstitial?.load?.()?.catch?.(() => undefined);
   }
 
   override adsAvailable(): boolean {
@@ -83,11 +97,10 @@ export class PlatformWechat extends PlatformBase {
     this.rewardedReady = false;
     return new Promise<AdResult>((resolve) => {
       let settled = false;
-      let clearTimer = (): void => undefined;
       const finish = (result: AdResult) => {
         if (settled) return;
         settled = true;
-        clearTimer();
+        clearTimeout(timer);
         ad.offClose(onClose);
         ad.offError(onError);
         this.playingRewarded = false;
@@ -95,18 +108,20 @@ export class PlatformWechat extends PlatformBase {
       };
       // 播放失败（没填充、网络断了）：这次按不可用，同时重新加载一条，不然要等切回前台才会再加载
       const onError = () => {
+        if (settled) return;
         finish('unavailable');
         ad.load().catch(() => (this.rewardedReady = false));
       };
       const onClose = (res?: { isEnded?: boolean }) => {
+        if (settled) return;
         finish(res?.isEnded === true ? 'done' : 'skipped');
         ad.load().catch(() => (this.rewardedReady = false));
       };
-      ad.onClose(onClose);
-      ad.onError(onError);
       // 兜底：show() 10 秒还没播出来、或者播出来 120 秒还没收到关闭（微信偶尔不回调），按不可用返回，入口不会一直被遮罩挡住
       let timer = setTimeout(onError, AD_SHOW_TIMEOUT * 1000);
-      ad.show().then(
+      ad.onClose(onClose);
+      ad.onError(onError);
+      Promise.resolve().then(() => ad.show()).then(
         () => {
           if (settled) return;
           clearTimeout(timer);
@@ -114,14 +129,21 @@ export class PlatformWechat extends PlatformBase {
         },
         onError,
       );
-      clearTimer = () => clearTimeout(timer);
     });
   }
 
-  override async showInterstitial(_placement: string): Promise<boolean> {
+  override interstitialReady(): boolean {
+    return this.interstitial !== null && this.interstitialLoaded;
+  }
+
+  override async showInterstitial(_placement: string): Promise<InterstitialResult> {
     const ad = this.interstitial;
-    if (!ad) return false;
-    return new Promise<boolean>((resolve) => {
+    if (!ad) return 'none';
+    if (!this.interstitialLoaded) {
+      this.loadInterstitial();
+      return 'none';
+    }
+    return new Promise<InterstitialResult>((resolve) => {
       let settled = false;
       const finish = (shown: boolean) => {
         if (settled) return;
@@ -129,7 +151,7 @@ export class PlatformWechat extends PlatformBase {
         clearTimeout(timer);
         ad.offClose(onClose);
         ad.offError(onError);
-        resolve(shown);
+        resolve(shown ? 'shown' : 'failed');
       };
       const onClose = () => finish(true);
       // 播放中出错、或者微信既不回调关闭、show() 也不报错：都按「没播」返回（不记频控），结算页照常往下走，不会一直挂着遮罩
@@ -137,7 +159,7 @@ export class PlatformWechat extends PlatformBase {
       let timer = setTimeout(() => finish(false), AD_SHOW_TIMEOUT * 1000);
       ad.onClose(onClose);
       ad.onError(onError);
-      ad.show().then(
+      Promise.resolve().then(() => ad.show()).then(
         () => {
           if (settled) return;
           clearTimeout(timer);
@@ -148,25 +170,43 @@ export class PlatformWechat extends PlatformBase {
     });
   }
 
+  override loadBanner(): void {
+    if (this.banner || !this.units.banner || typeof wx.createBannerAd !== 'function') return;
+    const info = windowInfo();
+    const width = Math.min(info.windowWidth, 360);
+    // 建好以后微信自己拉，不调 show() 不显示
+    this.banner = wx.createBannerAd({
+      adUnitId: this.units.banner,
+      adIntervals: 30,
+      style: { left: (info.windowWidth - width) / 2, top: info.windowHeight - 100, width },
+    });
+    this.banner.onLoad(() => (this.bannerLoaded = true));
+    this.banner.onError(() => (this.bannerLoaded = false));
+    this.banner.onResize((size: { width: number; height: number }) => {
+      this.bannerW = size.width;
+      this.bannerH = size.height;
+      this.placeBanner();
+    });
+  }
+
+  /** 按实际高度贴底（避开底部安全区）。窗口会变（折叠屏、电脑上的窗口），每次都取现在的大小 */
+  private placeBanner(): void {
+    if (!this.banner || this.bannerH <= 0) return;
+    const info = windowInfo();
+    this.banner.style.top = safeBottom(info) - this.bannerH;
+    this.banner.style.left = (info.windowWidth - this.bannerW) / 2;
+  }
+
+  override bannerSpace(): number {
+    if (!this.bannerLoaded || this.bannerH <= 0) return 0;
+    const info = windowInfo();
+    return (info.windowHeight - safeBottom(info) + this.bannerH) / info.windowHeight;
+  }
+
   override showBanner(_placement: string): void {
-    if (!this.units.banner || typeof wx.createBannerAd !== 'function') return;
-    if (!this.banner) {
-      const info = windowInfo();
-      const width = Math.min(info.windowWidth, 360);
-      this.banner = wx.createBannerAd({
-        adUnitId: this.units.banner,
-        adIntervals: 30,
-        style: { left: (info.windowWidth - width) / 2, top: info.windowHeight - 100, width },
-      });
-      // 实际高度出来以后贴底（避开底部安全区）
-      this.banner.onResize((size: { width: number; height: number }) => {
-        const bottom = info.safeArea ? info.safeArea.bottom : info.windowHeight;
-        this.banner.style.top = bottom - size.height;
-        this.banner.style.left = (info.windowWidth - size.width) / 2;
-      });
-      this.banner.onError(() => undefined);
-    }
-    this.banner.show().catch(() => undefined);
+    this.loadBanner();
+    this.placeBanner();
+    this.banner?.show().catch(() => undefined);
   }
 
   override hideBanner(): void {
@@ -241,6 +281,11 @@ interface WindowInfo {
   windowWidth: number;
   windowHeight: number;
   safeArea?: { top: number; bottom: number; left: number; right: number };
+}
+
+/** 窗口里安全区的下沿 */
+function safeBottom(info: WindowInfo): number {
+  return info.safeArea ? info.safeArea.bottom : info.windowHeight;
 }
 
 /** 新基础库用 getWindowInfo，老的用 getSystemInfoSync */

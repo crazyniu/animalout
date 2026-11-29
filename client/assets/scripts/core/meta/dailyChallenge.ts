@@ -5,11 +5,12 @@ import type { Rng } from '../rng/rng';
 import { clampi, idiv, posmod } from '../util';
 import * as Album from './album';
 import * as Cards from './cards';
+import * as Daily from './daily';
 import * as Tasks from './tasks';
 import type { Prize, SaveData } from './save';
 
 export function fresh(): SaveData['challenge'] {
-  return { wonDay: -1, streak: 0, tryDay: -1, tries: 0 };
+  return { wonDay: -1, streak: 0, tryDay: -1, tries: 0, adDay: -1 };
 }
 
 /**
@@ -32,8 +33,9 @@ function gcd(a: number, b: number): number {
   return a;
 }
 
+/** 今天过没过：手机日期往回调一天以内还算过了（Daily.isNewDay；只比相等的话，调回前一天又能进场重复领奖） */
 export function wonToday(save: SaveData, day: number): boolean {
-  return save.challenge.wonDay === day;
+  return !Daily.isNewDay(save.challenge.wonDay, day);
 }
 
 /** 连续过关天数；昨天和今天都没过就断了 */
@@ -61,6 +63,16 @@ export function canStartFree(save: SaveData, day: number): boolean {
   return !wonToday(save, day) && isFree(save, day);
 }
 
+/** 看完了重试广告：记在存档里，进成关（enter 'ad'）才用掉；只当天有效 */
+export function markAd(save: SaveData, day: number): void {
+  save.challenge.adDay = day;
+}
+
+/** 今天有没有一次看完了、还没用掉的重试广告 */
+export function adPaid(save: SaveData, day: number): boolean {
+  return save.challenge.adDay === day;
+}
+
 /** 进场。pay: "free"（当天第一次）、"ad"（界面已看完广告）、"coins"。进不了返回 false */
 export function enter(save: SaveData, eco: EconomyConfig, day: number, pay: 'free' | 'ad' | 'coins'): boolean {
   if (wonToday(save, day)) return false;
@@ -73,6 +85,7 @@ export function enter(save: SaveData, eco: EconomyConfig, day: number, pay: 'fre
   const c = save.challenge;
   c.tries = tries(save, day) + 1;
   c.tryDay = day;
+  if (pay === 'ad') c.adDay = -1;
   return true;
 }
 

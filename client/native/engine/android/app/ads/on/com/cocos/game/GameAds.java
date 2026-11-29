@@ -8,11 +8,16 @@ import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdSize;
 import com.google.android.gms.ads.AdView;
@@ -112,13 +117,14 @@ final class GameAds {
     private static void startSdk(ConsentInformation info) {
         if (!info.canRequestAds()) {
             // 用户没同意：这次请求不了广告，入口变灰；设置里的「隐私选项」还能改。
-            // consent:false 让脚本那头插屏、横幅也停，之前发出的加载请求晚到的 ready 也不算（另一款游戏 #215）
+            // consent:false 让脚本那头插屏、横幅也停，之前发出的加载请求晚到的 ready 也不算
             send("game.ads", "{\"ready\":false,\"consent\":false}");
             return;
         }
         MobileAds.initialize(activity, status -> {
             // SDK 起来了：插屏、横幅从这时起就能请求，不用等激励视频加载好（激励一直拉不到时插屏、横幅原来也被挡着）
-            send("game.ads", "{\"ready\":false,\"started\":true}");
+            // 隐私选项关掉也会走到这里：激励视频可能早就拉好了，照实报，不然入口一直是灰的（拉好了就不会再拉、不会再报）
+            send("game.ads", "{\"ready\":" + (rewarded != null) + ",\"started\":true}");
             loadRewarded();
             loadInterstitial();
         });
@@ -141,7 +147,7 @@ final class GameAds {
     private static void loadRewarded() {
         // 已经有一条或正在加载就不重复请求（点了入口、到点重试可能同时触发）
         if (rewardedUnit.isEmpty() || rewarded != null || rewardedLoading) return;
-        // 同意被收回后，排队的重试不再发请求（另一款游戏 #215）
+        // 同意被收回后，排队的重试不再发请求
         if (!UserMessagingPlatform.getConsentInformation(activity).canRequestAds()) return;
         rewardedLoading = true;
         RewardedAd.load(activity, rewardedUnit, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
@@ -196,24 +202,22 @@ final class GameAds {
                 interstitial.setFullScreenContentCallback(new FullScreenContentCallback() {
                     @Override
                     public void onAdDismissedFullScreenContent() {
-                        send("game.interstitial", "{\"shown\":true}");
-                        interstitial = null;
-                        loadInterstitial();
+                        interstitialDone(true);
                     }
 
                     @Override
                     public void onAdFailedToShowFullScreenContent(@NonNull AdError error) {
-                        send("game.interstitial", "{\"shown\":false}");
-                        interstitial = null;
-                        loadInterstitial();
+                        interstitialDone(false);
                     }
                 });
+                send("game.inter", "{\"ready\":true}");
             }
 
             @Override
             public void onAdFailedToLoad(@NonNull LoadAdError error) {
                 interstitialLoading = false;
                 interstitial = null;
+                send("game.inter", "{\"ready\":false}");
                 reportFail("interstitial", error);
                 int wait = interstitialRetry;
                 interstitialRetry = Math.min(RETRY_MAX, interstitialRetry * 2);
@@ -234,26 +238,146 @@ final class GameAds {
 
     static void showInterstitial() {
         if (interstitial == null) {
-            send("game.interstitial", "{\"shown\":false}");
-            loadInterstitial();
+            interstitialDone(false);
             return;
         }
         interstitial.show(activity);
     }
 
-    static void setBannerVisible(boolean show) {
-        if (bannerUnit.isEmpty()) return;
-        if (show && banner == null) {
+    /** 插屏关掉了，或者没播成：告诉脚本，再拉下一条（先说没有了，免得脚本当还有一条） */
+    private static void interstitialDone(boolean shown) {
+        interstitial = null;
+        send("game.inter", "{\"ready\":false}");
+        send("game.interstitial", "{\"shown\":" + shown + "}");
+        loadInterstitial();
+    }
+
+    /** game.interload：该弹的时候没拉好，催一次（不用等到重试的点） */
+    static void reloadInterstitial() {
+        if (activity != null) loadInterstitial();
+    }
+
+    // ---------------------------------------------------------------- 横幅
+
+    /** 拉到过（自动刷新失败时上一条还在，照样能显示） */
+    private static boolean bannerLoaded;
+    private static boolean bannerLoading;
+    /** 脚本这会儿要不要它露出来 */
+    private static boolean bannerShown;
+
+    /** game.banner：{load:true} 后台拉，不显示；{show:true | false} 显示 / 收起 */
+    static void banner(JSONObject msg) {
+        if (activity == null || bannerUnit.isEmpty()) return;
+        if (msg.optBoolean("load", false)) {
+            loadBanner();
+            return;
+        }
+        bannerShown = msg.optBoolean("show", false);
+        if (bannerShown) loadBanner();
+        applyBanner();
+    }
+
+    private static void loadBanner() {
+        if (bannerLoaded || bannerLoading) return;
+        if (!UserMessagingPlatform.getConsentInformation(activity).canRequestAds()) return;
+        if (banner == null) {
             DisplayMetrics dm = activity.getResources().getDisplayMetrics();
             int widthDp = (int) (dm.widthPixels / dm.density);
-            banner = new AdView(activity);
-            banner.setAdUnitId(bannerUnit);
-            banner.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, widthDp));
+            AdView view = new AdView(activity);
+            banner = view;
+            view.setAdUnitId(bannerUnit);
+            view.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, widthDp));
+            view.setVisibility(View.INVISIBLE);
+            view.setAdListener(new AdListener() {
+                @Override
+                public void onAdLoaded() {
+                    if (view != banner) return;
+                    bannerLoading = false;
+                    bannerLoaded = true;
+                    applyBanner();
+                }
+
+                @Override
+                public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                    if (view != banner) return;
+                    bannerLoading = false;
+                    reportFail("banner", error);
+                    sendBannerSpace();
+                }
+            });
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             activity.addContentView(banner, lp);
-            banner.loadAd(new AdRequest.Builder().build());
+            // 导航条、手势条、刘海变了（切三键导航、分屏）：跟着挪
+            ViewCompat.setOnApplyWindowInsetsListener(banner, (v, insets) -> {
+                applyBanner();
+                return insets;
+            });
+            watchWidth();
         }
-        if (banner != null) banner.setVisibility(show ? View.VISIBLE : View.GONE);
+        bannerLoading = true;
+        banner.loadAd(new AdRequest.Builder().build());
+    }
+
+    private static boolean widthWatched;
+
+    /** 窗口宽变了（折叠屏开合、分屏）：横幅是按原来的宽要的，丢掉，脚本下次要的时候按新的宽再拉 */
+    private static void watchWidth() {
+        View content = activity.findViewById(android.R.id.content);
+        if (widthWatched || content == null) return;
+        widthWatched = true;
+        content.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (or > ol && r - l != or - ol) main.post(GameAds::dropBanner);
+        });
+    }
+
+    private static void dropBanner() {
+        AdView view = banner;
+        if (view == null) return;
+        banner = null;
+        bannerLoaded = false;
+        bannerLoading = false;
+        if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+        view.destroy();
+        sendBannerSpace();
+    }
+
+    /**
+     * 摆好横幅：画面是无边框的（AppActivity），要自己让开底下的导航条、手势条和刘海，不然横幅压在导航条下面。
+     * 没拉到时藏着（INVISIBLE 照样排版，尺寸量得到）；收起来时停掉自动刷新
+     */
+    private static void applyBanner() {
+        if (banner == null) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) banner.getLayoutParams();
+        int bottom = bottomInset();
+        if (lp != null && lp.bottomMargin != bottom) {
+            lp.bottomMargin = bottom;
+            banner.setLayoutParams(lp);
+        }
+        boolean on = bannerShown && bannerLoaded;
+        banner.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        if (bannerLoaded) {
+            if (on) banner.resume();
+            else banner.pause();
+        }
+        sendBannerSpace();
+    }
+
+    private static int bottomInset() {
+        WindowInsetsCompat in = ViewCompat.getRootWindowInsets(activity.getWindow().getDecorView());
+        if (in == null) return 0;
+        Insets bars = in.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+        return bars.bottom;
+    }
+
+    /** 告诉脚本横幅的上沿离屏幕底边占屏幕高的几分之几；没拉到是 0 */
+    private static void sendBannerSpace() {
+        double space = 0;
+        View content = activity.findViewById(android.R.id.content);
+        AdSize size = banner == null ? null : banner.getAdSize();
+        if (bannerLoaded && size != null && content != null && content.getHeight() > 0) {
+            space = (size.getHeightInPixels(activity) + bottomInset()) / (double) content.getHeight();
+        }
+        send("game.banner", "{\"space\":" + space + "}");
     }
 }

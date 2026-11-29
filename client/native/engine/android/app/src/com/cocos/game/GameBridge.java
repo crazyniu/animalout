@@ -28,7 +28,8 @@ public final class GameBridge {
         bridge.addScriptEventListener("game.init", arg -> ui(() -> GameAds.start(activity, parse(arg).optJSONObject("ads"))));
         bridge.addScriptEventListener("game.rewarded", arg -> ui(GameAds::showRewarded));
         bridge.addScriptEventListener("game.interstitial", arg -> ui(GameAds::showInterstitial));
-        bridge.addScriptEventListener("game.banner", arg -> ui(() -> GameAds.setBannerVisible(parse(arg).optBoolean("show", false))));
+        bridge.addScriptEventListener("game.interload", arg -> ui(GameAds::reloadInterstitial));
+        bridge.addScriptEventListener("game.banner", arg -> ui(() -> GameAds.banner(parse(arg))));
         bridge.addScriptEventListener("game.privacy", arg -> ui(GameAds::openPrivacyOptions));
         bridge.addScriptEventListener("game.vibrate", arg -> ui(() -> vibrate(parse(arg).optString("kind", "medium"))));
         // 统计、脚本错误：不用切到界面线程

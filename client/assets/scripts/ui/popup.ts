@@ -1,7 +1,7 @@
 // 弹窗（docs/03）：压暗的背景 + 缩放回弹出现。白色圆角底板，上面写深蓝字（和别的容器一样）。
 // 有标题时底板往上长 HEAD，蓝色标题牌骑在上沿正中；右上角红色关闭键压在板角上。标题区加在 h 之外，内容坐标不受影响。
 import { Node, tween } from 'cc';
-import { popIn, popOut } from './fx';
+import { popIn, popOut, stop } from './fx';
 import { COLOR, blockInput, box, LIGHT_INK, fit, keyButton, onTap, opacity, plate, resizePlate, setInk, slice, text, textWidth, tint } from './kit';
 
 /** 标题区高度 */
@@ -21,12 +21,16 @@ export interface PopupOpts {
   /** 旧参数（角落吉祥物），不再显示 */
   mascot?: string | null;
   onClose?: () => void;
+  /** 点了右上角的关闭键：窗关掉以后再做什么（按钮关的、切页关的不算；那些走 onClose） */
+  onX?: () => void;
 }
 
 export interface Popup {
   root: Node;
   /** 面板，内容往这里加；原点在面板中心 */
   body: Node;
+  /** 广告拉到了 / 没了（popupsAdsChanged）：有看广告按钮的弹窗自己改按钮 */
+  onAds?: () => void;
   close(): void;
 }
 
@@ -39,6 +43,18 @@ export function initPopups(l: Node): void {
 
 export function popupCount(): number {
   return stack.length;
+}
+
+let changed: (() => void) | null = null;
+
+/** 弹窗开了、关了都调一下（底部横幅跟着收起、放出来，ui/banner.ts） */
+export function onPopups(f: () => void): void {
+  changed = f;
+}
+
+/** 广告就绪变了（Boot 的 onAdsChange）：告诉开着的弹窗 */
+export function popupsAdsChanged(): void {
+  for (const p of stack.slice()) p.onAds?.();
 }
 
 export function closeAllPopups(): void {
@@ -70,6 +86,9 @@ export function openPopup(o: PopupOpts): Popup {
       closed = true;
       const i = stack.indexOf(p);
       if (i >= 0) stack.splice(i, 1);
+      changed?.();
+      stop(body);
+      stop(dim);
       tween(op).to(0.14, { opacity: 0 }).start();
       popOut(body, 0.14, () => root.destroy());
       o.onClose?.();
@@ -86,12 +105,25 @@ export function openPopup(o: PopupOpts): Popup {
   }
   if (!o.noClose) {
     // 关闭键：红色图标键 + 白叉，压在底板的右上角
-    const x = keyButton(body, 'red', 'kit/ic_x', 72, () => p.close(), 0.5);
+    const x = keyButton(
+      body,
+      'red',
+      'kit/ic_x',
+      72,
+      () => {
+        // 收起的那一小会儿里再点一下不算
+        if (closed) return;
+        p.close();
+        o.onX?.();
+      },
+      0.5,
+    );
     x.setPosition(o.w / 2 - 18, o.h / 2 + head - 18, 0);
     x.name = 'close';
   }
   if (o.tapOutside) onTap(dim, () => p.close(), { press: 0, sound: null });
   popIn(body);
   stack.push(p);
+  changed?.();
   return p;
 }

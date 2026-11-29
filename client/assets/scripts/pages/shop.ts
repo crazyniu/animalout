@@ -65,7 +65,7 @@ export class ShopPage extends Page {
     // 技能加到 6 个以后第三排卡被最下面那一行压住了、撤销和提示没有名字
     const M = 20;
     const G = 16;
-    const cardW = (Screen.W - M * 2 - G) / 2;
+    const cardW = (Screen.innerW - M * 2 - G) / 2;
     const y1 = Screen.bottom + PAGE_BOTTOM;
     const rowH = 168;
     const ids = Skills.ids(eco);
@@ -94,12 +94,12 @@ export class ShopPage extends Page {
     }
     const rowY = y0 - rows * (cardH + G) - rowH / 2;
     if (lifeInGrid) {
-      if (ads) this.rows.push(this.adRow(root, 0, rowY, Screen.W - M * 2, rowH));
+      if (ads) this.rows.push(this.adRow(root, 0, rowY, Screen.innerW - M * 2, rowH));
     } else if (ads) {
       this.rows.push(this.lifeRow(root, -cx, rowY, cardW, rowH));
       this.rows.push(this.adRow(root, cx, rowY, cardW, rowH));
     } else {
-      this.rows.push(this.lifeRow(root, 0, rowY, Screen.W - M * 2, rowH));
+      this.rows.push(this.lifeRow(root, 0, rowY, Screen.innerW - M * 2, rowH));
     }
   }
 
@@ -310,14 +310,13 @@ export class ShopPage extends Page {
   }
 
   private async freeCoins(): Promise<void> {
-    const s = App.save.data;
     const eco = App.config.eco;
-    if (Meta.freeCoinLeft(s, eco, today()) <= 0) {
+    if (Meta.freeCoinLeft(App.save.data, eco, today()) <= 0) {
       ui.toast(tr('SHOP_AD_DONE'));
       return;
     }
     if (!this.adBtn || !(await watchAd('rv_free_coin'))) return;
-    if (!Meta.takeFreeCoin(s, eco, today())) return;
+    if (!Meta.takeFreeCoin(App.save.data, eco, today())) return;
     App.save.write();
     const tf = ui.fx.getComponent(UITransform) as UITransform;
     const from = tf.convertToNodeSpaceAR(this.adBtn.node.worldPosition.clone());

@@ -154,7 +154,7 @@ export class HomePage extends Page {
       { id: 'album', feature: 'album', icon: 'icon/tab_collect', name: 'H_FEAT_COLLECTION', open: () => ui.go('collect') },
       { id: 'tasks', feature: 'tasks', icon: 'icon/tab_tasks', name: 'UI_TAB_TASKS', open: () => ui.go('tasks') },
     ];
-    const x0 = Screen.W / 2 - ENTRY_MARGIN - LABEL_W / 2;
+    const x0 = Screen.right - ENTRY_MARGIN - LABEL_W / 2;
     const row1 = zoneTop - ENTRY_TOP - ENTRY_TILE / 2;
     const step = (ENTRY_H + ENTRY_GAP) * Math.min(1.2, k);
     left.forEach((d, i) => this.entry(root, d, -x0, row1 - i * step));
@@ -230,6 +230,8 @@ export class HomePage extends Page {
   }
 
   override show(): void {
+    // 测试模式的试玩、代打用的是临时存档：回到主页就换回真存档（services/save.ts）
+    App.save.leaveSandbox();
     this.refresh();
     const nodes = Array.from(this.entries.values()).map((e) => e.node);
     enterStagger([...nodes.filter((n) => n !== this.entries.get('levelSelect')?.node), this.start.node, (this.entries.get('levelSelect') as Entry).node], 0.06);

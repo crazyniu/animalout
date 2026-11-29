@@ -41,22 +41,90 @@ export function create(eco: EconomyConfig): SaveData {
   };
 }
 
+/** 键不固定、值是数量的表（别的表只看键在不在，值不管） */
+const COUNT_MAPS = new Set(['tools', 'cards', 'stars', 'tasks.prog']);
+/** 装字符串的数组（别的数组都装数字） */
+const TEXT_LISTS = new Set(['tasks.ids']);
+/** 可有可无的文字字段：[表的路径, 字段] */
+const OPTIONAL_TEXT: [string, string][] = [['', 'avatar'], ['settings', 'lang']];
+
+/** 有限的数；写成字符串的数（"60"）也认。认不出返回 null */
+function toNumber(v: unknown): number | null {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
 /**
- * 读档：不是对象、版本不对（包括旧版本）就开新档；版本对就把缺的字段补成默认值（开发中加了字段的存档照样能读）。
- * 不做任何数据换算。会就地修改并返回同一个对象。
+ * 把 raw 里缺的、类型不对的字段就地改好，类型不对的路径记进 bad（缺的不算：旧客户端存的就没有）。
+ * 数字：有限数，默认值不是负数的也不能是负数（没记过的日子是 -1，所以按默认值分）；写成字符串的转成数字；救不回来的用默认值
  */
-export function load(raw: unknown, eco: EconomyConfig): SaveData {
-  if (!isObject(raw) || raw.version !== VERSION) return create(eco);
-  const fresh = create(eco) as unknown as Record<string, unknown>;
+function repair(raw: Record<string, unknown>, fresh: Record<string, unknown>, path: string, bad: string[]): void {
+  const full = (k: string): string => (path === '' ? k : `${path}.${k}`);
   for (const k of Object.keys(fresh)) {
     const fv = fresh[k];
     const sv = raw[k];
-    if (!(k in raw) || (isObject(fv) && !isObject(sv)) || (Array.isArray(fv) && !Array.isArray(sv))) {
+    if (!(k in raw)) {
       raw[k] = deepCopy(fv);
-    } else if (isObject(fv) && isObject(sv) && k !== 'cards') {
-      for (const sub of Object.keys(fv)) if (!(sub in sv)) sv[sub] = deepCopy(fv[sub]);
+    } else if (typeof fv === 'number') {
+      const n = toNumber(sv);
+      const good = n !== null && (fv < 0 || n >= 0);
+      if (good && n === sv) continue;
+      raw[k] = good ? n : fv;
+      bad.push(full(k));
+    } else if (Array.isArray(fv)) {
+      const type = TEXT_LISTS.has(full(k)) ? 'string' : 'number';
+      const list = Array.isArray(sv) ? sv.filter((x) => typeof x === type) : null;
+      if (list !== null && list.length === (sv as unknown[]).length) continue;
+      raw[k] = list ?? deepCopy(fv);
+      bad.push(full(k));
+    } else if (isObject(fv)) {
+      if (!isObject(sv)) {
+        raw[k] = deepCopy(fv);
+        bad.push(full(k));
+        continue;
+      }
+      if (COUNT_MAPS.has(full(k))) {
+        for (const id of Object.keys(sv)) {
+          const n = toNumber(sv[id]);
+          if (n !== null && n >= 0 && n === sv[id]) continue;
+          if (n !== null && n >= 0) sv[id] = n;
+          else delete sv[id];
+          bad.push(`${full(k)}.${id}`);
+        }
+      }
+      repair(sv, fv, full(k), bad);
+    } else if (typeof sv !== typeof fv) {
+      raw[k] = fv;
+      bad.push(full(k));
     }
   }
+  for (const [at, k] of OPTIONAL_TEXT) {
+    if (at !== path || raw[k] === undefined || typeof raw[k] === 'string') continue;
+    delete raw[k];
+    bad.push(full(k));
+  }
+}
+
+/** 补齐、改好一份版本对的存档，类型不对的字段记进 bad */
+function repairAll(raw: Record<string, unknown>, eco: EconomyConfig, bad: string[]): void {
+  const level = toNumber(raw.level);
+  if ('level' in raw && (level === null || !Number.isInteger(level) || level < 1)) {
+    // 打到第几关读不出来：从星级记录推（打过的最后一关的下一关），不然整份进度就没了
+    const stars = isObject(raw.stars) ? Object.keys(raw.stars).map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+    raw.level = stars.reduce((a, b) => Math.max(a, b), 0) + 1;
+    bad.push('level');
+  }
+  repair(raw, create(eco) as unknown as Record<string, unknown>, '', bad);
+}
+
+/**
+ * 读本机的档：不是对象、版本不对（包括旧版本）就开新档；版本对就把缺的字段补成默认值（开发中加了字段的存档照样能读）、
+ * 类型不对的字段改好（金币写成 "60" 就当 60；null、负数用默认值）、路径记进 bad，别的字段照旧。
+ * 不做任何数据换算。会就地修改并返回同一个对象。
+ */
+export function load(raw: unknown, eco: EconomyConfig, bad: string[] = []): SaveData {
+  if (!isObject(raw) || raw.version !== VERSION) return create(eco);
+  repairAll(raw, eco, bad);
   return raw as unknown as SaveData;
 }
 

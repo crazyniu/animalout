@@ -6,9 +6,10 @@ import * as PlayerData from '../core/meta/playerData';
 import * as Lives from '../core/meta/lives';
 import { App } from '../services/app';
 import { now } from '../services/clock';
+import { bannerBusy } from './banner';
 import { fadeIn, popIn } from './fx';
-import { COINS_SHOWN_MAX, COLOR, Capsule, at, fmtCoins, hex, blockInput, box, capsule, fit, img, keyButton, onTap, opacity, pageTitle, plate, setImg, slice, text, tint, resizePlate, textWidth } from './kit';
-import { closeAllPopups, initPopups } from './popup';
+import { COINS_SHOWN_MAX, COLOR, Capsule, at, fmtCoins, hex, blockInput, box, capsule, fit, img, keyButton, onTap, opacity, pageTitle, plate, setImg, size, slice, text, tint, resizePlate, textWidth } from './kit';
+import { closeAllPopups, initPopups, popupCount } from './popup';
 import { Screen } from './screen';
 
 /** 根页面：回到这里返回历史就清空 */
@@ -49,14 +50,14 @@ export function pageHead(parent: Node, title: string, o: { onBack?: () => void; 
   // 微信版返回键 76（原来和胶囊一样高 61，太小）
   const key = Screen.cap ? HEAD_KEY_CAP : HEAD_KEY;
   const back = keyButton(parent, 'blue', 'kit/ic_back', key, onBack);
-  at(back, -Screen.W / 2 + 24 + key / 2, y);
+  at(back, Screen.left + 24 + key / 2, y);
   back.name = 'back';
   if (Screen.cap) {
     // 标题牌和平常一样大（缩到胶囊高太小了），居中；最宽只能到胶囊左边那个圆按钮前面（两边对称），字太长就缩小
     // 宽度按字来、两边留得窄一点，不撑到最小 220（标题牌再小一点，别贴着胶囊左边的圆按钮）。
     // 字号各页统一、不缩（标题文字大小统一）：放得下就居中；长标题（每日挑战）往左挪到圆按钮前面，
     // 返回键和圆按钮之间也放不下（很长的英文）才缩字
-    const lo = -Screen.W / 2 + 24 + key + 12;
+    const lo = Screen.left + 24 + key + 12;
     const hi = Screen.headRight - 8;
     const t = pageTitle(parent, title, HEAD_TITLE, Math.floor(hi - lo), 150, 0.8);
     const tw = (t.getComponent(UITransform) as UITransform).width;
@@ -68,7 +69,7 @@ export function pageHead(parent: Node, title: string, o: { onBack?: () => void; 
   // 宽度按「9999」定（宽度自适应，右边别空一大截；数字多少条都一样宽，不跳）
   const c = capsule(parent, COINS_W, COINS_H, 'icon/coin', fmtCoins(App.save.data.coins), 30, 'skin/f_hud', String(COINS_SHOWN_MAX));
   const cw = (c.node.getComponent(UITransform) as UITransform).width;
-  at(c.node, Screen.W / 2 - 24 - cw / 2, Screen.cap ? coinsRowY() : y);
+  at(c.node, Screen.right - 24 - cw / 2, Screen.cap ? coinsRowY() : y);
   return c;
 }
 
@@ -90,9 +91,21 @@ export abstract class Page {
   hide(): void {}
   /** 存档变了（领奖、花钱）后重画数字、红点 */
   refresh(): void {}
+  /** 广告拉到了、没了（App.platform.onAdsChange）：有广告入口的页面跟着重画，默认整页 refresh；没有广告入口的页面覆盖成什么都不做 */
+  adsChanged(): void {
+    this.refresh();
+  }
   /** 返回键；返回 false 表示自己处理了 */
   back(): boolean {
     return true;
+  }
+  /** 窗口变了，现在能不能重排：正演着、停不下来的时候返回 false，外壳过一秒再问 */
+  canRelayout(): boolean {
+    return true;
+  }
+  /** 窗口变了：自己按新尺寸重排好了返回 true（局内、结算不能重建）；返回 false = 外壳把这一页重建 */
+  relayout(): boolean {
+    return false;
   }
 }
 
@@ -136,8 +149,8 @@ class TopBar {
     // 微信版：条和字按 0.84 倍（原来缩到胶囊高 0.73 倍，太小），头像单独放大到 84；整排宽按字体量过放得下
     const k = Screen.cap ? 0.84 : 1;
     this.k = k;
-    const left = -Screen.W / 2 + 20;
-    const right = Screen.cap ? Screen.headRight : Screen.W / 2 - 20;
+    const left = Screen.left + 20;
+    const right = Screen.cap ? Screen.headRight : Screen.right - 20;
     const BW = right - left;
     this.node = box('topbar', parent, Screen.W, 120 * k);
     at(this.node, 0, Screen.headY);
@@ -255,7 +268,7 @@ export class Shell {
   topbar!: TopBar;
   private registry = new Map<string, () => Page>();
   private built = new Map<string, Page>();
-  private current: { name: string; page: Page } | null = null;
+  private current: { name: string; page: Page; arg: unknown } | null = null;
   /** 从主页一路点进来经过的页面，返回键照着它往回走 */
   private history: string[] = [];
 
@@ -313,6 +326,7 @@ export class Shell {
     const next = this.page(name);
     const prev = this.current;
     if (prev && prev.name === name) {
+      prev.arg = arg;
       next.show(arg);
       this.refreshTopbar();
       return;
@@ -329,7 +343,7 @@ export class Shell {
     if (name === HOME) this.history = [];
     else if (seen >= 0) this.history.length = seen;
     else if (prev && push) this.history.push(prev.name);
-    this.current = { name, page: next };
+    this.current = { name, page: next, arg };
     next.node.active = true;
     next.show(arg);
     fadeIn(next.node, 0.15);
@@ -367,6 +381,15 @@ export class Shell {
     }
   }
 
+  /** 广告就绪变了：只通知当前页（页面自己决定要不要重画，地图这类没有广告入口的不动） */
+  adsChanged(): void {
+    try {
+      this.current?.page.adsChanged();
+    } catch (e) {
+      reportError('page.adsChanged', e);
+    }
+  }
+
   /** 换语言：页面全部按新文案重建，回到当前页（局内、结算、锁页回主页） */
   rebuild(topActions: ConstructorParameters<typeof TopBar>[1]): void {
     const name = this.current?.name ?? HOME;
@@ -378,6 +401,36 @@ export class Shell {
     this.topbar.node.destroy();
     this.topbar = new TopBar(this.bars, topActions);
     this.go(name === 'game' || name === 'result' || name === 'lock' ? HOME : name);
+  }
+
+  /** 窗口变了，现在能不能重排：开着弹窗、盖着遮罩（放广告、读关卡）、页面正演着时等一等 */
+  get canRelayout(): boolean {
+    return popupCount() === 0 && !this.toasts.getChildByName('busy') && (this.current?.page.canRelayout() ?? true);
+  }
+
+  /**
+   * 窗口大小、安全区变了（Screen 已经重新量过）：各层改大小，页面按新尺寸重建、留在原来那一页；
+   * 局内、结算自己重排（Page.relayout），不重开这一局
+   */
+  relayout(topActions: ConstructorParameters<typeof TopBar>[1]): void {
+    for (const n of [this.root, this.bg, this.pages, this.bars, this.popups, this.fx, this.toasts]) size(n, Screen.W, Screen.H);
+    const cur = this.current;
+    if (cur) size(cur.page.node, Screen.W, Screen.H);
+    const kept = cur !== null && cur.page.relayout();
+    if (cur && !kept) cur.page.hide();
+    for (const [name, p] of Array.from(this.built)) {
+      if (kept && cur && p === cur.page) continue;
+      p.node.destroy();
+      this.built.delete(name);
+    }
+    const bar = this.topbar.node.active;
+    this.topbar.node.destroy();
+    this.topbar = new TopBar(this.bars, topActions);
+    this.topbar.node.active = bar;
+    if (cur && !kept) {
+      this.current = null;
+      this.open(cur.name, cur.arg, false);
+    } else this.refreshTopbar();
   }
 
   /** 屏幕中间偏上的一条提示，1.6 秒后消失 */
@@ -396,6 +449,7 @@ export class Shell {
 
   /** 全屏压暗挡住操作（广告、读关卡时） */
   busy(on: boolean): void {
+    bannerBusy(on);
     const old = this.toasts.getChildByName('busy');
     if (!on) {
       old?.destroy();

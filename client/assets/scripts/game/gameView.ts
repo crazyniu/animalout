@@ -1,7 +1,7 @@
 // 局内页面（底座，换玩法时只改标了「玩法」的几处，见 docs/02）。
 // 版式：顶栏（设置 · 进度 · 关卡号 / 倒计时）→ 场地（尽量大）→ 连击计 → 暂存槽 → 技能栏。
 // 逻辑在 core 里立即结算，这里按事件播表现（动画不挡操作）。连击的「满屏」：四边光框、放射光、往上冒的光点、升档夸奖、过关庆祝。
-import { Color, Label, Node, Sprite, Tween, UITransform, Vec3, tween } from 'cc';
+import { Color, Label, Node, Sprite, Tween, UITransform, Vec3, game, tween } from 'cc';
 import { Combo } from '../core/meta/combo';
 import * as Skills from '../core/meta/skills';
 import * as Meta from '../core/meta/meta';
@@ -15,7 +15,7 @@ import { App } from '../services/app';
 import { buzz, sfx } from '../services/audio';
 import * as fx from '../ui/fx';
 import { language, tr } from '../ui/i18n';
-import { artNumber, at, blockInput, box, Capsule, capsule, COLOR, fit, fxImg, iconButton, img, keyButton, lazyImg, onTap, opacity, recycleFx, resizeSlice, setSlice, slice, text, textWidth, tint } from '../ui/kit';
+import { artNumber, at, blockInput, box, Capsule, capsule, COLOR, fit, fxImg, iconButton, img, keyButton, lazyImg, onTap, opacity, recycleFx, resizeSlice, setSlice, size, slice, text, textWidth, tint } from '../ui/kit';
 import { Screen } from '../ui/screen';
 import { gameFrames, loadFrames } from '../ui/res';
 import { popupCount } from '../ui/popup';
@@ -57,6 +57,8 @@ const BADGE_W = 42;
 const BADGE_H = 36;
 /** 暂存格的高 */
 const SLOT_H = 96;
+/** 一次推进最多算多少秒（切到后台、读图卡住的那一下不全补上） */
+const MAX_TICK = 0.25;
 
 function mmss(sec: number): string {
   const t = Math.max(0, Math.ceil(sec));
@@ -133,6 +135,8 @@ export class GamePage extends Page {
   private fieldTop = 0;
   private fieldBottom = 0;
   private total = 0;
+  /** 局内时钟走到这里，正飞着的、正消的都演完了（窗口变了要等它，relayout） */
+  private settleAt = 0;
 
   /** 星级按它算：这一关用了几样道具（技能 + 复活，强制教学那几次不算） */
   get items(): number {
@@ -167,11 +171,26 @@ export class GamePage extends Page {
     this.under = box('under', root, Screen.W, Screen.H);
     this.stage = box('stage', root, Screen.W, Screen.H);
     this.fly = box('fly', root, Screen.W, Screen.H);
-    // 每帧推进：倒计时、连击窗口、提示、代打
+    // 每帧推进：倒计时、连击窗口、提示、代打。一秒大约 30 次，帧率更低的手机每帧一次
     const ticker = box('ticker', root);
     tween(ticker)
-      .repeatForever(tween(ticker).delay(1 / 30).call(() => this.update(1 / 30)))
+      .repeatForever(tween(ticker).delay(1 / 30).call(() => this.tick()))
       .start();
+  }
+
+  /** 上一次推进的时刻（毫秒）；0 = 这一局还没推进过 */
+  private lastTick = 0;
+
+  /**
+   * 隔了多久按真实时间算：每次固定算 1/30 秒的话，跑不到 30 帧的手机上连击窗口、限时、对局耗时都变长
+   * （24 帧的手机 10 秒只算 8 秒）。切到后台、读图卡了一下的，最多算 MAX_TICK 秒，不一次补扣；
+   * 暂停、弹窗开着的时候 update 自己不走，这里照样记时刻，所以那段时间不算
+   */
+  private tick(): void {
+    const t = game.totalTime;
+    const dt = this.lastTick > 0 ? Math.min(MAX_TICK, (t - this.lastTick) / 1000) : 1 / 30;
+    this.lastTick = t;
+    this.update(dt);
   }
 
   override show(arg?: unknown): void {
@@ -214,6 +233,7 @@ export class GamePage extends Page {
     this.comboTier = -1;
     this.comboBreaking = false;
     this.clock = 0;
+    this.settleAt = 0;
     this.moved = false;
     this.tallied = false;
     this.ended = false;
@@ -235,7 +255,22 @@ export class GamePage extends Page {
 
   // ---------------------------------------------------------------- 版式
 
-  /** 整个重画（开局、撤销、复活）；intro = 开局的进场动画 */
+  /** 窗口变了能不能现在重画：过关演出、教学、开局横幅、有块正飞着时等一等 */
+  override canRelayout(): boolean {
+    return !!this.s && !this.ended && !this.paused && !this.tutorNode && !this.kindBannerNode && this.s.status === Status.PLAYING && this.clock >= this.settleAt;
+  }
+
+  /** 窗口变了（折叠屏开合、分屏、电脑上拉窗口）：按现在的局面重画，这一局照旧，能撤销的那一步也留着（连击当场断） */
+  override relayout(): boolean {
+    for (const n of [this.bg, this.under, this.stage, this.fly]) size(n, Screen.W, Screen.H);
+    this.combo.miss();
+    this.setFever(-1, COLOR.white);
+    this.comboBreaking = false;
+    this.layout(false);
+    return true;
+  }
+
+  /** 整个重画（开局、撤销、复活、窗口变了）；intro = 开局的进场动画 */
   private layout(intro: boolean): void {
     this.bg.destroyAllChildren();
     this.under.destroyAllChildren();
@@ -260,12 +295,12 @@ export class GamePage extends Page {
     // ---- 顶栏：微信小游戏（有胶囊）挪到胶囊那一行，设置键在最左；App 设置键在最右。关卡号居中，限时关中间换成倒计时
     const hudY = Screen.cap ? Screen.headY : Screen.top - (Screen.notchTop > 0 ? 33 + 8 : 52);
     const levelName = this.arg.daily ? tr('UI_TAB_DAILY') : tr('UI_LEVEL', this.arg.level);
-    const rightEdge = Screen.cap ? Screen.headRight : Screen.W / 2 - 24 - 74 - 12;
-    let progressRight = -Screen.W / 2;
+    const rightEdge = Screen.cap ? Screen.headRight : Screen.right - 24 - 74 - 12;
+    let progressRight = Screen.left;
     const midX = (w: number): number => Math.min(rightEdge - w / 2, Math.max(0, progressRight + 12 + w / 2));
     const timed = this.s.clock !== Infinity;
     const h = Screen.cap ? Screen.headH : 66;
-    let x0 = -Screen.W / 2 + 24;
+    let x0 = Screen.left + 24;
     if (Screen.cap) {
       const gearW = 76;
       at(iconButton(this.stage, 'kit/round_blue', 'kit/ic_gear', gearW, () => Flow.pause(this)), x0 + gearW / 2, hudY);
@@ -286,7 +321,7 @@ export class GamePage extends Page {
       const cw = (this.clockCap.node.getComponent(UITransform) as UITransform).width;
       at(this.clockCap.node, midX(cw), hudY);
     }
-    if (!Screen.cap) at(iconButton(this.stage, 'kit/round_blue', 'kit/ic_gear', 74, () => Flow.pause(this)), Screen.W / 2 - 24 - 37, hudY);
+    if (!Screen.cap) at(iconButton(this.stage, 'kit/round_blue', 'kit/ic_gear', 74, () => Flow.pause(this)), Screen.right - 24 - 37, hudY);
 
     // ---- 技能栏：贴着底部安全区
     const skillY = Screen.bottom + (Screen.safeBottom > 0 ? 10 : 26) + SKILL_S / 2;
@@ -337,7 +372,7 @@ export class GamePage extends Page {
     at(this.feverRays, 0, (this.fieldTop + this.fieldBottom) / 2);
     const holder = box('fieldHolder', this.stage, Screen.W, fh);
     at(holder, 0, (this.fieldTop + this.fieldBottom) / 2);
-    this.board = new Board(holder, Screen.W - 24, fh, this.lv, this.frames, (i) => this.tapTile(i));
+    this.board = new Board(holder, Screen.innerW - 24, fh, this.lv, this.frames, (i) => this.tapTile(i));
     this.board.build(this.s, intro);
     // 暂存槽里已经有的块（撤销、复活后重画）
     for (const t of this.s.tray) this.trayNodes.set(t, this.trayTile(t));
@@ -347,12 +382,12 @@ export class GamePage extends Page {
   }
 
   private slotW(): number {
-    return Math.min(96, (Screen.W - 40) / this.s.trayCap - 8);
+    return Math.min(96, (Screen.innerW - 40) / this.s.trayCap - 8);
   }
 
   private slotX(i: number): number {
     const cap = this.s.trayCap;
-    const step = Math.min(104, (Screen.W - 40) / cap);
+    const step = Math.min(104, (Screen.innerW - 40) / cap);
     return -((cap - 1) * step) / 2 + i * step;
   }
 
@@ -513,7 +548,11 @@ export class GamePage extends Page {
   /** 玩法：按事件播表现（换玩法时按自己的事件改；命中时调 hitCombo，赢了 celebrate 后 Flow.win，输了 Flow.lose） */
   play(events: GameEvent[]): void {
     const fly = App.config.ui.fly;
+    const settle = (sec: number) => (this.settleAt = Math.max(this.settleAt, this.clock + sec));
     for (const e of events) {
+      if (e.type === 'move') settle(fly.seconds + 0.1);
+      else if (e.type === 'clear' || e.type === 'shift') settle(fly.seconds + fly.clearDelay + 0.4);
+      else if (e.type === 'shuffle') settle(0.3);
       if (e.type === 'move') {
         const v = this.board.views[e.tile];
         const n = this.trayTile(e.tile);

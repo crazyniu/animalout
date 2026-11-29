@@ -133,6 +133,18 @@ ios_project() {
   echo "$proj"
 }
 
+# 仓库挪过位置（换目录、换硬盘）后，build/ios/proj 的 CMakeCache 还记着原来的路径，CMake 拒绝生成，
+# Cocos 构建报「native 的钩子函数 onAfterBuild 执行失败」。对不上就删掉这个生成出来的工程，重新生成
+ios_stale_project() {
+  local cache="$CLIENT/build/ios/proj/CMakeCache.txt" home
+  [ -f "$cache" ] || return 0
+  home="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache" | head -1)"
+  [ -n "$home" ] || return 0
+  if [ "$home" = "$CLIENT/native/engine/ios" ] || [ "$home" = "$(cd "$CLIENT/native/engine/ios" && pwd -P)" ]; then return 0; fi
+  echo "· Xcode 工程是在别的路径生成的（${home}），删掉重新生成"
+  rm -rf "$CLIENT/build/ios/proj"
+}
+
 ios_build() {
   local mode="${1:-}" proj scheme team
   # 只有 IPA（传 App Store）用真实广告位，其它产物用 Google 的测试广告位（tools/native/apply.mjs）
@@ -140,6 +152,7 @@ ios_build() {
   ios_sdk "$mode"
   ios_firebase_sdk "$mode"
   ios_fix_webp
+  ios_stale_project
   # Preserve the working tree's launch artwork while Creator exports its templates.
   (
     ios_dir="$CLIENT/native/engine/ios"
@@ -246,7 +259,7 @@ ios_upload_dsyms() {
 }
 
 # 归档里的 App 要带齐构建完才拷进去的文件（CMakeLists 的 game_copy_into_app）。原来这些文件只拷到了普通构建的目录，
-# 归档里没有，装手机测不出来（另一款游戏 1.0.0（4）缺 GoogleService-Info.plist、Firebase 一启动就崩，被 App Store 拒，2026-11-27）
+# 归档里没有，装手机测不出来（缺 GoogleService-Info.plist 时 Firebase 一启动就崩，会被 App Store 拒）
 ios_check_archive() {
   local app f missing=""
   app="$(ls -d "$1"/Products/Applications/*.app 2>/dev/null | head -1)"
@@ -372,7 +385,7 @@ android_build() {
   [ "$mode" != aab ] || android_upload_key
   GAME_RELEASE="$([ "$mode" = aab ] && echo 1 || echo 0)" GAME_TARGET=android node tools/native/apply.mjs || die "按 game.json 改写原生工程失败"
   local sdk ndk cfg cand
-  # SDK：ANDROID_HOME，或者 Android Studio 的默认位置，或者外接盘上的 /Volumes/*/Android/sdk（Mac 上的 SDK 装在外接盘 /Volumes/Lexar/Android/sdk）
+  # SDK：ANDROID_HOME，或者 Android Studio 的默认位置，或者外接盘上的 /Volumes/*/Android/sdk
   sdk="${ANDROID_HOME:-}"
   if [ -z "$sdk" ]; then
     for cand in "$HOME/Library/Android/sdk" /Volumes/*/Android/sdk; do
@@ -398,7 +411,7 @@ android_build() {
   NDK_ROOT="$ndk" ANDROID_SDK_ROOT="$sdk" ANDROID_HOME="$sdk" COCOS_BUILD_CONFIG="$cfg" cocos_build android
   proj="$CLIENT/build/android/proj"
   [ -x "$proj/gradlew" ] || die "没找到 Gradle 工程：$proj"
-  # 最低 Android 版本按 game.json 的 android.minSdk 写进 Gradle 工程（Cocos 生成的不跟它走； 在 Mac 上打 AAB 时补的）；再打开优化型资源缩减
+  # 最低 Android 版本按 game.json 的 android.minSdk 写进 Gradle 工程（Cocos 生成的不跟它走）；再打开优化型资源缩减
   node -e '
     const fs = require("node:fs");
     const props = process.argv[1];
@@ -415,11 +428,15 @@ android_build() {
     apk) (cd "$proj" && ./gradlew assembleDebug) && echo "✓ apk：$(find "$proj" -name '*.apk' -path '*debug*' | head -1)" ;;
     aab)
       # 签名：RELEASE_STORE_FILE 等四个变量写在 ~/.gradle/gradle.properties（不进仓库，docs/10）
-      local aab
+      local aab sha
+      # 先清掉上次的 AAB：只认这次打出来的那一个，不会拿到旧包
+      find "$proj" -path '*/outputs/bundle/release/*.aab' -delete 2>/dev/null || true
       (cd "$proj" && ./gradlew bundleRelease) || die "AAB 编译失败"
-      aab="$(find "$proj" -path '*/outputs/bundle/release/*.aab' | head -1)"
+      aab="$(find "$proj" -path '*/outputs/bundle/release/*.aab')"
       [ -n "$aab" ] || die "没找到打好的 AAB"
+      [ "$(printf '%s\n' "$aab" | wc -l | tr -d ' ')" = 1 ] || die "这次打出了不止一个 AAB，不知道传哪个：$(printf '%s' "$aab" | tr '\n' ' ')"
       "$(find_keytool)" -printcert -rfc -jarfile "$aab" 2>/dev/null | grep -q -- '-----BEGIN CERTIFICATE-----' || die "${aab} 没有签名（检查 ~/.gradle/gradle.properties 的 RELEASE_ 变量）"
+      sha="$("$(find_keytool)" -printcert -jarfile "$aab" 2>/dev/null | grep -E 'SHA-?256' | head -1 | sed -E 's/.*SHA-?256: *//' || true)"
       android_check_16k "$aab" "$ndk" || die "16 KB 内存页检查没过，这个 AAB 不要传（${aab}）"
       # R8 不能整包保留第三方库（Play 管理中心会提示「请使用 R8 优化」，docs/06 第 4 节）：查合并后的规则
       local r8cfg broad
@@ -433,7 +450,9 @@ android_build() {
         (cd "$proj" && ./gradlew uploadCrashlyticsSymbolFileRelease) \
           || echo "! 引擎符号没传给 Crashlytics（不挡上架）；之后在 ${proj} 里补传：./gradlew uploadCrashlyticsSymbolFileRelease"
       fi
-      echo "✓ aab：${aab}（已用上传密钥签名、真实广告位；传到 Google Play Console）" ;;
+      echo "✓ aab：${aab}（已用上传密钥签名、真实广告位；传到 Google Play Console）"
+      # 签名证书指纹：和 Play Console「应用完整性」里的上传密钥证书对一下（~/.gradle 的签名设置是全局的，别的游戏的密钥也可能串进来）
+      echo "  签名证书 SHA-256：${sha:-（没读出来）}" ;;
     *) die "未知的 Android 产物" ;;
   esac
 }

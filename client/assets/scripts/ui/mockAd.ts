@@ -9,6 +9,9 @@ import * as fx from './fx';
 import { COLOR, at, blockInput, box, button, hex, text, tint } from './kit';
 import { Screen } from './screen';
 
+/** 模拟横幅的高度（设计单位） */
+const BANNER_H = 110;
+
 export function mockAdView(layer: () => Node): MockAdView {
   let bannerNode: Node | null = null;
   return {
@@ -56,9 +59,12 @@ export function mockAdView(layer: () => Node): MockAdView {
       bannerNode?.destroy();
       bannerNode = null;
       if (!placement) return;
-      bannerNode = tint(layer(), Screen.W, 110, hex('#5A6B80'), 'banner');
-      at(bannerNode, 0, Screen.bottom + 55);
+      bannerNode = tint(layer(), Screen.W, BANNER_H, hex('#5A6B80'), 'banner');
+      at(bannerNode, 0, Screen.bottom + BANNER_H / 2);
       at(text(bannerNode, `Banner ${placement}`, 30).node, 0, 0);
+    },
+    bannerSpace(): number {
+      return (Screen.safeBottom + BANNER_H) / Screen.H;
     },
   };
 }

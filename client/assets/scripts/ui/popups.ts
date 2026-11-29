@@ -12,7 +12,7 @@ import { buzz, applySettings, sfx } from '../services/audio';
 import { adNow, now, today } from '../services/clock';
 import * as fx from './fx';
 import { LANGUAGE_NAMES, language, setLanguage, tr } from './i18n';
-import { at, box, button, COLOR, DARK_INK, fit, fmt, hex, img, INK, onTap, opacity, setImg, setInk, slice, text, textWidth, twoLines } from './kit';
+import { at, box, Btn, button, COLOR, DARK_INK, fit, fmt, hex, img, INK, onTap, opacity, setImg, setInk, slice, text, textWidth, twoLines } from './kit';
 
 /** 语言选择里没选中那一段的字色 */
 const SEG_DIM = hex('#5E86C0');
@@ -166,7 +166,9 @@ export function prizeCell(parent: Node, it: PrizeItem, s = 110): Node {
 /** 恭喜获得（一个奖品大图）或一组奖品（十连、宝箱）。extra：签到等场景多一个看广告翻倍按钮 */
 export function rewardPopup(
   items: PrizeItem[],
-  o: { title?: string; onClose?: () => void; double?: { label: string; onTap: () => void } } = {},
+  // double：看广告翻倍的按钮。onTap 看广告并发奖，成功返回 true 才关掉这个弹窗、再接 after；
+  // 没看完、广告失败时弹窗留着，可以再点（先关弹窗再看广告的话，失败了当天就没处翻倍了）
+  o: { title?: string; onClose?: () => void; double?: { label: string; onTap: () => Promise<boolean>; after?: () => void } } = {},
 ): Popup {
   const many = items.length > 1;
   const cols = items.length <= 4 ? items.length : 5;
@@ -205,7 +207,18 @@ export function rewardPopup(
   if (o.double) {
     y += 115;
     const d = o.double;
-    const db = button(p.body, { color: 'yellow', w: 400, h: 96, label: d.label, icon: 'kit/ic_video', onTap: () => (p.close(), d.onTap()) });
+    const db = button(p.body, {
+      color: 'yellow',
+      w: 400,
+      h: 96,
+      label: d.label,
+      icon: 'kit/ic_video',
+      onTap: async () => {
+        if (!(await d.onTap())) return;
+        p.close();
+        d.after?.();
+      },
+    });
     at(db.node, 0, y);
   }
   sfx('chest');
@@ -329,9 +342,14 @@ export function livesPopup(onChange?: () => void): void {
   at(pill, 0, top - 183);
   const tIcon = img(pill, 'kit/ic_timer', 40, 40, 'icon');
   const tLabel = text(pill, '', 32);
+  // 按钮建好以后，命数一变（自然恢复、买了、看了广告）就重写按钮上的次数和补满价
+  let built = false;
+  let shown = -1;
   const refresh = () => {
     const t = now();
     const n = Lives.count(s, eco, t);
+    if (built && n !== shown) syncButtons();
+    shown = n;
     hearts.forEach((h, i) => ((h.getComponent(Sprite) as Sprite).grayscale = i >= n));
     const inf = Lives.isUnlimited(s, t);
     const full = !inf && n >= eco.lives.max;
@@ -351,28 +369,33 @@ export function livesPopup(onChange?: () => void): void {
     App.save.write();
     sfx('coin');
     refresh();
+    syncButtons();
     ui.refresh();
     onChange?.();
   };
   const isFull = () => Lives.count(s, eco, now()) >= eco.lives.max;
-  // [颜色, 主文字, 主文字前的图标, 小字, 小字前的图标, 能不能点, 点了做什么]
-  type Opt = { color: 'yellow' | 'blue' | 'green'; main: string; mainIcon: string | null; sub: string; subIcon: string | null; on: boolean; tap: () => void };
+  // [颜色, 主文字, 主文字前的图标, 小字, 小字前的图标, 能不能点, 点了做什么]；sub 是函数的那一格每次变动后重写（剩几次、补满价）
+  type Opt = { color: 'yellow' | 'blue' | 'green'; main: string; mainIcon: string | null; sub: () => string; subIcon: string | null; on: () => boolean; tap: () => void };
   const opts: Opt[] = [];
+  const adsNow = () => Lives.adLeft(s, eco, today());
   if (adOn) {
     opts.push({
       color: 'yellow',
       main: '+1',
       mainIcon: 'kit/ic_video',
-      sub: tr('ADS_LEFT', adLeft),
+      sub: () => tr('ADS_LEFT', adsNow()),
       subIcon: null,
-      on: true,
+      // 今天的次数用完了：按钮还在、变灰、写剩 0 次（docs/01）。只在打开弹窗时算一次的话，看完最后一次还能再点、白看一条
+      on: () => adsNow() > 0,
       tap: async () => {
+        if (adsNow() <= 0) return syncButtons();
         if (isFull()) return ui.toast(tr('H_LIVES_FULL'));
         if (!(await watchAd('rv_life'))) return;
         // 看广告的这会儿自然回满了：不加也不扣次数，如实说已满
         if (!Lives.claimAd(s, eco, today(), now())) {
           refresh();
-          return ui.toast(tr('H_LIVES_FULL'));
+          syncButtons();
+          return ui.toast(adsNow() > 0 ? tr('H_LIVES_FULL') : tr('ADS_LEFT', 0));
         }
         changed();
       },
@@ -382,9 +405,9 @@ export function livesPopup(onChange?: () => void): void {
     color: 'blue',
     main: '+1',
     mainIcon: 'icon/heart',
-    sub: fmt(eco.lives.buyOneCoins),
+    sub: () => fmt(eco.lives.buyOneCoins),
     subIcon: 'icon/coin',
-    on: true,
+    on: () => true,
     tap: () => {
       if (isFull()) return ui.toast(tr('H_LIVES_FULL'));
       if (!spend(eco.lives.buyOneCoins)) return;
@@ -396,12 +419,13 @@ export function livesPopup(onChange?: () => void): void {
     color: 'green',
     main: tr('H_REFILL'),
     mainIcon: null,
-    sub: fmt(eco.lives.refillCoins),
+    // 只缺一两条时补满按条算，不比单买贵（Lives.refillPrice）；满了写原价
+    sub: () => fmt(Lives.refillPrice(s, eco, now()) || eco.lives.refillCoins),
     subIcon: 'icon/coin',
-    on: true,
+    on: () => true,
     tap: () => {
       if (isFull()) return ui.toast(tr('H_LIVES_FULL'));
-      if (!spend(eco.lives.refillCoins)) return;
+      if (!spend(Lives.refillPrice(s, eco, now()))) return;
       Lives.buyRefill(s, eco, now());
       changed();
     },
@@ -412,18 +436,32 @@ export function livesPopup(onChange?: () => void): void {
   const G = ROW_G;
   let y = top - 293;
   let i = 0;
+  const made: [Btn, Opt][] = [];
   while (i < opts.length) {
     const wide = (opts.length - i) % 2 === 1;
     const row = wide ? [opts[i]] : [opts[i], opts[i + 1]];
     row.forEach((o, k) => {
       const b = button(p.body, { color: o.color, w: wide ? W * 2 + G : W, h: H, onTap: () => void o.tap() });
       at(b.node, wide ? 0 : (k - 0.5) * (W + G), y);
-      twoLines(b, o.main, o.sub, o.subIcon, o.mainIcon);
-      b.setEnabled(o.on);
+      made.push([b, o]);
     });
     i += row.length;
     y -= H + G;
   }
+  function syncButtons(): void {
+    for (const [b, o] of made) {
+      if (!b.node.isValid) continue;
+      const row = b.node.getChildByName('row') as Node;
+      for (const c of row.children.filter((c) => c.name === 'l1' || c.name === 'l2')) {
+        c.removeFromParent();
+        c.destroy();
+      }
+      twoLines(b, o.main, o.sub(), o.subIcon, o.mainIcon);
+      b.setEnabled(o.on());
+    }
+  }
+  syncButtons();
+  built = true;
 }
 
 // ---------------------------------------------------------------- 道具礼包（docs/01）
@@ -499,6 +537,9 @@ function languagePopup(): void {
   });
 }
 
+/** 暂停弹窗的高（不算标题牌） */
+export const PAUSE_H = 528;
+
 export function settingsPopup(mode: 'home' | 'pause', o: { onHome?: () => void; onRetry?: () => void; onClose?: () => void } = {}): void {
   const s = App.save.data;
   // 测试用的按钮（广告测试、难度调试 · 机器人代打）只在测试模式里出（devtools/testMode.ts：设置标题 10 秒内连点 10 下，上架包也能开）
@@ -506,7 +547,7 @@ export function settingsPopup(mode: 'home' | 'pause', o: { onHome?: () => void; 
   const adTest = test && App.platform.hasCapability('ad_test');
   const labOn = test && lab.enabled;
   const extra = (adTest ? 112 : 0) + (App.platform.hasCapability('privacy_options') ? 112 : 0) + (App.platform.hasCapability('privacy_policy') ? 112 : 0) + (labOn ? 112 : 0);
-  const h = mode === 'pause' ? 528 : 512 + extra;
+  const h = mode === 'pause' ? PAUSE_H : 512 + extra;
   const p = openPopup({ w: 620, h, title: tr(mode === 'pause' ? 'PAUSE_TITLE' : 'UI_SETTINGS'), onClose: o.onClose });
   // 隐藏入口：标题「设置」10 秒内连点 10 下打开测试模式（再连点 10 下关上），重开设置就出（或收起）测试按钮，不弹任何字。点着没声音、不缩放，看不出能点
   const titleBar = mode === 'home' ? p.body.getChildByName('title') : null;

@@ -96,10 +96,16 @@ export function buyOne(save: SaveData, eco: EconomyConfig, now: number): boolean
   return true;
 }
 
-/** 金币补满。已满或金币不够返回 false */
-export function buyRefill(save: SaveData, eco: EconomyConfig, now: number): boolean {
+/** 补满要多少金币：refillCoins，但不比一条条买缺的那几条贵（只缺几条时按条算）；已满返回 0 */
+export function refillPrice(save: SaveData, eco: EconomyConfig, now: number): number {
   refresh(save, eco, now);
-  const price = eco.lives.refillCoins;
+  const missing = Math.max(eco.lives.max - save.lives.count, 0);
+  return Math.min(eco.lives.refillCoins, missing * eco.lives.buyOneCoins);
+}
+
+/** 金币补满（价格见 refillPrice）。已满或金币不够返回 false */
+export function buyRefill(save: SaveData, eco: EconomyConfig, now: number): boolean {
+  const price = refillPrice(save, eco, now);
   if (save.lives.count >= eco.lives.max || save.coins < price) return false;
   save.coins -= price;
   add(save, eco, eco.lives.max, now);

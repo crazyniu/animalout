@@ -2,6 +2,8 @@
 // 普通手机适配宽度（宽 750，可见高度随机型变 1334 ~ 1624+）；比 750:1334 还宽的屏（平板、折叠屏、电脑上的小游戏窗口）
 // 改成适配高度（高 1334，宽度大于 750），不然高度不够、版面挤坏（Boot 里按屏幕比例选，docs/09 第 1 节）。
 // 安全区：刘海 / 灵动岛 / 状态栏占掉顶上一截，手势条占掉底下一截；微信小游戏右上角还有胶囊按钮，顶栏整体压到它下面。
+// 左右也可能被占掉（曲面屏、横着开的窗口）：贴着左右边放的键、局内的场地都按 left / right / innerW 排，背景照样铺满。
+// 窗口大小、安全区会变（折叠屏开合、分屏、电脑上拉窗口、切导航方式）：Boot 每秒看一次 measure()，变了就 init + applyPlatform 再重排。
 import { sys, view } from 'cc';
 import type { PlatformBase, WindowRect } from '../platform/platformBase';
 
@@ -9,6 +11,9 @@ import type { PlatformBase, WindowRect } from '../platform/platformBase';
 const CAPSULE_GAP = 10;
 /** 页头那一行的中线离「页头基准线」多远（和 shell.ts 的 HEAD_Y、主页顶栏一致） */
 const HEAD_ROW = 76;
+
+/** 左右最多空出多少（设计单位）：再大版面就挤坏了 */
+const SAFE_X_MAX = 80;
 
 /** 微信胶囊按钮在设计坐标里的范围（原点在屏幕中心，y 向上） */
 export interface CapsuleRect {
@@ -27,6 +32,8 @@ export const Screen = {
   notchTop: 0,
   /** 底下被手势条占掉的高度（设计单位） */
   safeBottom: 0,
+  /** 左右两边各要空出多少（两边取大的那个，版面左右对称；设计单位）。竖着拿的普通手机是 0 */
+  safeX: 0,
   /**
    * 微信小游戏右上角的胶囊按钮；没有（App、浏览器）是 null。
    * 有胶囊时页头（返回键、标题、金币，主页顶栏，局内顶栏）挪到胶囊那一行，不再空着
@@ -38,10 +45,21 @@ export const Screen = {
   get bottom(): number {
     return -this.H / 2 + this.safeBottom;
   },
+  /** 贴着左边、右边的键从这里往里排 */
+  get left(): number {
+    return -this.W / 2 + this.safeX;
+  },
+  get right(): number {
+    return this.W / 2 - this.safeX;
+  },
+  /** 左右安全区之间多宽 */
+  get innerW(): number {
+    return this.W - this.safeX * 2;
+  },
   /**
    * 页头那一行的中线：有胶囊时和胶囊对齐，没有时在 top 往下 76。
    * 和胶囊对齐时整行不高过系统安全区：微信开发者工具模拟灵动岛机型时胶囊和灵动岛在同一行，
-   * 页头左边的头像、金币就压到灵动岛上（；真机上胶囊在状态栏下面，不受影响）
+   * 页头左边的头像、金币就压到灵动岛上（真机上胶囊在状态栏下面，不受影响）
    */
   get headY(): number {
     if (!this.cap) return this.top - HEAD_ROW;
@@ -61,10 +79,10 @@ export const Screen = {
   },
   /**
    * 页头一行右边能放到哪（x）：有胶囊时停在胶囊左边，还要让出胶囊左边一个圆按钮的位置
-   * （微信在那里放了一个和胶囊一样高的圆按钮，开发者工具里能看到），没有胶囊时到屏幕右边留 24
+   * （微信在那里放了一个和胶囊一样高的圆按钮，开发者工具里能看到），没有胶囊时到右边安全区里留 24
    */
   get headRight(): number {
-    if (!this.cap) return this.W / 2 - 24;
+    if (!this.cap) return this.right - 24;
     const h = this.cap.top - this.cap.bottom;
     return this.cap.left - CAPSULE_GAP * 1.6 - h - CAPSULE_GAP * 1.6;
   },
@@ -83,11 +101,24 @@ export const Screen = {
       this.safeTop = clampInset(v.height - (r.y + r.height), 240);
       this.notchTop = this.safeTop;
       this.safeBottom = clampInset(r.y, 160);
+      this.safeX = Math.max(clampInset(r.x, SAFE_X_MAX), clampInset(v.width - (r.x + r.width), SAFE_X_MAX));
     } catch {
       this.safeTop = 0;
       this.notchTop = 0;
       this.safeBottom = 0;
+      this.safeX = 0;
     }
+  },
+  /** 窗口大小和安全区这会儿的样子，用来看变没变（一串数，不拿来排版） */
+  measure(p: PlatformBase): string {
+    const f = view.getFrameSize();
+    let r: unknown = null;
+    try {
+      r = sys.getSafeAreaRect();
+    } catch {
+      /* 取不到就只看窗口和平台给的 */
+    }
+    return JSON.stringify([f.width, f.height, r, p.safeArea(), p.menuButton()]);
   },
   /** 平台给的安全区和胶囊按钮（平台创建以后、搭界面之前调一次） */
   applyPlatform(p: PlatformBase): void {
@@ -97,6 +128,7 @@ export const Screen = {
       this.safeTop = clampInset(safe.top * k, 240);
       this.notchTop = this.safeTop;
       this.safeBottom = clampInset((safe.windowHeight - safe.bottom) * k, 160);
+      this.safeX = Math.max(clampInset(safe.left * k, SAFE_X_MAX), clampInset((safe.windowWidth - safe.right) * k, SAFE_X_MAX));
     }
     const cap: WindowRect | null = p.menuButton();
     this.cap = null;

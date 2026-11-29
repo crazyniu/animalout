@@ -87,10 +87,11 @@ export class AdTestPage extends Page {
           const r = await p.showRewarded(id);
           ui.toast(`${id}：${r}`);
         } else if (type === 'interstitial') {
-          if (await p.showInterstitial(id)) {
+          const r = await p.showInterstitial(id);
+          if (r === 'shown') {
             Meta.markInterstitial(s, s.level, adNow());
             App.save.write();
-          } else ui.toast(`${id}：没播出来`);
+          } else ui.toast(`${id}：${r}`);
         } else {
           p.showBanner(id);
           setTimeout(() => p.hideBanner(), 3000);

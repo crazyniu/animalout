@@ -16,14 +16,16 @@ import * as Tasks from '../core/meta/tasks';
 import { LoseReason, Status } from '../core/demo/rules';
 import * as Rules from '../core/demo/rules';
 import { Rng } from '../core/rng/rng';
+import type { InterstitialResult } from '../platform/platformBase';
 import { App } from '../services/app';
 import { playMusic, sfx } from '../services/audio';
 import { adNow, now, today } from '../services/clock';
+import { BANNER_GAP, bannerTop, hideBanner, loadBanner, showBanner } from '../ui/banner';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { COLOR, at, button, img, text } from '../ui/kit';
 import { closeAllPopups, openPopup, popupCount } from '../ui/popup';
-import { confirmLeave, giftPopup, livesPopup, offerAd, revealCards, settingsPopup, skillName, spend, watchAd } from '../ui/popups';
+import { PAUSE_H, confirmLeave, giftPopup, livesPopup, offerAd, revealCards, settingsPopup, skillName, spend, watchAd } from '../ui/popups';
 import { ui } from '../ui/shell';
 import * as TestMode from '../devtools/testMode';
 import type { GamePage } from './gameView';
@@ -81,13 +83,13 @@ export function startDaily(pay?: 'ad' | 'coins'): void {
   ui.go('game', { level, daily: true, day, pay });
 }
 
-/** 看完了重试广告、还没进成关（读关卡失败）的那一天：再点重试不用重看 */
-let dailyAdPaid = -1;
+/** 看完了重试广告、还没进成关（读关卡失败）的那一天：再点重试不用重看；记在存档里，重启也还在 */
 export function markDailyAd(day: number): void {
-  dailyAdPaid = day;
+  DailyChallenge.markAd(App.save.data, day);
+  App.save.write();
 }
 export function dailyAdPaidFor(day: number): boolean {
-  return dailyAdPaid === day;
+  return DailyChallenge.adPaid(App.save.data, day);
 }
 
 /** 这局每日挑战算哪一天 */
@@ -104,7 +106,6 @@ export function payDaily(g: GamePage): boolean {
     ui.go('daily');
     return false;
   }
-  if (g.arg.pay === 'ad') dailyAdPaid = -1;
   App.save.write();
   return true;
 }
@@ -113,6 +114,8 @@ export function onLevelStart(g: GamePage): void {
   playMusic();
   const s = App.save.data;
   if (g.arg.demo) return;
+  // 横幅在后台拉好，打完、暂停时才有（没拉到那一次就不放，ui/banner.ts）
+  loadBanner(g.arg.level);
   if (App.flags.autoplay && !g.arg.daily) {
     g.showIntro();
     return;
@@ -174,7 +177,7 @@ export function checkTutorial(g: GamePage): void {
   g.startTutorial(id, () => {
     // 强制教学这一次不算进星级的道具数（docs/01）
     const before = g.usedAll;
-    useSkill(g, id);
+    useSkill(g, id, true);
     if (g.usedAll > before) g.freebies++;
   });
 }
@@ -200,8 +203,11 @@ export function hasEffect(g: GamePage, id: string): string | null {
   return null;
 }
 
-/** 点技能键：没解锁响错误音；没效果提示一句；次数用完提示；没库存弹购买；能用就扣、调规则 */
-export function useSkill(g: GamePage, id: string): void {
+/**
+ * 点技能键：没解锁响错误音；没效果提示一句；次数用完提示；没库存弹购买；能用就扣、调规则。
+ * tutorial：新技能的强制教学那一次，扣解锁时送的那一个、不占当天的免费次（Skills.useForTutorial）
+ */
+export function useSkill(g: GamePage, id: string, tutorial = false): void {
   if (g.ended || g.paused || g.s.status !== Status.PLAYING) return;
   const s = App.save.data;
   const eco = App.config.eco;
@@ -216,7 +222,7 @@ export function useSkill(g: GamePage, id: string): void {
     return;
   }
   const used = g.used[id] ?? 0;
-  const r = Skills.tryUse(s, eco, id, used, today(), g.freeLevelId, g.usedAll);
+  const r = tutorial ? tutorialUse(g, id) : Skills.tryUse(s, eco, id, used, today(), g.freeLevelId, g.usedAll);
   if (!r.ok) {
     if (r.reason === 'limit') ui.toast(tr('UI_TOOL_LIMIT'));
     else if (r.reason === 'empty') buySkill(g, id);
@@ -232,6 +238,11 @@ export function useSkill(g: GamePage, id: string): void {
     g.refreshSkills();
   } else if (id === 'hint') g.showSkillHint();
   else if (id === 'shuffle') g.act(() => Rules.useShuffle(g.s, rng.nextU32()));
+}
+
+function tutorialUse(g: GamePage, id: string): { ok: boolean; reason: string } {
+  Skills.useForTutorial(App.save.data, App.config.eco, id, today(), g.freeLevelId, g.usedAll);
+  return { ok: true, reason: '' };
 }
 
 /** 数量为 0：金币买，金币不够则看广告得 1 个（docs/01）；这一版没有广告时只有金币买，弹窗矮一截 */
@@ -291,12 +302,10 @@ function buySkill(g: GamePage, id: string): void {
 export function pause(g: GamePage): void {
   if (g.ended) return;
   g.paused = true;
-  // 暂停弹窗底部放 Banner（docs/01：结算、暂停弹窗底部；前几关不出）
-  if (Meta.shouldShowBanner(App.config.ads, g.arg.level)) App.platform.showBanner('bn_result');
   settingsPopup('pause', {
     onClose: () => {
       g.paused = false;
-      App.platform.hideBanner();
+      hideBanner();
     },
     onHome: () => {
       // 机器人代打：暂停 → 回主页就停
@@ -305,6 +314,9 @@ export function pause(g: GamePage): void {
     },
     onRetry: () => leave(g, () => restart(g)),
   });
+  // 暂停弹窗底下放横幅（docs/01 第 7 节；前几关不出）。没拉到、会挨着弹窗的不放
+  const top = bannerTop(g.arg.level);
+  if (top !== null && top + BANNER_GAP <= -PAUSE_H / 2) showBanner('bn_result', 1);
 }
 
 /** 走过步时离开 / 重试要扣命，先确认（docs/01） */
@@ -320,7 +332,7 @@ function leave(g: GamePage, then: () => void): void {
     endRun(g, 'quit');
     if (!g.arg.daily && g.moved) {
       Lives.lose(s, eco, g.arg.level, true, now());
-      Meta.failLevel(s, eco, g.arg.level);
+      Meta.failProgress(s, eco, g.arg.level);
     }
     App.save.write();
     then();
@@ -467,7 +479,7 @@ function failPopup(g: GamePage): void {
   let lost = false;
   if (!g.arg.daily) {
     lost = Lives.lose(s, eco, g.arg.level, g.moved, now());
-    Meta.failLevel(s, eco, g.arg.level);
+    Meta.failProgress(s, eco, g.arg.level);
   }
   App.save.write();
   const p = openPopup({ w: 640, h: 700, title: tr('UI_LOSE'), noClose: true });
@@ -588,6 +600,21 @@ export function takeUnlocks(): string[] {
 /** 正在离开的那一页结算（等插屏的时候）：再点「下一关」「回主页」、按返回键都不再走第二遍 */
 let leaving: WinData | null = null;
 
+/** 弹插屏。没有拉好的马上往下走，不出遮罩干等（顺手催一次，下一次用） */
+async function playInterstitial(): Promise<InterstitialResult> {
+  if (!App.platform.interstitialReady()) return App.platform.showInterstitial('int_level_end');
+  ui.busy(true);
+  try {
+    return await App.platform.showInterstitial('int_level_end');
+  } catch (e) {
+    // 广告出错按没播处理，照常往下走（不能卡在结算页）
+    console.warn('插屏出错', e);
+    return 'failed';
+  } finally {
+    ui.busy(false);
+  }
+}
+
 export async function afterResult(d: WinData, next: boolean): Promise<void> {
   if (leaving === d) return;
   const s = App.save.data;
@@ -603,19 +630,11 @@ export async function afterResult(d: WinData, next: boolean): Promise<void> {
   try {
     // 真播出来了才记频控（没拉到广告不算一次）
     if (Meta.shouldShowInterstitial(s, App.config.ads, d.level, adNow(s.ads))) {
-      let shown = false;
-      ui.busy(true);
-      try {
-        shown = await App.platform.showInterstitial('int_level_end');
-      } catch (e) {
-        // 广告出错按没播处理，照常往下走（不能卡在结算页）
-        console.warn('插屏出错', e);
-      } finally {
-        ui.busy(false);
-      }
-      // 到了该弹的时候弹没弹出来（没拉到广告时 shown 为 0），docs/05 第 7 节
-      if (!TestMode.isOn()) App.platform.track('ad_interstitial', { level_name: String(d.level), shown });
-      if (shown) {
+      const result = await playInterstitial();
+      // 到了该弹的时候记一笔：播出来了 shown / 没有拉好的 none / 有拉好的但没播成 failed。
+      // 这是「机会」，不是向 SDK 发的请求数，算填充率要用广告后台的请求数（docs/05 第 7 节）
+      if (!TestMode.isOn()) App.platform.track('ad_interstitial', { level_name: String(d.level), shown: result === 'shown', result });
+      if (result === 'shown') {
         Meta.markInterstitial(s, d.level, adNow());
         App.save.write();
       }
@@ -668,7 +687,7 @@ function autoRetry(g: GamePage): void {
   g.ended = true;
   g.paused = true;
   endRun(g, 'lose');
-  Meta.failLevel(App.save.data, App.config.eco, g.arg.level);
+  Meta.failProgress(App.save.data, App.config.eco, g.arg.level);
   App.save.write();
   const level = g.arg.level;
   fx.delay(g.node, 1.2, () => autoStart(level));

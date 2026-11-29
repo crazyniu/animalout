@@ -4,6 +4,9 @@ import { DEBUG } from 'cc/env';
 
 export type AdResult = 'done' | 'skipped' | 'unavailable';
 
+/** 插屏的结果：播出来了 / 没有可播的（没拉到、没配广告位、没同意、SDK 没启动）/ 有可播的但没播成（报错、一直没回） */
+export type InterstitialResult = 'shown' | 'none' | 'failed';
+
 export interface Profile {
   nickname: string;
   /** 头像图片地址；空串 = 用默认头像 */
@@ -53,9 +56,25 @@ export abstract class PlatformBase {
     return 'unavailable';
   }
 
-  /** 插屏。真的播出来了返回 true（没拉到、播放失败返回 false，这时不记频控） */
-  async showInterstitial(_placement: string): Promise<boolean> {
+  /** 插屏拉好了没有：没拉好就不用出遮罩等，直接往下走 */
+  interstitialReady(): boolean {
     return false;
+  }
+
+  /** 插屏。只有真的播出来了（shown）才记频控；没拉好的（none）顺手催一次，下一次用 */
+  async showInterstitial(_placement: string): Promise<InterstitialResult> {
+    return 'none';
+  }
+
+  /** 在后台拉底部横幅，不显示。拉好了 bannerSpace 才大于 0 */
+  loadBanner(): void {}
+
+  /**
+   * 横幅拉好了：它的上沿离屏幕底边占屏幕高的几分之几（底下的手势条、导航条也算在里面）；没拉好是 0。
+   * 没显示的时候也给：界面先按它留好位置再叫显示，没拉好就不留（用法见 ui/banner.ts）
+   */
+  bannerSpace(): number {
+    return 0;
   }
 
   showBanner(_placement: string): void {}

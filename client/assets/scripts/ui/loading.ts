@@ -94,7 +94,7 @@ export class LoadingView {
 
     this.tip = label(root, '', 30, WHITE, INK);
     this.tip.node.setPosition(0, midY - 470, 0);
-    (this.tip.node.getComponent(UITransform) as UITransform).width = Screen.W - 80;
+    (this.tip.node.getComponent(UITransform) as UITransform).width = Screen.innerW - 80;
     this.tip.overflow = Label.Overflow.RESIZE_HEIGHT;
 
     this.notice = label(root, '', 20, WHITE, new Color(10, 40, 90, 200));
@@ -102,7 +102,7 @@ export class LoadingView {
     this.version = label(root, '', 20, new Color(255, 255, 255, 200));
     this.version.horizontalAlign = Label.HorizontalAlign.RIGHT;
     (this.version.node.getComponent(UITransform) as UITransform).setAnchorPoint(1, 0.5);
-    this.version.node.setPosition(Screen.W / 2 - 24, Screen.bottom + 24, 0);
+    this.version.node.setPosition(Screen.right - 24, Screen.bottom + 24, 0);
 
     this.drawBar();
     // 进度条追着目标走；小提示定时换

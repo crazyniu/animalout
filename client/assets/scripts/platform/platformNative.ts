@@ -6,17 +6,19 @@
 //   game.init    {ads: 广告位}             game.ads      {ready: 激励视频能播了没有, started: 广告 SDK 起来了（插屏、横幅能请求）, off: 这一版没有广告（没配广告位、包里没有 SDK）,
 //                                                         consent: false = 用户没同意（或改成不同意），请求不了广告}
 //                                          game.consent  {privacy: 要不要「隐私选项」入口（UMP 说需要才给，欧洲等地）}
-//                                          game.adfail   {format: rewarded | interstitial | consent | consent_form, code: 错误码, msg}（拉广告失败，记埋点 ad_load_fail）
+//                                          game.adfail   {format: rewarded | interstitial | banner | consent | consent_form, code: 错误码, msg}（拉广告失败，记埋点 ad_load_fail）
 //   game.rewarded {placement}              game.rewarded {result: done | skipped | unavailable}
 //   game.interstitial {placement}          game.interstitial {shown: 播出来了没有}（关掉了，或者没播成）
-//   game.banner  {show: true | false}
+//   game.interload {}（插屏没拉好就催一次）  game.inter    {ready: 插屏拉好了没有}
+//   game.banner  {load: true}（后台拉，不显示）、{show: true | false}
+//                                          game.banner   {space: 拉好了，上沿离屏幕底边占屏幕高的几分之几；0 = 没拉到}
 //   game.vibrate {kind}
 //   game.share   {text}                    game.share    {ok}
 //   game.privacy {}（打开隐私选项：欧洲等地的广告同意设置）  game.privacy {ok: 表单打开了没有}（脚本这边不等它）
 //   game.track   {name, params}（统计事件，记进 Firebase Analytics；包里没有 Firebase 时原生直接丢掉）
 //   game.error   {message, stack}（脚本里没接住的错误，记进 Firebase Crashlytics；同上）
 import { native, sys } from 'cc';
-import { AdResult, Capability, PlatformBase, VibrateKind } from './platformBase';
+import { AdResult, Capability, InterstitialResult, PlatformBase, VibrateKind } from './platformBase';
 import { adUnits, loadPlatformConfig, PlatformConfig } from './platformConfig';
 
 const PREFIX = 'mygame.'; // 存档键前缀 = game.json 的 codeName + '.'（./run.sh check 会查两边一致）
@@ -28,6 +30,8 @@ const EV = {
   consent: 'game.consent',
   rewarded: 'game.rewarded',
   interstitial: 'game.interstitial',
+  interload: 'game.interload',
+  inter: 'game.inter',
   banner: 'game.banner',
   vibrate: 'game.vibrate',
   share: 'game.share',
@@ -56,6 +60,10 @@ export class PlatformNative extends PlatformBase {
   private started = false;
   /** 广告请求资格已关闭（原生报了 consent: false，还没收到新的 started）：期间晚到的 ready 一律不算 */
   private denied = false;
+  /** 插屏拉好了 */
+  private inter = false;
+  /** 横幅拉好了，占屏幕高的几分之几（bannerSpace） */
+  private bannerPart = 0;
   /** 原生说这一版没有广告（game.json 关了广告、包里没有广告 SDK） */
   private off = false;
   /** UMP 说这个用户要有「隐私选项」入口（欧洲等地）；没说之前不出入口 */
@@ -103,6 +111,14 @@ export class PlatformNative extends PlatformBase {
         }
       }
       if (was !== this.ready) this.onAdsChange();
+    });
+    bridge.addNativeEventListener(EV.inter, (arg: string) => {
+      this.inter = parse(arg).ready === true;
+    });
+    bridge.addNativeEventListener(EV.banner, (arg: string) => {
+      const v = parse(arg).space;
+      // 不该有这么高的横幅：当没拉到，不留位也不显示
+      this.bannerPart = typeof v === 'number' && v > 0 && v < 0.4 ? v : 0;
     });
     bridge.addNativeEventListener(EV.consent, (arg: string) => {
       const was = this.privacyRequired;
@@ -164,15 +180,34 @@ export class PlatformNative extends PlatformBase {
     return result === 'done' || result === 'skipped' ? result : 'unavailable';
   }
 
-  override async showInterstitial(placement: string): Promise<boolean> {
-    // 插屏自己有没有加载好由原生判断（没有就马上回 shown: false）；不看激励视频此刻好没好
-    if (!this.started || this.off) return false;
+  /** 广告能请求（SDK 按同意启动了、这一版有广告）；插屏、横幅按它，不看激励视频此刻好没好 */
+  private get canAsk(): boolean {
+    return this.started && !this.off;
+  }
+
+  override interstitialReady(): boolean {
+    return this.canAsk && this.inter;
+  }
+
+  override async showInterstitial(placement: string): Promise<InterstitialResult> {
+    if (!this.interstitialReady()) {
+      if (this.canAsk) native.jsbBridgeWrapper.dispatchEventToNative(EV.interload, '{}');
+      return 'none';
+    }
     const r = await this.ask(EV.interstitial, { placement }, INTERSTITIAL_TIMEOUT);
-    return r.shown === true;
+    return r.shown === true ? 'shown' : 'failed';
+  }
+
+  override loadBanner(): void {
+    if (this.canAsk) native.jsbBridgeWrapper.dispatchEventToNative(EV.banner, JSON.stringify({ load: true }));
+  }
+
+  override bannerSpace(): number {
+    return this.canAsk ? this.bannerPart : 0;
   }
 
   override showBanner(_placement: string): void {
-    if (this.started && !this.off) native.jsbBridgeWrapper.dispatchEventToNative(EV.banner, JSON.stringify({ show: true }));
+    if (this.canAsk) native.jsbBridgeWrapper.dispatchEventToNative(EV.banner, JSON.stringify({ show: true }));
   }
 
   override hideBanner(): void {
@@ -236,6 +271,7 @@ export class PlatformNative extends PlatformBase {
     const unit = this.cfg ? adUnits(this.cfg, this.id).rewarded : '';
     const lines = [
       `SDK ${this.started ? '已启动' : '未启动'} · 同意 ${this.denied ? '拿不到（consent:false）' : '正常'} · 激励视频 ${this.ready ? '已拉到' : '没拉到'}`,
+      `插屏 ${this.inter ? '已拉到' : '没拉到'} · 横幅 ${this.bannerPart > 0 ? `已拉到，占屏幕高 ${(this.bannerPart * 100).toFixed(1)}%` : '没拉到'}`,
       `激励视频广告位 ${unit.includes('3940256099942544') ? '（Google 测试位）' : ''}${unit || '（没配）'}`,
     ];
     if (this.lastFail.size === 0) lines.push('还没有失败记录');

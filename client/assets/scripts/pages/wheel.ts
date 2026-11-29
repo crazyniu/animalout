@@ -52,6 +52,11 @@ export class WheelPage extends Page {
   private orbs: Node[] = [];
   private busy = false;
 
+  /** 正开着箱：停了再重排 */
+  override canRelayout(): boolean {
+    return !this.busy;
+  }
+
   build(root: Node): void {
     this.root = root;
     const bgH = Math.max(Screen.H, Screen.W * 1.5);
@@ -104,7 +109,7 @@ export class WheelPage extends Page {
     this.orbs = SHOWCASE.map(([icon, deg, d, iw, ih], i) => {
       const a = (deg * Math.PI) / 180;
       const b = img(v, 'skin/j_orb', d, d, 'prizeOrb');
-      at(b, Math.cos(a) * Math.min(cs * 0.74, Screen.W / 2 - d / 2 - 14), mid + Math.sin(a) * cs * 0.64);
+      at(b, Math.cos(a) * Math.min(cs * 0.74, Screen.right - d / 2 - 14), mid + Math.sin(a) * cs * 0.64);
       img(b, icon, iw, ih, 'icon');
       if (enter) fx.popIn(b, 0.12 + i * 0.07, 0.3);
       fx.bob(b, 9, 2.2 + i * 0.25, i * 0.3);

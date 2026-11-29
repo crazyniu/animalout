@@ -134,6 +134,18 @@ export function tryUse(save: SaveData, eco: EconomyConfig, id: string, usedThisL
   return { ok: true, free: false, reason: '' };
 }
 
+/**
+ * 新技能强制教学的那一次（用的是解锁时送的那一个，docs/01）：前几关照旧免费；之后有库存扣库存，没有就白送；不占当天共享的免费次。
+ * 走 tryUse 的话先用掉的是当天的免费次，送的那一个留着，玩家当天自己想用技能时免费次已经没了
+ */
+export function useForTutorial(save: SaveData, eco: EconomyConfig, id: string, day: number, levelId = 0, usedAllThisLevel = -1): void {
+  Daily.roll(save, day);
+  Tasks.add(save, eco, day, 'skill');
+  // 前几关本来就免费（levelFree）：照旧不扣
+  if (levelFree(eco, levelId, usedAllThisLevel)) return;
+  if (count(save, id) > 0) save.tools[id] = count(save, id) - 1;
+}
+
 /** 金币买 1 个 */
 export function buy(save: SaveData, eco: EconomyConfig, id: string): boolean {
   const p = price(eco, id);

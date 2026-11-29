@@ -1,7 +1,7 @@
 // 开发用实现：头像昵称与排行榜写死，存档在 localStorage，广告是模拟的。
 // 浏览器试玩、截图都用它；真实平台接入前三端都先跑它（docs/04 第 5 节）。
 import { sys } from 'cc';
-import { AdResult, Capability, PlatformBase, Profile, RankEntry, VibrateKind, WindowRect } from './platformBase';
+import { AdResult, Capability, InterstitialResult, PlatformBase, Profile, RankEntry, VibrateKind, WindowRect } from './platformBase';
 import { loadPlatformConfig } from './platformConfig';
 
 const PREFIX = 'mygame.'; // 存档键前缀 = game.json 的 codeName + '.'（./run.sh check 会查两边一致）
@@ -10,6 +10,8 @@ const PREFIX = 'mygame.'; // 存档键前缀 = game.json 的 codeName + '.'（./
 export interface MockAdView {
   show(kind: 'rewarded' | 'interstitial', placement: string): Promise<AdResult>;
   banner(placement: string | null): void;
+  /** 横幅的上沿离屏幕底边占屏幕高的几分之几 */
+  bannerSpace(): number;
 }
 
 export class PlatformDebug extends PlatformBase {
@@ -53,11 +55,21 @@ export class PlatformDebug extends PlatformBase {
     return this.view.show('rewarded', placement);
   }
 
-  override async showInterstitial(placement: string): Promise<boolean> {
-    if (!this.adsOn) return false;
+  override interstitialReady(): boolean {
+    return this.adsOn;
+  }
+
+  override async showInterstitial(placement: string): Promise<InterstitialResult> {
+    if (!this.adsOn) return 'none';
     this.shown[placement] = (this.shown[placement] ?? 0) + 1;
-    if (this.view) return (await this.view.show('interstitial', placement)) !== 'unavailable';
-    return true;
+    if (!this.view) return 'shown';
+    return (await this.view.show('interstitial', placement)) === 'unavailable' ? 'failed' : 'shown';
+  }
+
+  /** 地址栏 ?banner=0：模拟横幅拉不到（别的广告照旧） */
+  override bannerSpace(): number {
+    if (!this.adsOn || !this.view || this.launchQuery().banner === '0') return 0;
+    return this.view.bannerSpace();
   }
 
   override showBanner(placement: string): void {

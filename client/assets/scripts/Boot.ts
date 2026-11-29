@@ -1,7 +1,7 @@
 // 启动：画布与相机 → 加载页 → 资源包（微信版从网上下）→ 平台、配置、存档 → 文案、字体、界面图 → 界面外壳 → 主页。
 // 加载页见 docs/09：每一步按量占一段进度；哪步下载失败就停在那步，点「重试」从那步接着来。
 // 唯一挂在场景里的脚本，界面全部由代码生成（docs/09）。
-import { _decorator, Camera, Canvas, Color, Component, Label, Layers, Node, ResolutionPolicy, UITransform, Widget, profiler, tween, view } from 'cc';
+import { _decorator, Camera, Canvas, Color, Component, Game, Label, Layers, Node, ResolutionPolicy, UITransform, Widget, game, profiler, tween, view } from 'cc';
 import { DEBUG } from 'cc/env';
 import { GamePage } from './game/gameView';
 import { ResultPage } from './game/result';
@@ -24,12 +24,13 @@ import { WheelPage } from './pages/wheel';
 import { ShopPage } from './pages/shop';
 import { LockPage } from './pages/lock';
 import { App } from './services/app';
+import { today } from './services/clock';
 import { initAudio, sfx, startMusic } from './services/audio';
 import { loadStrings, matchLanguage, onLanguage, tr } from './ui/i18n';
 import { fitLog, setTapSound } from './ui/kit';
 import * as Popups from './ui/popups';
 import { livesPopup, settingsPopup, switchLanguage } from './ui/popups';
-import { closeAllPopups } from './ui/popup';
+import { closeAllPopups, popupsAdsChanged } from './ui/popup';
 import { signInPopup } from './pages/signin';
 import * as Flow from './game/flow';
 import { ensureResources, gameFrames, loadBootBundle, loadFont, loadFrames, rewardFrames, startupFrames } from './ui/res';
@@ -57,11 +58,27 @@ const DESIGN_HEIGHT = 1334;
 const RETRY_WAIT = [1, 2, 4, 5];
 const SILENT_RETRIES = 3;
 
+/** 按现在的窗口定设计分辨率，量屏幕和引擎给的安全区 */
+function fitScreen(): void {
+  view.setDesignResolutionSize(DESIGN_WIDTH, DESIGN_HEIGHT, Screen.wide() ? ResolutionPolicy.FIXED_HEIGHT : ResolutionPolicy.FIXED_WIDTH);
+  Screen.init();
+}
+
+/** 回到前台以后接着看几秒安全区变没变（换导航方式、折叠以后，系统要过一会儿才给新的值） */
+const LOOK_SECONDS = 3;
+
 @ccclass('Boot')
 export class Boot extends Component {
+  /** 现在的版面是按哪种窗口、安全区排的（Screen.measure） */
+  private shape = '';
+  /** 上一秒看到的新样子：连着两秒一样才算停下来了 */
+  private nextShape = '';
+  private frame = '';
+  /** 还要看几秒 */
+  private look = 0;
+
   protected override onLoad(): void {
-    view.setDesignResolutionSize(DESIGN_WIDTH, DESIGN_HEIGHT, Screen.wide() ? ResolutionPolicy.FIXED_HEIGHT : ResolutionPolicy.FIXED_WIDTH);
-    Screen.init();
+    fitScreen();
     profiler.hideStats();
     const canvas = this.createCanvas();
     if (DEBUG) this.errorOverlay(canvas);
@@ -88,11 +105,11 @@ export class Boot extends Component {
         async () => {
           await App.start();
           Screen.applyPlatform(App.platform);
+          this.shape = Screen.measure(App.platform);
           lang = startLanguage();
           view.setLanguage(lang, App.platform.hasCapability('health_notice'));
           void loadPlatformConfig().then((c) => {
             view.setVersion(c.version);
-            // 难度调试页：开发版才有（正式版自动不出，代码留着），game.json 的 levelLab 写 false 可以连开发版也关掉
             // 难度调试页、机器人代打：所有包都在，入口藏在测试模式里（设置标题 10 秒内连点 10 下，devtools/testMode.ts）；game.json 的 levelLab 写 false 整个关掉
             TestMode.init(App.platform);
             if (c.levelLab !== false) lab.init(App.platform, applyTier);
@@ -169,11 +186,17 @@ export class Boot extends Component {
       profile: () => profilePopup(),
     };
     ui.init(canvas, topActions);
-    // 广告拉到了 / 改了同意：商城、抽奖、每日挑战这些已经打开的页面跟着亮起来（局内不重画）
+    // 广告拉到了 / 改了同意：商城、抽奖、每日挑战这些已经打开的页面跟着亮起来（局内不重画）；
+    // 只通知页面自己（Page.adsChanged），没有广告入口的地图不再整页重建、跳回当前那一章，结算页只改底下那排按钮
     App.platform.onAdsChange = () => {
-      if (ui.currentName !== 'game') ui.refresh();
+      if (ui.currentName !== 'game') ui.adsChanged();
+      popupsAdsChanged();
     };
-    // 调试平台：广告弹模拟广告页（docs/01）；机器人代打时直接算看完
+    // 从后台回来：接着看几秒安全区变没变
+    game.on(Game.EVENT_SHOW, () => {
+      this.look = LOOK_SECONDS;
+    });
+    // 调试平台：广告弹模拟广告页（docs/01）；机器人代打时照样弹（看得到广告节奏），模拟页自己关（ui/mockAd.ts）
     if (App.platform instanceof PlatformDebug) App.platform.view = mockAdView(() => ui.toasts);
     ui.register('home', () => new HomePage());
     ui.register('game', () => new GamePage());
@@ -203,10 +226,50 @@ export class Boot extends Component {
     // 读不下来的用到时再读（进关前 gameView 会等局内的图）
     const later = (keys: string[]) => loadFrames(keys).catch((e: unknown) => console.warn('后台读图没读完，用到时再读', e));
     void later([...gameFrames(), ...App.config.cards.map((c) => `card/${c.id}`)]).then(() => later(rewardFrames()));
-    // 顶栏的生命倒计时、无限生命每秒走一次
+    // 顶栏的生命倒计时、无限生命每秒走一次；过了零点开着的页面换到新的一天（每日挑战、任务、抽奖、签到红点）
+    let day = today();
+    // 加载途中变过的也看得到：版面是按加载时量的排的
+    this.look = LOOK_SECONDS;
     tween(this.node)
-      .repeatForever(tween(this.node).delay(1).call(() => ui.topbar.node.active && ui.topbar.refresh()))
+      .repeatForever(
+        tween(this.node)
+          .delay(1)
+          .call(() => {
+            this.watchScreen(topActions);
+            if (today() !== day) {
+              day = today();
+              ui.refresh();
+            } else if (ui.topbar.node.active) ui.topbar.refresh();
+          }),
+      )
       .start();
+  }
+
+  /**
+   * 窗口大小、安全区变了就重排（折叠屏开合、分屏、电脑上拉窗口、换导航方式）：平时每秒只看一眼窗口大小；
+   * 窗口变了、或者刚回到前台，再看几秒安全区。停下来了（连着两秒一样）、界面也闲着（ui.canRelayout）才动手
+   */
+  private watchScreen(topActions: Parameters<typeof ui.relayout>[0]): void {
+    const f = view.getFrameSize();
+    const size = `${f.width}x${f.height}`;
+    if (this.frame !== '' && size !== this.frame) this.look = LOOK_SECONDS;
+    this.frame = size;
+    if (this.look <= 0) return;
+    const now = Screen.measure(App.platform);
+    if (now === this.shape) {
+      this.look--;
+      return;
+    }
+    if (now !== this.nextShape) {
+      this.nextShape = now;
+      return;
+    }
+    if (!ui.canRelayout) return;
+    fitScreen();
+    Screen.applyPlatform(App.platform);
+    this.shape = Screen.measure(App.platform);
+    this.nextShape = '';
+    ui.relayout(topActions);
   }
 
   private createCanvas(): Node {
