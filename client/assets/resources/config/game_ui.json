@@ -60,20 +60,25 @@
  "tutorial": {
   "delay": 0.4
  },
+ "signIn": {
+  "autoDelay": 0.9
+ },
  "unlockGuide": {
   "delay": 0.5,
   "lockSeconds": 0.8,
   "sparks": 18
  },
  "win": {
-  "celebrate": 1.0,
-  "starAt": 0.35,
-  "starGap": 0.15,
-  "coinsAt": 0.85,
-  "coinsRoll": 0.5,
-  "chestAt": 0.75,
-  "chestShake": 0.34,
-  "buttonsAt": 1.55
+  "celebrate": 0.9,
+  "cardIn": 0.26,
+  "ribbonAt": 0.14,
+  "starAt": 0.42,
+  "starGap": 0.16,
+  "chestAt": 0.92,
+  "chestShake": 0.26,
+  "coinsAt": 1.15,
+  "coinsRoll": 0.35,
+  "buttonsAt": 1.75
  },
  "badgeCap": 99,
  "homeDeco": {

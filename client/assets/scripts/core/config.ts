@@ -301,8 +301,13 @@ export interface GameUiConfig {
   /** 第几关开局弹哪几条说明（文案键，逗号隔开） */
   tips: Record<string, string>;
   tutorial: { delay: number };
+  /** 回到主页过多久自动弹签到（今天没领、一天一次） */
+  signIn: { autoDelay: number };
   unlockGuide: { delay: number; lockSeconds: number; sparks: number };
-  /** 结算页的演出时间点（秒）：celebrate、starAt、starGap、coinsAt、coinsRoll、chestAt、chestShake、buttonsAt */
+  /**
+   * 过关的演出时间（秒）：celebrate 局内庆祝多久后进结算页；其余是结算页上的时间点和时长：
+   * cardIn、ribbonAt、starAt、starGap、chestAt、chestShake、coinsAt、coinsRoll、buttonsAt
+   */
   win: Record<string, number | string>;
   /** 技能、数量角标最多显示到几 */
   badgeCap: number;

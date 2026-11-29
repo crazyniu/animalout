@@ -20,7 +20,7 @@ import { openPopup } from '../ui/popup';
 import { settingsPopup } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { Page, enterStagger, ui } from '../ui/shell';
-import { signInPopup } from './signin';
+import { autoSignIn, signInPopup } from './signin';
 import { kindTag, levelKind } from '../game/levelKind';
 
 /**
@@ -252,6 +252,8 @@ export class HomePage extends Page {
     // 过关新开放的功能（点「下一关」时攒着的也在里面）；技能这类主页上没有入口的不播
     const visible = Flow.takeUnlocks().filter((f) => this.entries.has(f));
     if (visible.length) fx.delay(this.node, App.config.ui.unlockGuide.delay, () => this.unlockGuide(visible));
+    // 今天还没签到：自动弹签到，一天一次（刚开放新功能时让解锁引导先播，下次回主页再弹）
+    else fx.delay(this.node, App.config.ui.signIn.autoDelay, () => autoSignIn());
   }
 
   override hide(): void {

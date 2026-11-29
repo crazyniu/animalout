@@ -32,10 +32,10 @@
     }
   },
   "banner": {
-    "minLevel": 10
+    "minLevel": 6
   },
   "interstitial": {
-    "minLevel": 15,
+    "minLevel": 10,
     "minSeconds": 90,
     "minLevelsBetween": 2,
     "skipAfterRewardedSeconds": 60

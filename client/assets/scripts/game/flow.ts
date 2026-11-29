@@ -269,7 +269,7 @@ function buySkill(g: GamePage, id: string): void {
         p.close();
         g.refreshSkills();
       };
-      // 金币不够：看广告直接领 1 个（docs/01 7.1）
+      // 金币不够：看广告直接领 1 个（docs/01 第 7 节）
       if (!spend(price, { icon: `icon/skill_${id}`, placement: 'rv_tool', grant })) return;
       Skills.buy(App.save.data, eco, id);
       App.save.write();
@@ -429,25 +429,31 @@ export function lose(g: GamePage): void {
   else failPopup(g);
 }
 
-/** 复活：按失败原因写效果，每关一次，看广告 */
+/**
+ * 复活：按失败原因写效果，每关一次，看广告。弹窗只放用得上的按钮（docs/09 第 9 节）：一个「看广告复活」，
+ * 不想复活点右上角的叉，接着是失败窗
+ */
 function revivePopup(g: GamePage): void {
   g.paused = true;
   const reason = g.s.loseReason;
-  const p = openPopup({ w: 640, h: 760, title: tr('REVIVE_TITLE'), noClose: true, mascot: null });
-  const orb = img(p.body, 'kit/orb', 300, 300, 'orb');
-  at(orb, 0, 130);
-  const hero = img(orb, 'icon/heart', 180, 180, 'hero');
+  const p = openPopup({ w: 600, h: 480, title: tr('REVIVE_TITLE'), mascot: null, onX: () => failPopup(g) });
+  const orb = img(p.body, 'kit/orb', 220, 220, 'orb');
+  at(orb, 0, 108);
+  const hero = img(orb, 'icon/heart', 132, 132, 'hero');
   fx.bob(hero, 8, 1.6);
-  const line = text(p.body, tr(REVIVE_KEY[reason] ?? 'H_REVIVE_LINE'), 34, { width: 540 });
-  at(line.node, 0, -70);
+  const line = text(p.body, tr(REVIVE_KEY[reason] ?? 'H_REVIVE_LINE'), 34, { width: 520 });
+  at(line.node, 0, -48);
+  // 只复活一次：窗收起的那一小会儿里再点一下，不再放一次广告、不再多记一样道具
+  let done = false;
   const ad = button(p.body, {
     color: 'yellow',
-    w: 500,
-    h: 110,
+    w: 420,
+    h: 104,
     icon: 'kit/ic_video',
     label: tr('H_REVIVE_AD'),
     onTap: async () => {
-      if (!(await watchAd('rv_revive'))) return;
+      if (done || !(await watchAd('rv_revive')) || done) return;
+      done = true;
       p.close();
       g.paused = false;
       g.extras++;
@@ -455,18 +461,7 @@ function revivePopup(g: GamePage): void {
       g.resync();
     },
   });
-  at(ad.node, 0, -190);
-  const give = button(p.body, {
-    color: 'blue',
-    w: 460,
-    h: 92,
-    label: tr('H_GIVE_UP'),
-    onTap: () => {
-      p.close();
-      failPopup(g);
-    },
-  });
-  at(give.node, 0, -300);
+  at(ad.node, 0, -160);
 }
 
 /** 失败：原因、扣命时「生命 −1」、重试 / 回主页；每日挑战回每日挑战页走再试流程 */

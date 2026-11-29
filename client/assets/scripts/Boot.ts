@@ -31,7 +31,7 @@ import { fitLog, setTapSound } from './ui/kit';
 import * as Popups from './ui/popups';
 import { livesPopup, settingsPopup, switchLanguage } from './ui/popups';
 import { closeAllPopups, popupsAdsChanged } from './ui/popup';
-import { signInPopup } from './pages/signin';
+import { autoSignIn, signInPopup } from './pages/signin';
 import * as Flow from './game/flow';
 import { ensureResources, gameFrames, loadBootBundle, loadFont, loadFrames, rewardFrames, startupFrames } from './ui/res';
 import { LoadingView } from './ui/loading';
@@ -192,8 +192,9 @@ export class Boot extends Component {
       if (ui.currentName !== 'game') ui.adsChanged();
       popupsAdsChanged();
     };
-    // 从后台回来：接着看几秒安全区变没变
+    // 从后台回来：隔天了还停在主页也算打开游戏，自动弹签到（一天一次，docs/01 第 4.6 节）；接着看几秒安全区变没变
     game.on(Game.EVENT_SHOW, () => {
+      autoSignIn();
       this.look = LOOK_SECONDS;
     });
     // 调试平台：广告弹模拟广告页（docs/01）；机器人代打时照样弹（看得到广告节奏），模拟页自己关（ui/mockAd.ts）

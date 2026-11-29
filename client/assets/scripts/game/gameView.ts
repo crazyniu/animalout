@@ -590,9 +590,10 @@ export class GamePage extends Page {
         this.board.reskin(this.s);
       } else if (e.type === 'win') {
         this.ended = true;
+        // 最后一下停半拍 → 庆祝（闪白、两边彩纸炮、三发烟花）→ 结算页（docs/09 第 8 节）
         fx.delay(this.fly, fly.seconds + fly.clearDelay + 0.3, () => {
           this.celebrate();
-          fx.delay(this.fly, 1.2, () => Flow.win(this));
+          fx.delay(this.fly, Number(App.config.ui.win.celebrate ?? 1), () => Flow.win(this));
         });
       } else if (e.type === 'lose') {
         fx.delay(this.fly, fly.seconds + 0.2, () => Flow.lose(this));
@@ -840,21 +841,20 @@ export class GamePage extends Page {
     }
   }
 
-  /** 过关庆祝：闪白、放射光、震屏、两角喷彩纸、四发烟花；连击计和满屏收掉 */
+  /** 过关庆祝：闪白、放射光、震屏、两角喷彩纸、三发烟花；连击计和满屏收掉。整个过关只有这一下是大场面，结算页只有小动作（docs/09 第 8 节） */
   private celebrate(): void {
     this.comboRow.active = false;
     this.setFever(-1, COLOR.white);
     const mid = (this.fieldTop + this.fieldBottom) / 2;
     const half = Screen.W / 2;
-    fx.flash(this.fly, Screen.W, Screen.H, 170);
-    fx.rayBurst(this.fly, 0, mid, Math.hypot(Screen.W, Screen.H) * 1.2, COLOR.yellow, 0.8, 170);
-    fx.ring(this.fly, 0, mid, 140, Screen.H * 1.2, COLOR.white, 0.6);
-    fx.trauma(this.stage, 0.6, 20);
+    fx.flash(this.fly, Screen.W, Screen.H, 140);
+    fx.rayBurst(this.fly, 0, mid, Math.hypot(Screen.W, Screen.H) * 1.2, COLOR.yellow, 0.8, 150);
+    fx.trauma(this.stage, 0.5, 18);
     fx.cannon(this.fly, -half - 10, this.fieldBottom - 20, 68, 60, 1250);
     fx.cannon(this.fly, half + 10, this.fieldBottom - 20, 112, 60, 1250);
-    const cols = [new Color(255, 214, 64), new Color(110, 215, 255), new Color(255, 120, 200), new Color(140, 255, 120)];
-    [[-160, mid + 200], [180, mid + 90], [-40, mid - 60], [150, mid - 220]].forEach(([x, y], i) => {
-      fx.delay(this.fly, 0.1 + i * 0.2, () => {
+    const cols = [new Color(255, 214, 64), new Color(110, 215, 255), new Color(255, 120, 200)];
+    [[-160, mid + 190], [170, mid + 40], [-30, mid - 150]].forEach(([x, y], i) => {
+      fx.delay(this.fly, 0.1 + i * 0.22, () => {
         this.boom(x, y, cols[i]);
         buzz('light');
       });

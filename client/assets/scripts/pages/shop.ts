@@ -3,6 +3,7 @@
 // 技能卡两列排；技能是单数时（示例玩法是 3 个：撤销、提示、洗牌）生命做成同样大的卡补在最后一格，
 // 「免费金币」（有广告时）在最下面占满一行；技能是双数时生命和免费金币在最下面并排两张小卡。
 // 卡片同一种排法：左上名字、右上小字状态、中间图标、下面按钮。没解锁的技能换灰色锁定条和「第 N 关」。
+// 技能卡的按钮：金币买，拉得到广告时旁边并排一个「看广告 +1」（docs/01 第 7 节）。
 // 金币不够：按钮照常可点，点了弹「金币不足」（spend）。
 import { Node, Sprite, UITransform } from 'cc';
 import * as Lives from '../core/meta/lives';
@@ -26,7 +27,11 @@ interface SkillCard {
   room: number;
   icon: Node;
   owned: ReturnType<typeof text>;
+  /** 金币按钮：占满一行的（没有广告时）和窄一点的（旁边有「看广告 +1」时） */
   buy: Btn;
+  buyNarrow: Btn;
+  /** 看广告 +1 */
+  ad: Btn;
   lock: Node;
 }
 
@@ -172,6 +177,32 @@ export class ShopPage extends Page {
       onTap: () => this.buySkill(id),
     });
     at(buy.node, 0, btnY);
+    // 拉得到广告时：金币按钮窄一点，右边并排「看广告 +1」（refresh 里按当时拉没拉到广告切换）
+    const gap = 10;
+    const adW = Math.round(btnW * 0.4);
+    const coinW = btnW - gap - adW;
+    const buyNarrow = button(n, {
+      color: 'green',
+      w: coinW,
+      h: btnH,
+      icon: 'icon/coin',
+      iconSize: 48,
+      label: fmt(Skills.price(eco, id)),
+      fontSize: 40,
+      onTap: () => this.buySkill(id),
+    });
+    at(buyNarrow.node, -btnW / 2 + coinW / 2, btnY);
+    const ad = button(n, {
+      color: 'yellow',
+      w: adW,
+      h: btnH,
+      icon: 'kit/ic_video',
+      iconSize: 44,
+      label: tr('SKILL_AD'),
+      fontSize: 38,
+      onTap: () => void this.adSkill(id),
+    });
+    at(ad.node, btnW / 2 - adW / 2, btnY);
     const lock = plate(n, 'skin/j_btn_gray', btnW, btnH, 'lock');
     at(lock, 0, btnY);
     const li = img(lock, 'kit/ic_lock', 44, 44, 'ic');
@@ -180,7 +211,7 @@ export class ShopPage extends Page {
     const lw = (ll.node.getComponent(UITransform) as UITransform).width;
     at(li, -(lw + 52) / 2 + 22, 4);
     at(ll.node, 26, 3);
-    return { id, node: n, name, room: w - 50, icon, owned, buy, lock };
+    return { id, node: n, name, room: w - 50, icon, owned, buy, buyNarrow, ad, lock };
   }
 
   /** 生命：标题、心 + 当前数量、金币买一条 */
@@ -250,7 +281,11 @@ export class ShopPage extends Page {
     for (const c of this.cards) {
       const open = Skills.isUnlocked(eco, c.id, s.level);
       (c.icon.getComponent(Sprite) as Sprite).grayscale = !open;
-      c.buy.node.active = open;
+      // 拉不到广告（或这一版没有广告）时只有金币按钮、占满一行（docs/01 第 7 节：入口不出现，不留空位）
+      const ads = open && App.platform.hasCapability('ads') && App.platform.adsAvailable();
+      c.buy.node.active = open && !ads;
+      c.buyNarrow.node.active = ads;
+      c.ad.node.active = ads;
       c.lock.active = !open;
       c.owned.string = open ? tr('UI_OWNED', Skills.count(s, c.id)) : '';
       fitPair(c.name, c.owned, c.room, 38, 26);
@@ -272,11 +307,29 @@ export class ShopPage extends Page {
     if (this.adPanel) this.adPanel.active = App.platform.adsAvailable();
   }
 
+  /** 看广告领 1 个（不限次数，和金币不够时那个看广告按钮一样，rv_tool） */
+  private async adSkill(id: string): Promise<void> {
+    if (!(await watchAd('rv_tool'))) return;
+    Skills.add(App.save.data, id);
+    App.save.write();
+    this.gained(id);
+    ui.refresh();
+  }
+
+  /** 到手一个：图标弹一下、飘「+1」 */
+  private gained(id: string): void {
+    const c = this.cards.find((k) => k.id === id);
+    if (!c) return;
+    fx.squash(c.icon);
+    const plus = text(null, '+1', 48, { color: COLOR.yellow });
+    fx.floatUp(c.node, plus.node, 0, 40);
+  }
+
   private buySkill(id: string): void {
     const s = App.save.data;
     const eco = App.config.eco;
     const price = Skills.price(eco, id);
-    // 金币不够：看广告直接领 1 个（docs/01 7.1）
+    // 金币不够：看广告直接领 1 个（docs/01 第 7 节）
     const grant = () => {
       Skills.add(App.save.data, id);
       App.save.write();
@@ -286,12 +339,7 @@ export class ShopPage extends Page {
     if (!Skills.buy(s, eco, id)) return;
     App.save.write();
     sfx('coin');
-    const c = this.cards.find((k) => k.id === id);
-    if (c) {
-      fx.squash(c.icon);
-      const plus = text(null, '+1', 48, { color: COLOR.yellow });
-      fx.floatUp(c.node, plus.node, 0, 40);
-    }
+    this.gained(id);
     ui.refresh();
   }
 

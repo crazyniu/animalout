@@ -9,8 +9,9 @@ import { now, today } from '../services/clock';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { Btn, at, button, fmt, img, slice, text } from '../ui/kit';
-import { openPopup } from '../ui/popup';
+import { openPopup, popupCount } from '../ui/popup';
 import { PrizeItem, cardItem, offerAd, rewardPopup, watchAd } from '../ui/popups';
+import { ui } from '../ui/shell';
 
 const rng = new Rng(Date.now() >>> 0);
 
@@ -31,6 +32,18 @@ function items(r: SignIn.SignInResult): PrizeItem[] {
   for (const c of r.cards) out.push(cardItem(c));
   if (r.unlimited) out.push({ icon: 'icon/heart_inf', amount: tr('UI_MINUTES', Math.round(r.unlimited / 60)) });
   return out;
+}
+
+/** 自动弹过签到的那一天（每天只自动弹一次；关掉没领的，从主页入口再领） */
+let autoDay = 0;
+
+/** 打开游戏（或隔天切回来）停在主页、今天还没签到：自动弹一次（docs/01 第 4.6 节）。机器人代打不弹；有别的弹窗开着就不抢，下次回主页再说 */
+export function autoSignIn(): void {
+  if (App.flags.autoplay || ui.currentName !== 'home' || popupCount() > 0) return;
+  const day = today();
+  if (autoDay === day || !App.featureOpen('signin') || !SignIn.canClaim(App.save.data, day)) return;
+  autoDay = day;
+  signInPopup(() => ui.refresh());
 }
 
 export function signInPopup(changed: () => void): void {
