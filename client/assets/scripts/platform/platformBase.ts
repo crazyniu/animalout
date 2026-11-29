@@ -106,6 +106,18 @@ export abstract class PlatformBase {
 
   saveData(_key: string, _value: string): void {}
 
+  /**
+   * 云存档（docs/04 第 6 节）：iOS 是 iCloud 键值存储，Android 是 Play 游戏服务的云存档；没开的、没有的平台什么也不做。
+   * 平台读到云端那份就交给 onData（JSON 文本）：启动后才到、来不止一次（别的设备改了、换了账号）都有可能，挑哪份由存档服务定
+   */
+  cloudWatch(_onData: (text: string) => void): void {}
+
+  /**
+   * 把存档推到云端。progress 是进度（关卡），平台那头用它把关：云端已经是更大的进度时不覆盖，改成把云端那份交给 onData
+   * （重装后刚开局写的第 1 关不会冲掉云端的进度）。平台自己决定多久真的上传一次
+   */
+  cloudSave(_text: string, _progress: number): void {}
+
   /** 调起普通分享（不发奖励：微信禁止诱导分享，docs/01）。true 表示平台报告分享完成 */
   async share(_payload: Record<string, unknown>): Promise<boolean> {
     return false;

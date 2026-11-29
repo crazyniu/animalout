@@ -47,5 +47,7 @@ export class App {
     if (tasks) tasks.pool = tasks.pool.filter((t) => t.cap === undefined || App.platform.hasCapability(t.cap as Capability));
     App.save = new Save(App.platform);
     App.save.load(App.config.eco, App.flags);
+    // 云存档（docs/04 第 6 节）：试玩模式不接，加满的金币、技能不能推到云端。放在最后：前面哪步失败了整个重来，不会接两遍
+    if (!App.flags.boost) App.save.attachCloud(App.platform);
   }
 }

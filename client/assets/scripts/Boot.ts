@@ -31,7 +31,7 @@ import { fitLog, setTapSound } from './ui/kit';
 import * as Popups from './ui/popups';
 import { livesPopup, settingsPopup, switchLanguage } from './ui/popups';
 import { closeAllPopups, popupsAdsChanged } from './ui/popup';
-import { autoSignIn, signInPopup } from './pages/signin';
+import { autoSignIn, resetAutoSignIn, signInPopup } from './pages/signin';
 import * as Flow from './game/flow';
 import { ensureResources, gameFrames, loadBootBundle, loadFont, loadFrames, rewardFrames, startupFrames } from './ui/res';
 import { LoadingView } from './ui/loading';
@@ -186,6 +186,14 @@ export class Boot extends Component {
       profile: () => profilePopup(),
     };
     ui.init(canvas, topActions);
+    // 云端的存档比本机的好（重装、换手机）：局内和结算页不换，回到别的页面时（下面每秒查一次）换上，页面全部重画回主页
+    App.save.canRestore = () => ui.currentName !== 'game' && ui.currentName !== 'result';
+    App.save.onRestore = () => {
+      resetAutoSignIn();
+      ui.rebuild(topActions);
+      ui.go('home');
+      ui.toast(tr('CLOUD_RESTORED'));
+    };
     // 广告拉到了 / 改了同意：商城、抽奖、每日挑战这些已经打开的页面跟着亮起来（局内不重画）；
     // 只通知页面自己（Page.adsChanged），没有广告入口的地图不再整页重建、跳回当前那一章，结算页只改底下那排按钮
     App.platform.onAdsChange = () => {
@@ -236,6 +244,7 @@ export class Boot extends Component {
         tween(this.node)
           .delay(1)
           .call(() => {
+            if (App.save.tryRestore()) return;
             this.watchScreen(topActions);
             if (today() !== day) {
               day = today();

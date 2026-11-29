@@ -46,6 +46,11 @@ export function autoSignIn(): void {
   signInPopup(() => ui.refresh());
 }
 
+/** 换成了云端的存档（弹窗跟着关了）：新存档今天没签的话再弹一次 */
+export function resetAutoSignIn(): void {
+  autoDay = 0;
+}
+
 export function signInPopup(changed: () => void): void {
   const s = App.save.data;
   const eco = App.config.eco;

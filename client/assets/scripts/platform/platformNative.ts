@@ -17,6 +17,8 @@
 //   game.privacy {}（打开隐私选项：欧洲等地的广告同意设置）  game.privacy {ok: 表单打开了没有}（脚本这边不等它）
 //   game.track   {name, params}（统计事件，记进 Firebase Analytics；包里没有 Firebase 时原生直接丢掉）
 //   game.error   {message, stack}（脚本里没接住的错误，记进 Firebase Crashlytics；同上）
+//   game.cloudload {}（开始读云存档）       game.cloud   {data: 云端那份存档}（读到了才发；别的设备改了、云端那份更好挡住了这次上传时再发）
+//   game.cloudsave {data, progress}（存档推到云端：iOS 是 iCloud 键值存储，Android 是 Play 游戏服务的云存档，docs/04 第 6 节；这一端没开云存档就不发）
 import { native, sys } from 'cc';
 import { AdResult, Capability, InterstitialResult, PlatformBase, VibrateKind } from './platformBase';
 import { adUnits, loadPlatformConfig, PlatformConfig } from './platformConfig';
@@ -38,6 +40,9 @@ const EV = {
   privacy: 'game.privacy',
   track: 'game.track',
   error: 'game.error',
+  cloudload: 'game.cloudload',
+  cloud: 'game.cloud',
+  cloudsave: 'game.cloudsave',
 } as const;
 
 /** 一次启动最多报几个脚本错误：每帧都抛的错误不能把崩溃报告刷满（同一个错误只报一次） */
@@ -74,6 +79,9 @@ export class PlatformNative extends PlatformBase {
   private lastFail = new Map<string, string>();
   private waiting = new Map<string, (arg: string) => void>();
   private errorsSent = new Set<string>();
+  /** 云存档：存档服务接上之前到的那份先留着，接上时交过去 */
+  private cloudText = '';
+  private onCloud: ((text: string) => void) | null = null;
 
   constructor() {
     super();
@@ -136,6 +144,12 @@ export class PlatformNative extends PlatformBase {
       this.failsLogged.add(key);
       console.warn(`[ads] ${format} 拉取失败 ${code} ${String(r.msg ?? '')}`);
       this.track('ad_load_fail', { format, code: String(code) });
+    });
+    bridge.addNativeEventListener(EV.cloud, (arg: string) => {
+      const data = parse(arg).data;
+      if (typeof data !== 'string' || data === '') return;
+      this.cloudText = data;
+      this.onCloud?.(data);
     });
     for (const ev of [EV.rewarded, EV.interstitial, EV.share]) {
       bridge.addNativeEventListener(ev, (arg: string) => {
@@ -254,6 +268,22 @@ export class PlatformNative extends PlatformBase {
 
   override saveData(key: string, value: string): void {
     sys.localStorage.setItem(PREFIX + key, value);
+  }
+
+  /** 这一端开了云存档（没开的话原生那头没有它，不用每次写存档都把整份传过去） */
+  private get hasCloud(): boolean {
+    return this.cfg?.cloudSave?.[this.id] === true;
+  }
+
+  override cloudWatch(onData: (text: string) => void): void {
+    if (!this.hasCloud) return;
+    this.onCloud = onData;
+    if (this.cloudText) onData(this.cloudText);
+    native.jsbBridgeWrapper.dispatchEventToNative(EV.cloudload, '{}');
+  }
+
+  override cloudSave(text: string, progress: number): void {
+    if (this.hasCloud) native.jsbBridgeWrapper.dispatchEventToNative(EV.cloudsave, JSON.stringify({ data: text, progress }));
   }
 
   override hasCapability(cap: Capability): boolean {

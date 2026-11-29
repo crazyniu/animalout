@@ -108,6 +108,14 @@ function placeFirebase(platform, on) {
   else remove(to);
 }
 
+/**
+ * 云存档（docs/10 第 5.2 节），默认都关着：iOS 是 iCloud 键值存储（ios.cloudSave 写 true），
+ * Android 是 Play 游戏服务的「已保存的游戏」（android.playGamesProjectId 填项目 ID，空着就不带 SDK）
+ */
+const gamesId = String(game.android.playGamesProjectId ?? '').trim();
+if (gamesId && !/^\d+$/.test(gamesId)) throw new Error(`game.json 的 android.playGamesProjectId 应该是一串数字（Play 管理中心 → Play 游戏服务 → 设置与管理 → 配置），现在是 ${gamesId}`);
+const cloud = { ios: game.ios.cloudSave === true, android: gamesId !== '' };
+
 // 1. 游戏运行时读的平台配置（platform/platformConfig.ts）
 write(
   join(CLIENT, 'assets/resources/config/platform.json'),
@@ -121,6 +129,8 @@ write(
     // 难度调试页（设置里的入口）开不开：测试包开着，上架前关掉
     levelLab: game.levelLab !== false,
     ads: { ios: units('ios'), android: units('android'), wechat: game.ads.wechat },
+    // 哪几端开了云存档：没开的不用每次写存档都把整份传给原生
+    cloudSave: cloud,
   }),
 );
 
@@ -183,7 +193,7 @@ if (existsSync(ios)) {
     (adsOn ? `"NSUserTrackingUsageDescription" = "${game.ios.trackingText[lang]}";\n` : '');
   // 各语言的 InfoPlist.strings 由 CMakeLists 构建完拷进 .app（GAME_LPROJ 列目录；Cocos 的模板不带它们，不拷的话各语言的应用名进不了包）
   const lproj = ['Base', ...appLangs.map((l) => LOCALES[l].ios)].join(' ');
-  // 工程名：Cocos 构建时也会这样改写，先写好免得每次构建都有改动；GAME_ADS：链不链广告 SDK；GAME_FIREBASE：链不链 Firebase
+  // 工程名：Cocos 构建时也会这样改写，先写好免得每次构建都有改动；GAME_ADS：链不链广告 SDK；GAME_FIREBASE：链不链 Firebase；GAME_CLOUD：带不带 iCloud 云存档
   const fbIos = firebaseOn('ios');
   placeFirebase('ios', fbIos);
   edit(join(ios, 'CMakeLists.txt'), (s) =>
@@ -191,13 +201,14 @@ if (existsSync(ios)) {
       .replace(/set\(APP_NAME "[^"]*"/, `set(APP_NAME "${projectName}"`)
       .replace(/set\(GAME_ADS (ON|OFF)\)/, `set(GAME_ADS ${adsOn ? 'ON' : 'OFF'})`)
       .replace(/set\(GAME_FIREBASE (ON|OFF)\)/, `set(GAME_FIREBASE ${fbIos ? 'ON' : 'OFF'})`)
+      .replace(/set\(GAME_CLOUD (ON|OFF)\)/, `set(GAME_CLOUD ${cloud.ios ? 'ON' : 'OFF'})`)
       .replace(/set\(GAME_LPROJ [^)]*\)/, `set(GAME_LPROJ ${lproj})`),
   );
   write(join(ios, 'Base.lproj/InfoPlist.strings'), strings('en'));
   for (const l of appLangs) write(join(ios, `${LOCALES[l].ios}.lproj/InfoPlist.strings`), strings(l));
 }
 
-// 4. Android：版本号、AdMob 应用 ID、各语言的应用名；带不带广告 SDK（GAME_ADS）和广告 ID 权限；带不带 Firebase（GAME_FIREBASE）
+// 4. Android：版本号、AdMob 应用 ID、各语言的应用名；带不带广告 SDK（GAME_ADS）和广告 ID 权限；带不带 Firebase（GAME_FIREBASE）、Play 游戏服务（GAME_CLOUD，云存档）
 const android = join(CLIENT, 'native/engine/android');
 if (existsSync(android)) {
   const fbAndroid = firebaseOn('android');
@@ -207,14 +218,27 @@ if (existsSync(android)) {
       .replace(/versionCode \d+/, `versionCode ${game.build}`)
       .replace(/versionName "[^"]*"/, `versionName "${game.version}"`)
       .replace(/def GAME_ADS = (true|false)/, `def GAME_ADS = ${adsOn}`)
-      .replace(/def GAME_FIREBASE = (true|false)/, `def GAME_FIREBASE = ${fbAndroid}`),
+      .replace(/def GAME_FIREBASE = (true|false)/, `def GAME_FIREBASE = ${fbAndroid}`)
+      .replace(/def GAME_CLOUD = (true|false)/, `def GAME_CLOUD = ${cloud.android}`),
   );
+  // Play 游戏服务的项目 ID（云存档）：清单的 com.google.android.gms.games.APP_ID 读它（要是字符串资源，直接写数字会被当成整数）
+  const gamesXml = join(android, 'res/values/game_services.xml');
+  if (cloud.android) {
+    write(
+      gamesXml,
+      `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <!-- Play 游戏服务的项目 ID（云存档），tools/native/apply.mjs 按 game.json 的 android.playGamesProjectId 生成 -->\n    <string name="game_services_project_id" translatable="false">${gamesId}</string>\n</resources>\n`,
+    );
+  } else remove(gamesXml);
   // 广告 ID 权限：关掉广告时显式去掉（tools:node="remove"），Play 后台的「广告 ID」声明就能选不用
   const AD_ID = /<uses-permission android:name="com\.google\.android\.gms\.permission\.AD_ID"[^>]*\/>/;
   edit(join(android, 'app/AndroidManifest.xml'), (s) =>
     s
       .replace(/(android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"\s*android:value=")[^"]*(")/, `$1${game.android.admobAppId}$2`)
       .replace(AD_ID, `<uses-permission android:name="com.google.android.gms.permission.AD_ID"${adsOn ? '' : ' tools:node="remove"'}/>`)
+      .replace(
+        /<meta-data\s+android:name="com\.google\.android\.gms\.games\.APP_ID"[^>]*\/>/,
+        `<meta-data android:name="com.google.android.gms.games.APP_ID"\n            ${cloud.android ? 'android:value="@string/game_services_project_id"' : 'tools:node="remove"'} />`,
+      )
       // AdMob 的全屏广告页换了铺进刘海的主题；关掉广告时没有广告 SDK、也就没有这个类，整个声明去掉
       .replace(
         /<activity\s+android:name="com\.google\.android\.gms\.ads\.AdActivity"[^>]*\/>/,

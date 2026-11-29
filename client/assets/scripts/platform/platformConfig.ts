@@ -20,6 +20,8 @@ export interface PlatformConfig {
   /** 难度调试页：开发版才有（PlatformBase.isDevBuild）；写 false 连开发版也不出 */
   levelLab?: boolean;
   ads: Record<string, AdUnits>;
+  /** 哪几个平台开了云存档（game.json 的 ios.cloudSave、android.playGamesProjectId，docs/10 第 5.2 节）；没写 = 没开 */
+  cloudSave?: Record<string, boolean>;
 }
 
 const EMPTY: PlatformConfig = { name: {}, version: '', adsEnabled: false, ads: {} };

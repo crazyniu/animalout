@@ -44,6 +44,9 @@ export async function watchAd(placement: string): Promise<boolean> {
     return false;
   }
   ui.busy(true);
+  // 广告放着的时候不换云端的存档：换了，看完发的奖就记到换下来的那份上。
+  // 放行以后到调用方发完奖之间没有别的代码能插进来（都在同一串微任务里）
+  const release = App.save.hold();
   let r: AdResult = 'unavailable';
   try {
     r = await App.platform.showRewarded(placement);
@@ -52,6 +55,7 @@ export async function watchAd(placement: string): Promise<boolean> {
     console.warn('激励视频出错', e);
   } finally {
     ui.busy(false);
+    release();
   }
   App.platform.track('ad_rewarded_result', { placement, result: r });
   if (r === 'done') {

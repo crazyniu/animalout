@@ -1,5 +1,6 @@
 // 存档读写。内容结构见 core/meta/playerData（core/meta/save.ts），存在平台的本地存储里。
-// 关键节点（过关、消费、领奖）调 write() 立即写本地；云存档接平台时在 platform/ 里做。
+// 关键节点（过关、消费、领奖）调 write() 立即写本地，写成了再推一份到云端（开了云存档的平台：iCloud、Play 游戏服务，docs/04 第 6 节）。
+// 云端那份到了（启动后几秒、别的设备改了）按 PlayerData.compareCloud 挑：云端的进度大就换上，本机的新就推上去。
 import type { EconomyConfig } from '../core/config';
 import * as PlayerData from '../core/meta/playerData';
 import { deepCopy } from '../core/util';
@@ -9,6 +10,12 @@ import type { SaveData } from '../core/meta/save';
 export interface SaveStore {
   loadData(key: string): string;
   saveData(key: string, value: string): void;
+}
+
+/** 云存档（PlatformBase 就是它） */
+export interface CloudStore {
+  cloudWatch(onData: (text: string) => void): void;
+  cloudSave(text: string, progress: number): void;
 }
 
 /** 启动参数里存档要的两项（LaunchFlags 就是它） */
@@ -26,7 +33,10 @@ export class Save {
 
   constructor(private readonly platform: SaveStore) {}
 
+  private eco: EconomyConfig | null = null;
+
   load(eco: EconomyConfig, flags: SaveFlags): void {
+    this.eco = eco;
     const text = this.platform.loadData(KEY);
     let parsed: unknown = null;
     try {
@@ -77,6 +87,91 @@ export class Save {
     if (this.pending) this.write();
   }
 
+  // ---------------------------------------------------------------- 云存档
+
+  private cloud: CloudStore | null = null;
+  /** 云端那份比本机的好、还没换上（局内、结算、看广告、试玩临时存档时先不换，放行了再换） */
+  private cloudPending: SaveData | null = null;
+
+  /** 现在能不能把存档整个换掉（Boot 接上：局内、结算页不换，换了局里的进度和奖励会乱） */
+  canRestore: () => boolean = () => true;
+
+  /** 换成云端那份以后调（Boot 接上：重画页面、提示一声）。启动加载时就换上的不用提示，这时还没接 */
+  onRestore: (() => void) | null = null;
+
+  /** 接上云存档（App.start 读完本机存档后调；试玩模式不接，加满的金币不能推到云端） */
+  attachCloud(cloud: CloudStore): void {
+    this.cloud = cloud;
+    cloud.cloudWatch((text) => this.offerCloud(text));
+  }
+
+  /** 云端来了一份：好过本机的就换上（能换的时候），本机的更新就推上去 */
+  offerCloud(text: string): void {
+    if (!this.eco) return;
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      console.warn('云存档损坏，不用');
+      return;
+    }
+    const cloudData = PlayerData.loadCloud(parsed, this.eco);
+    if (!cloudData) {
+      // 版本不对（以后结构变了、旧客户端读到新存档）或者有字段类型不对
+      console.warn('云存档的版本或字段不对，不用');
+      return;
+    }
+    // 已经有一份等着换：先和它比，到得晚不等于存得晚（局内等着时，旧设备的旧档后到会把新的换掉）
+    if (this.cloudPending && PlayerData.compareCloud(cloudData, this.cloudPending) <= 0) {
+      this.tryRestore();
+      return;
+    }
+    const local = this.real ?? this.data;
+    const c = PlayerData.compareCloud(cloudData, local);
+    if (c > 0) {
+      this.cloudPending = cloudData;
+      this.tryRestore();
+    } else if (c < 0) {
+      this.pushCloud(local);
+    }
+  }
+
+  /** 有几处正等着看完广告再发奖 */
+  private holds = 0;
+
+  /**
+   * 从现在起先别换存档，返回的函数放行。看广告的前后用：等着的这一会儿换了存档，看完发的奖就加到换下来的那份上了
+   */
+  hold(): () => void {
+    this.holds += 1;
+    let held = true;
+    return () => {
+      if (held) this.holds -= 1;
+      held = false;
+    };
+  }
+
+  /** 有云端的那份等着、现在能换就换上（Boot 每秒调一次）。换了返回 true */
+  tryRestore(): boolean {
+    const cloudData = this.cloudPending;
+    if (!cloudData || this.real || this.holds > 0 || !this.canRestore()) return false;
+    this.cloudPending = null;
+    // 等着的这会儿本机可能又往前走了（比如过了一关）：再比一次
+    if (PlayerData.compareCloud(cloudData, this.data) <= 0) {
+      this.pushCloud(this.data);
+      return false;
+    }
+    this.data = PlayerData.adoptCloud(cloudData, this.data);
+    // 只写本机：这份就是从云端来的，不用再推回去
+    this.writeLocal(this.data);
+    this.onRestore?.();
+    return true;
+  }
+
+  private pushCloud(d: SaveData): void {
+    this.cloud?.cloudSave(JSON.stringify(d), d.level);
+  }
+
   /** 真存档有一次没写成、还欠着（写成功才清） */
   private pending = false;
 
@@ -87,7 +182,12 @@ export class Save {
    */
   write(): boolean {
     if (this.real && !this.pending) return true;
-    return this.writeLocal(this.real ?? this.data);
+    const target = this.real ?? this.data;
+    // 只往后走：手机时间往回调过的话，新存的也不能比旧的「早」，不然和云端那份一比就被当成旧档换掉
+    target.savedAt = Math.max(Date.now(), target.savedAt + 1);
+    if (!this.writeLocal(target)) return false;
+    this.pushCloud(target);
+    return true;
   }
 
   /** 写本机。失败时提示一次、几秒后重试（见 write） */

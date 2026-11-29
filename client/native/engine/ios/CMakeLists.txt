@@ -59,6 +59,14 @@ endif()
 # 只做 iPhone 版（docs/06 第 3 节），在 iPad 上按 iPhone 比例运行
 set_target_properties(${EXECUTABLE_NAME} PROPERTIES XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1")
 
+# 云存档（iCloud 键值存储，game/GameBridge.mm，docs/04 第 6 节）：tools/native/apply.mjs 按 game.json 的 ios.cloudSave 改写。
+# 开着时带上权限 app.entitlements（签名时用；不签名的照样能编译、只是不同步），关着时桥里按没有它编译，App ID 不用带 iCloud 能力
+set(GAME_CLOUD OFF)
+if(GAME_CLOUD)
+    set_target_properties(${EXECUTABLE_NAME} PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${CC_PROJECT_DIR}/app.entitlements")
+    target_compile_definitions(${EXECUTABLE_NAME} PRIVATE GAME_CLOUD=1)
+endif()
+
 # 原生 SDK：./package.sh 选择 iOS 时下载到 sdk/（不进仓库），按 game.json 的开关链进来。两样都由 tools/native/apply.mjs 改写：
 #   GAME_ADS       广告（Google Mobile Ads + UMP，sdk/ 下），game.json 的 ads.enabled
 #   GAME_FIREBASE  统计 + 崩溃报告（Firebase Analytics + Crashlytics，sdk/firebase/ 下），game.json 的 firebase.enabled 并且放了 GoogleService-Info.plist

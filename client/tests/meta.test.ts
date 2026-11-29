@@ -336,6 +336,7 @@ describe('签到、转盘、任务、宝箱、星级、收藏、每日挑战', (
     raw.album.claimed = [1, '2'];
     raw.tasks.ids = ['win', 3];
     raw.avatar = {} as never;
+    raw.savedAt = -5 as never;
     const bad: string[] = [];
     const back = PlayerData.load(raw, ECO, bad);
     const def = PlayerData.create(ECO);
@@ -349,8 +350,9 @@ describe('签到、转盘、任务、宝箱、星级、收藏、每日挑战', (
     assert.ok(!('lang' in back.settings) && !('avatar' in back));
     assert.deepEqual(back.album.claimed, [1]);
     assert.deepEqual(back.tasks.ids, ['win']);
+    assert.equal(back.savedAt, 0);
     assert.equal(back.level, 42, '好的字段不动');
-    assert.equal(bad.length, 11);
+    assert.equal(bad.length, 12);
     assert.deepEqual(PlayerData.load(structuredClone(back), ECO), back, '再读一遍不变');
   });
 

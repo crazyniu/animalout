@@ -44,6 +44,8 @@
     "team": "",
     "_teamComment": "TODO：Apple 开发者账号的 Team ID（Xcode → Settings → Accounts 能看到），不填打不了真机包和 IPA",
     "minVersion": "15.0",
+    "cloudSave": false,
+    "_cloudSaveComment": "云存档（iCloud 键值存储，docs/10 第 5.2 节）：true = 打开，App ID 要带 iCloud 能力（自动签名时 Xcode 自己打开）。默认关着",
     "admobAppId": "ca-app-pub-3940256099942544~1458002511",
     "_admobComment": "TODO：上架前换成 AdMob 后台建的 iOS 应用 ID（现在是 Google 官方的示例应用 ID）",
     "trackingText": {
@@ -66,7 +68,9 @@
     "minSdk": 24,
     "targetSdk": 36,
     "admobAppId": "ca-app-pub-3940256099942544~3347511713",
-    "_admobComment": "TODO：上架前换成 AdMob 后台建的 Android 应用 ID（现在是 Google 官方的示例应用 ID）"
+    "_admobComment": "TODO：上架前换成 AdMob 后台建的 Android 应用 ID（现在是 Google 官方的示例应用 ID）",
+    "playGamesProjectId": "",
+    "_playGamesComment": "云存档（Play 游戏服务的「已保存的游戏」，docs/10 第 5.2 节）：填 Play 管理中心 → 发展 → Play 游戏服务 → 设置与管理 → 配置 里的项目 ID（一串数字）就打开。空着 = 不带 Play 游戏服务、没有云存档，只有系统的自动备份"
   },
   "wechat": {
     "_comment": "TODO：appid 是微信小游戏后台的 AppID；cloudEnv 是云开发环境 ID；remoteUrl 是静态网站托管的域名（资源放网上，安装包只能 4 MB）。都空着时资源留在包里，只能在开发者工具的模拟器里跑（docs/10 第 4 节）",

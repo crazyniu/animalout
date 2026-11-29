@@ -44,8 +44,10 @@ public class AppActivity extends CocosActivity {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         // DO OTHER INITIALIZATION BELOW
         SDKWrapper.shared().init(this);
-        // 脚本和原生之间的桥：广告、统计和崩溃报告、震动、分享（GameBridge.java）
+        // 脚本和原生之间的桥：广告、统计和崩溃报告、震动、分享、云存档（GameBridge.java）
         GameBridge.setup(this);
+        // 云存档：Play 游戏服务（没配时是空实现，GameCloud.java）
+        GameCloud.init(this);
 
     }
 
@@ -59,6 +61,8 @@ public class AppActivity extends CocosActivity {
     protected void onPause() {
         super.onPause();
         SDKWrapper.shared().onPause();
+        // 切到后台：攒着的云存档马上传（玩家可能就此划掉游戏）
+        GameCloud.flush();
     }
 
     @Override

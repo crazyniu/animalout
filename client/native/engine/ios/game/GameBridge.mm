@@ -7,6 +7,10 @@
 //
 // 统计 + 崩溃报告：Firebase Analytics + Crashlytics，同样由 ./package.sh 下载到 sdk/firebase/；game.json 没开 firebase
 // （CMakeLists 的 GAME_FIREBASE）、没放 GoogleService-Info.plist 或没下载时不链，game.track / game.error 直接丢掉。
+//
+// 云存档：iCloud 键值存储（NSUbiquitousKeyValueStore，docs/04 第 6 节）。系统自带，不用 SDK、不用登录：用户登录了 iCloud 就能用，
+// 卸载重装、换手机都拿得回进度。game.json 没开 ios.cloudSave（CMakeLists 的 GAME_CLOUD）时不编进来；
+// 权限在 app.entitlements，没签名的包只是不同步。
 #import "GameBridge.h"
 
 #import <UIKit/UIKit.h>
@@ -28,6 +32,10 @@
 #define GAME_HAS_FIREBASE 1
 #else
 #define GAME_HAS_FIREBASE 0
+#endif
+
+#ifndef GAME_CLOUD
+#define GAME_CLOUD 0
 #endif
 
 static NSDictionary *GameParse(NSString *arg) {
@@ -392,6 +400,68 @@ static void GameScriptError(NSDictionary *o) {
 }
 #endif
 
+#if GAME_CLOUD
+#pragma mark 云存档（iCloud 键值存储）
+
+// 整份存档存在一个键里（几十 KB，键值存储一个键最多 1 MB、整个 App 最多 1 MB）
+static NSString *const GAME_CLOUD_KEY = @"save";
+static const NSUInteger GAME_CLOUD_MAX = 900 * 1024;
+
+/** 一份存档里的一个数（level 是进度，savedAt 是存的时刻）：读不出来算 0 */
+static long long GameCloudNumber(NSString *text, NSString *key) {
+    if (text.length == 0) return 0;
+    id obj = [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![obj isKindOfClass:[NSDictionary class]]) return 0;
+    id v = ((NSDictionary *)obj)[key];
+    return [v isKindOfClass:[NSNumber class]] ? [v longLongValue] : 0;
+}
+
+/** 云端那份是不是比要推的这份好：关卡大的好，关卡一样后存的好（和脚本的 PlayerData.compareCloud 同一个规则） */
+static BOOL GameCloudBetter(NSString *stored, NSString *data) {
+    long long a = GameCloudNumber(stored, @"level"), b = GameCloudNumber(data, @"level");
+    if (a != b) return a > b;
+    return GameCloudNumber(stored, @"savedAt") > GameCloudNumber(data, @"savedAt");
+}
+
+/** 云端有存档就交给脚本（脚本按进度和时间挑哪份） */
+static void GameCloudSendStored(void) {
+    NSString *data = [[NSUbiquitousKeyValueStore defaultStore] stringForKey:GAME_CLOUD_KEY];
+    if (data.length > 0) GameSend(@"game.cloud", @{@"data" : data});
+}
+
+/** 开始读云存档：先交出本机缓存里的那份；重装后第一次从 iCloud 下载完、别的设备改了、换了 iCloud 账号时系统发通知，再交一次 */
+static void GameCloudLoad(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        [[NSNotificationCenter defaultCenter] addObserverForName:NSUbiquitousKeyValueStoreDidChangeExternallyNotification
+                                                          object:[NSUbiquitousKeyValueStore defaultStore]
+                                                           queue:[NSOperationQueue mainQueue]
+                                                      usingBlock:^(NSNotification *note) {
+                                                          NSNumber *reason = note.userInfo[NSUbiquitousKeyValueStoreChangeReasonKey];
+                                                          if (reason.integerValue == NSUbiquitousKeyValueStoreQuotaViolationChange) return;
+                                                          NSArray *keys = note.userInfo[NSUbiquitousKeyValueStoreChangedKeysKey];
+                                                          if (keys && ![keys containsObject:GAME_CLOUD_KEY]) return;
+                                                          GameCloudSendStored();
+                                                      }];
+        [[NSUbiquitousKeyValueStore defaultStore] synchronize];
+    });
+    GameCloudSendStored();
+}
+
+/** 存档推到云端：云端那份更好时不覆盖，把它交给脚本（重装后刚开局写的第 1 关不会冲掉云端的进度；
+ *  同一关时旧设备的旧档也不会冲掉后存的那份）。重装后 iCloud 第一次下载完之前，系统本来也会丢掉这时的写入（InitialSyncChange） */
+static void GameCloudSave(NSDictionary *msg) {
+    NSString *data = msg[@"data"];
+    if (![data isKindOfClass:[NSString class]] || data.length == 0 || data.length > GAME_CLOUD_MAX) return;
+    NSUbiquitousKeyValueStore *store = [NSUbiquitousKeyValueStore defaultStore];
+    if (GameCloudBetter([store stringForKey:GAME_CLOUD_KEY], data)) {
+        GameCloudSendStored();
+        return;
+    }
+    [store setString:data forKey:GAME_CLOUD_KEY];
+}
+#endif
+
 @implementation GameBridge
 
 + (void)setup {
@@ -461,6 +531,21 @@ static void GameScriptError(NSDictionary *o) {
                           listener:^(NSString *arg) {
 #if GAME_ADMOB
                               [[GameAds shared] openPrivacyOptions];
+#endif
+                          }];
+
+    // 云存档（platformNative.ts 的 cloudWatch / cloudSave）
+    [bridge addScriptEventListener:@"game.cloudload"
+                          listener:^(NSString *arg) {
+#if GAME_CLOUD
+                              GameCloudLoad();
+#endif
+                          }];
+
+    [bridge addScriptEventListener:@"game.cloudsave"
+                          listener:^(NSString *arg) {
+#if GAME_CLOUD
+                              GameCloudSave(GameParse(arg));
 #endif
                           }];
 

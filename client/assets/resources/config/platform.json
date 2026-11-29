@@ -53,5 +53,9 @@
       "interstitial": "",
       "banner": ""
     }
+  },
+  "cloudSave": {
+    "ios": false,
+    "android": false
   }
 }
