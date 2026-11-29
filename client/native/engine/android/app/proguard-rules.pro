@@ -44,6 +44,14 @@
 -keep class androidx.core.view.WindowInsetsCompat$Type { *; }
 -keep class androidx.core.graphics.Insets { *; }
 
+# 无边框（AppActivity）：看公开的案例，Play 是在包里按名字找这个调用，R8 不能把它内联、改名（docs/06 第 4 节）
+-keep class androidx.core.view.WindowCompat { public static void enableEdgeToEdge(android.view.Window); }
+# 它里面的这两个接口 Android 15 起废弃，Play 会另报「使用了已弃用的 API」；只有它调，游戏全屏、两个栏都藏着，删掉没有影响
+-assumenosideeffects class android.view.Window {
+    void setStatusBarColor(int);
+    void setNavigationBarColor(int);
+}
+
 -dontwarn android.webkit.WebView
 -dontwarn android.net.http.SslError
 -dontwarn android.webkit.WebViewClient

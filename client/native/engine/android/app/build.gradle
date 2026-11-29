@@ -168,7 +168,7 @@ dependencies {
     implementation project(':libcocos')
     // 广告：AdMob + 用户同意（UMP），ads/on/.../GameAds.java 用
     // 广告、统计 SDK 间接带进来的 androidx 版本太旧，Play 管理中心提示「SDK 版本已过时」，这里显式抬到新版（docs/06 第 4 节）。
-    // activity 1.13 要求 compileSdk 36、Android Gradle 插件 8.9.1 以上（现在是 36、8.10.1）
+    // activity 1.13 要求 compileSdk 36、Android Gradle 插件 8.9.1 以上（现在是 36、9.0.1）
     implementation 'androidx.activity:activity:1.13.0'
     implementation 'androidx.fragment:fragment:1.9.1'
     if (GAME_ADS) {

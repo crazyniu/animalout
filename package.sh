@@ -379,6 +379,9 @@ android_check_16k() {
   echo "✓ 16 KB 内存页：arm64 的 ${n} 个原生库都按 16 KB 对齐"
 }
 
+# Android Gradle 插件和 Gradle：Cocos 3.8.8 生成的是 8.10.1、8.11.1，Play 管理中心「请使用 R8 优化」要插件 9.0 以上（docs/06 第 4 节）
+AGP=9.0.1
+GRADLE=9.1.0
 android_build() {
   local mode="${1:-apk}" proj
   # 只有 AAB（传 Google Play）用真实广告位，其它产物用 Google 的测试广告位（tools/native/apply.mjs）
@@ -411,18 +414,20 @@ android_build() {
   NDK_ROOT="$ndk" ANDROID_SDK_ROOT="$sdk" ANDROID_HOME="$sdk" COCOS_BUILD_CONFIG="$cfg" cocos_build android
   proj="$CLIENT/build/android/proj"
   [ -x "$proj/gradlew" ] || die "没找到 Gradle 工程：$proj"
-  # 最低 Android 版本按 game.json 的 android.minSdk 写进 Gradle 工程（Cocos 生成的不跟它走）；再打开优化型资源缩减
+  # 生成的 Gradle 工程：最低 Android 版本按 game.json 的 android.minSdk（Cocos 生成的不跟它走），Android Gradle 插件和 Gradle 换成上面的版本；
+  # 两个 R8 开关见 docs/06 第 4 节。优化型资源缩减插件 9 起默认打开，以前写的 android.r8.optimizedShrinking 它不认，一起清掉
   node -e '
     const fs = require("node:fs");
-    const props = process.argv[1];
-    const minSdk = require("./game.json").android.minSdk;
-    const content = fs.readFileSync(props, "utf8");
-    let out = content.replace(/^PROP_MIN_SDK_VERSION=.*$/m, `PROP_MIN_SDK_VERSION=${minSdk}`);
-    // 优化型资源缩减（R8 连同代码一起判断哪些资源用不到；Android Gradle 插件 9 起默认打开）：
-    // Play 管理中心「请使用 R8 优化」的一项（docs/06 第 4 节）。Cocos 生成的工程没有，这里补上；AGP 8.10 认的名字是 android.r8.optimizedShrinking
-    if (!/^android\.r8\.optimizedShrinking=/m.test(out)) out = out.trimEnd() + "\nandroid.r8.optimizedShrinking=true\n";
-    fs.writeFileSync(props, out);
-  ' "$proj/gradle.properties"
+    const [proj, agp, gradle] = process.argv.slice(1);
+    const { minSdk } = require("./game.json").android;
+    const edit = (file, fn) => fs.writeFileSync(`${proj}/${file}`, fn(fs.readFileSync(`${proj}/${file}`, "utf8")));
+    edit("build.gradle", (s) => s.replace(/com\.android\.tools\.build:gradle:[\d.]+/, `com.android.tools.build:gradle:${agp}`));
+    edit("gradle/wrapper/gradle-wrapper.properties", (s) => s.replace(/gradle-[\d.]+-bin/, `gradle-${gradle}-bin`));
+    edit("gradle.properties", (s) => {
+      const own = s.replace(/^PROP_MIN_SDK_VERSION=.*$/m, `PROP_MIN_SDK_VERSION=${minSdk}`).replace(/^android\.r8\..*$/gm, "");
+      return `${own.trimEnd()}\nandroid.r8.proguardAndroidTxt.disallowed=false\nandroid.r8.strictFullModeForKeepRules=false\n`;
+    });
+  ' "$proj" "$AGP" "$GRADLE"
   case "$mode" in
     project) echo "Gradle 工程：$proj" ;;
     apk) (cd "$proj" && ./gradlew assembleDebug) && echo "✓ apk：$(find "$proj" -name '*.apk' -path '*debug*' | head -1)" ;;

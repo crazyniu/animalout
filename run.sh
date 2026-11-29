@@ -358,6 +358,10 @@ case "$cmd" in
     if grep -rnE '\[\.\.\.(new (Set|Map)|[A-Za-z_.]*\.(values|keys|entries)\(\))' client/assets/scripts --include='*.ts'; then
       die "上面几处展开了 Map / Set / 迭代器，Cocos 构建后结果不对，换成 Array.from(...)"
     fi
+    # Cocos 正式构建的压缩把 !(a ?? b) 编成 a ?? !b：有值的时候结果是反的，只出在正式包里（开关重启以后变反）
+    if grep -rnE '!\([^()]*(\([^()]*\)[^()]*)*\?\?' client/assets/scripts --include='*.ts'; then
+      die "上面几处在 ?? 外面加了 !，正式包里结果会反过来，去掉 ! 或先把 ?? 的结果存下来"
+    fi
     # macOS 自带的 bash 3.2 会把紧跟在 $变量 后面的中文（全角括号、冒号）当成变量名的一部分，报 unbound variable；要写成 ${变量}
     if git ls-files -z '*.sh' | xargs -0 env LC_ALL=C grep -nE '[$][A-Za-z_][A-Za-z0-9_]*[^ -~[:space:]]'; then
       die "上面几处 \$变量 后面直接跟了中文，Mac 上的 bash 3.2 会报错，写成 \${变量}"
