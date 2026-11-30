@@ -148,11 +148,16 @@ export async function langFont(lang: string): Promise<Font | null> {
   return f;
 }
 
-/** 读这种语言要用的字体，并把它设成界面字体（换语言前先调它，读好了再换，免得新界面闪一下系统字） */
+/** 读这种语言要用的字体，并把它设成界面字体（启动时用；换语言要先确认这次选择还是最新的，用 fontFor + useFont） */
 export async function loadFont(lang = ''): Promise<Font> {
   const base = await loadBaseFont();
   font = (await langFont(lang)) ?? base;
   return font;
+}
+
+/** 把界面字体设成已经读好的 f（换语言时先用 fontFor 读，确认这次选择还是最新的，再调它） */
+export function useFont(f: Font): void {
+  font = f;
 }
 
 export function uiFont(): Font | null {

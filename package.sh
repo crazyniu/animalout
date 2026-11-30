@@ -110,7 +110,7 @@ ios_sdk() {
 
 # iOS 的 Firebase（Analytics + Crashlytics）：game.json 开了 firebase、并且放了 firebase/GoogleService-Info.plist 时，
 # 下载官方的 Firebase.zip（约 400 MB，只下一次），把要用的那几个 xcframework 拷到 client/native/engine/ios/sdk/firebase/（不进仓库）。
-# 版本固定在 FIREBASE_IOS_VERSION，升级时改这里、删掉 sdk/firebase/ 重下。上架包拿不到就停下，测试包按没有 Firebase 编译
+# 版本固定在 FIREBASE_IOS_VERSION，升级时改这里，下次打包自动重下。上架包拿不到这个版本就停下，测试包按没有 Firebase 编译
 FIREBASE_IOS_VERSION=13.2.0
 ios_firebase_sdk() {
   local mode="${1:-}" dir="$CLIENT/native/engine/ios/sdk/firebase" tmp sub
@@ -129,8 +129,10 @@ ios_firebase_sdk() {
     fi
     rm -rf "$tmp"
   fi
-  if [ ! -d "$dir/FirebaseCore.xcframework" ] || [ ! -x "$dir/upload-symbols" ]; then
+  if [ ! -d "$dir/FirebaseCore.xcframework" ] || [ ! -x "$dir/upload-symbols" ] || [ "$(cat "$dir/.version" 2>/dev/null)" != "$FIREBASE_IOS_VERSION" ]; then
     [ "$mode" = ipa ] && die "Firebase SDK 没下载下来：上架包不能没有统计，检查网络后重试"
+    # CMakeLists 只看 sdk/firebase 里有没有框架：版本不对、没拷全的删掉，编出来的才和下面说的一样
+    rm -rf "$dir"
     echo "! Firebase SDK 没下载下来，这次按没有 Firebase 编译（测试包）"
   fi
   return 0

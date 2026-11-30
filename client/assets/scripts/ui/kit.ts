@@ -208,6 +208,8 @@ function showFrame(n: Node, path: string, w?: number, h?: number): void {
   (n.getComponent(Sprite) as Sprite).spriteFrame = null;
   size(n, w ?? h ?? 0, h ?? w ?? 0);
   const load = (wait: number): void => {
+    // 排队等重试的时候节点销毁了、换了别的图：不再去读旧图
+    if (!n.isValid || wanted.get(n) !== seq) return;
     void frameAsync(path).then((sf) => {
       if (!n.isValid || wanted.get(n) !== seq) return;
       if (sf) return setFrame(n, sf, w, h);
@@ -266,6 +268,7 @@ export function lazyImg(parent: Node, path: string, w: number, h?: number): Node
   const sp = n.addComponent(Sprite);
   sp.sizeMode = Sprite.SizeMode.CUSTOM;
   const load = (wait: number): void => {
+    if (!n.isValid) return; // 排队等重试的时候节点销毁了：不再去读
     void frameAsync(path).then((f) => {
       if (!n.isValid) return;
       if (f) {

@@ -1,6 +1,6 @@
 // 各页共用的弹窗：恭喜获得 / 十连、金币不足、离开确认、生命、设置 / 暂停、新收藏卡翻面、看广告。
 // 版式见 docs/09。
-import { Color, Label, Node, Sprite, Vec3, tween, UITransform } from 'cc';
+import { Color, Font, Label, Node, Sprite, Vec3, tween, UITransform } from 'cc';
 import type { CardResult, Prize } from '../core/meta/save';
 import type { AdResult } from '../platform/platformBase';
 import * as Cards from '../core/meta/cards';
@@ -17,7 +17,7 @@ import { at, box, Btn, button, COLOR, DARK_INK, fit, fmt, hex, img, INK, onTap, 
 /** 语言选择里没选中那一段的字色 */
 const SEG_DIM = hex('#5E86C0');
 import { openPopup, Popup } from './popup';
-import { fontFor, loadFont, uiFont } from './res';
+import { fontFor, uiFont, useFont } from './res';
 import { Screen } from './screen';
 import { ui } from './shell';
 import { lab } from '../devtools/levelLab';
@@ -539,14 +539,22 @@ export function giftPopup(ids: string[], count: number, onDone: () => void): voi
 /** 两段切换键上的短名字（「简体中文」放不下） */
 const SEG_NAME: Record<string, string> = { zh_CN: '中文', en: 'English' };
 
-/** 换语言：先读好这种语言的字体，再换文案（换文案会重画整个界面、关掉弹窗），记进存档 */
+/** 换语言的选择序号：字体要等读（首次读韩文字体要几秒），读的时候又选了别的语言，先选的那次晚到的结果不能盖掉后选的 */
+let switchSeq = 0;
+
+/** 换语言：先读好这种语言的字体，再换文案（换文案会重画整个界面、关掉弹窗），记进存档。只有最后一次选择会生效 */
 export async function switchLanguage(lang: string): Promise<void> {
+  const seq = ++switchSeq;
   if (lang === language()) return;
+  let f: Font | null = null;
   try {
-    await loadFont(lang);
+    f = await fontFor(lang);
   } catch (e) {
     console.warn('字体读不出来', e);
   }
+  // 读字体的时候又选了别的语言（包括选回当前这个）：这次作废，字体、语言、存档、界面都不动
+  if (seq !== switchSeq) return;
+  if (f) useFont(f);
   App.save.data.settings.lang = lang;
   App.save.write();
   setLanguage(lang);
