@@ -12,7 +12,7 @@ import * as Flow from '../game/flow';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { COLOR, at, box, button, fmt, hex, img, lazyImg, opacity, setImg, slice, text, tint } from '../ui/kit';
-import { needCoins, offerAd, prizeCell, prizeItems, revealCards, rewardPopup, watchAd } from '../ui/popups';
+import { AdOffer, needCoins, prizeCell, prizeItems, revealCards, rewardPopup, watchAd } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { HEAD_BOTTOM, PAGE_BOTTOM, Page, pageHead, ui } from '../ui/shell';
 
@@ -28,6 +28,8 @@ export class DailyPage extends Page {
   private chest!: Node;
   /** 刚过关回来、开箱翻卡还没演完：这期间不重画（重画会把宝箱连同动画一起销毁） */
   private celebrating = false;
+  /** 「看广告再试」的曝光：打开到离开算一次 */
+  private offer = new AdOffer('rv_daily_retry');
 
   build(root: Node): void {
     this.root = root;
@@ -37,11 +39,16 @@ export class DailyPage extends Page {
 
   override show(arg?: unknown): void {
     this.celebrating = false;
+    this.offer.end();
     this.render(true);
     const won = wonOf(arg);
     // 开箱只演一次：窗口变了会带着同一个参数重开这一页
     if (won) (arg as WonArg).won = undefined;
     if (won && won.prizes.length) this.celebrate(won);
+  }
+
+  override hide(): void {
+    this.offer.end();
   }
 
   override canRelayout(): boolean {
@@ -75,10 +82,11 @@ export class DailyPage extends Page {
     // 自下而上：按钮 → 一行小字 → 一块白色面板（上半连续过关的进度，下半今日宝箱的奖品）→ 剩下的地方放大宝箱
     // （原来进度条和宝箱各自浮在背景上，和任务中心不是一个样子）
     const btnY = Screen.bottom + PAGE_BOTTOM + 40 + 64;
-    // 这一版没有广告、或者现在拉不到广告时，再试一次只能用金币，看广告的按钮不出现
-    const hasAds = offerAd('rv_daily_retry');
     // 已经看完一次重试广告、还没进成关（读关卡失败、重启了）：不用新广告，按钮照样在、不带广告图标，点了直接进
     const paid = Flow.dailyAdPaidFor(today());
+    // 这一版没有广告、或者现在拉不到广告时，再试一次只能用金币，看广告的按钮不出现。
+    // 今天过了、还能免费打、重试广告已经看过的，本来就没有这个入口，不算曝光
+    const hasAds = !won && !free && !paid && this.offer.on();
     const hint = text(v, won ? tr('DAILY_TOMORROW') : free ? tr('DAILY_FREE') : tr(hasAds || paid ? 'DAILY_RETRY_HINT' : 'DAILY_RETRY_HINT_COINS'), 30);
     at(hint.node, 0, btnY + 64 + 40);
     const PANEL_H = 400;

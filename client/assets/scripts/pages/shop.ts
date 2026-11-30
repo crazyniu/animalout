@@ -15,7 +15,7 @@ import { now, today } from '../services/clock';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { Btn, COLOR, Capsule, at, hex, button, fitPair, fmt, fmtCoins, img, lazyImg, opacity, plate, slice, text } from '../ui/kit';
-import { coinsFly, skillName, spend, watchAd } from '../ui/popups';
+import { AdOffer, adsOn, coinsFly, skillName, spend, watchAd } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { PAGE_BOTTOM, Page, enterStagger, headBottom, pageHead, ui } from '../ui/shell';
 
@@ -57,6 +57,9 @@ export class ShopPage extends Page {
   private adLeft!: ReturnType<typeof text>;
   private rows: Node[] = [];
   private coins!: Capsule;
+  /** 看广告的曝光：打开到离开算一次，技能卡上的几个「+1」合着算一个广告位 */
+  private toolOffer = new AdOffer('rv_tool');
+  private coinOffer = new AdOffer('rv_free_coin');
 
   build(root: Node): void {
     const eco = App.config.eco;
@@ -269,8 +272,15 @@ export class ShopPage extends Page {
   }
 
   override show(): void {
+    // 同一页再打开一次：上一次曝光先结束
+    this.hide();
     this.refresh();
     enterStagger([...this.cards.map((c) => c.node), ...this.rows], 0.05);
+  }
+
+  override hide(): void {
+    this.toolOffer.end();
+    this.coinOffer.end();
   }
 
   override refresh(): void {
@@ -282,7 +292,7 @@ export class ShopPage extends Page {
       const open = Skills.isUnlocked(eco, c.id, s.level);
       (c.icon.getComponent(Sprite) as Sprite).grayscale = !open;
       // 拉不到广告（或这一版没有广告）时只有金币按钮、占满一行（docs/01 第 7 节：入口不出现，不留空位）
-      const ads = open && App.platform.hasCapability('ads') && App.platform.adsAvailable();
+      const ads = open && this.toolOffer.on();
       c.buy.node.active = open && !ads;
       c.buyNarrow.node.active = ads;
       c.ad.node.active = ads;
@@ -303,8 +313,8 @@ export class ShopPage extends Page {
     this.adLeft.string = tr('SHOP_AD_LEFT', left, eco.freeCoin.daily);
     fitPair(this.adTitle, this.adLeft, this.adRoom, 36, 26);
     this.adBtn.setEnabled(left > 0);
-    // 拉不到广告时整块不出现；今天次数用完时还在，按钮变灰、写着剩 0 次
-    if (this.adPanel) this.adPanel.active = App.platform.adsAvailable();
+    // 拉不到广告时整块不出现；今天次数用完时还在，按钮变灰、写着剩 0 次（不算曝光）
+    if (this.adPanel) this.adPanel.active = left > 0 ? this.coinOffer.on() : adsOn();
   }
 
   /** 看广告领 1 个（不限次数，和金币不够时那个看广告按钮一样，rv_tool） */

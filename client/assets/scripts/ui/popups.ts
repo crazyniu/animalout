@@ -25,21 +25,62 @@ import * as TestMode from '../devtools/testMode';
 
 // ---------------------------------------------------------------- 看广告
 
+/** 看广告的入口现在该不该出（这一版有广告、现在也拉到了）。只问，不记 */
+export function adsOn(): boolean {
+  return App.platform.hasCapability('ads') && App.platform.adsAvailable();
+}
+
+/** 记一笔广告的统计。测试模式（上架包里手动试关，用的是临时存档）、机器人代打不记，不混进真实玩家的数（docs/05 第 7 节） */
+export function trackAd(event: string, params: Record<string, string | number | boolean>): void {
+  if (App.save.inSandbox || App.flags.autoplay || TestMode.isOn()) return;
+  App.platform.track(event, params);
+}
+
 /**
- * 这里该不该出看广告的入口（这一版有广告、现在也拉到了）。顺手记一笔 ad_offer（placement、available 1 / 0）：
- * 拉不到广告时入口不出现（docs/01），不记就看不出玩家有多少次本来可以看却没给（docs/05 第 7 节）
+ * 一个看广告入口的曝光。拉不到广告时入口不出现（docs/01），不记就看不出玩家有多少次本来可以看却没给，
+ * 所以一次曝光（页面打开到离开、弹窗打开到关掉）记一笔 ad_offer（docs/05 第 7 节）：入口出来过就记 available 1
+ * （出来那一刻记，中途没了又有不再记），到结束都没出来记 0。页面重画几遍、广告拉到了又没了，都只算一次
  */
+export class AdOffer {
+  private asked = false;
+  private logged = false;
+
+  constructor(private placement: string) {}
+
+  /** 这里本来该有入口，现在出不出（画界面时问，问几遍都行） */
+  on(): boolean {
+    const on = adsOn();
+    this.asked = true;
+    if (on) this.log(true);
+    return on;
+  }
+
+  /** 这次曝光结束（离开页面、关掉弹窗）；没曝光过就什么也不记 */
+  end(): void {
+    if (this.asked) this.log(false);
+    this.asked = false;
+    this.logged = false;
+  }
+
+  private log(available: boolean): void {
+    if (this.logged || !App.platform.hasCapability('ads')) return;
+    this.logged = true;
+    trackAd('ad_offer', { placement: this.placement, available });
+  }
+}
+
+/** 打开时定了就不再变的入口（弹窗）：这里出不出，顺手把这次曝光记掉 */
 export function offerAd(placement: string): boolean {
-  if (!App.platform.hasCapability('ads')) return false;
-  const on = App.platform.adsAvailable();
-  App.platform.track('ad_offer', { placement, available: on });
+  const offer = new AdOffer(placement);
+  const on = offer.on();
+  offer.end();
   return on;
 }
 
-/** 看激励视频。看完返回 true；没看完、不可用返回 false（不可用时提示，docs/01） */
+/** 看激励视频。看完返回 true；没看完、没播成返回 false（没播成时提示，docs/01） */
 export async function watchAd(placement: string): Promise<boolean> {
   if (!App.platform.adsAvailable()) {
-    App.platform.track('ad_rewarded_result', { placement, result: 'unavailable' });
+    trackAd('ad_rewarded_result', { placement, result: 'not_ready' });
     ui.toast(tr('UI_AD_UNAVAILABLE'));
     return false;
   }
@@ -47,24 +88,24 @@ export async function watchAd(placement: string): Promise<boolean> {
   // 广告放着的时候不换云端的存档：换了，看完发的奖就记到换下来的那份上。
   // 放行以后到调用方发完奖之间没有别的代码能插进来（都在同一串微任务里）
   const release = App.save.hold();
-  let r: AdResult = 'unavailable';
+  let r: AdResult = 'show_failed';
   try {
     r = await App.platform.showRewarded(placement);
   } catch (e) {
-    // 广告接口抛错：按不可用，遮罩一定要撤（不然复活、翻倍等入口一直被挡着）
+    // 广告接口抛错：按没播成，遮罩一定要撤（不然复活、翻倍等入口一直被挡着）
     console.warn('激励视频出错', e);
   } finally {
     ui.busy(false);
     release();
   }
-  App.platform.track('ad_rewarded_result', { placement, result: r });
+  trackAd('ad_rewarded_result', { placement, result: r });
   if (r === 'done') {
     Meta.markRewarded(App.save.data, adNow());
     Tasks.add(App.save.data, App.config.eco, today(), 'ad');
-    App.platform.track('ad_rewarded', { placement });
+    trackAd('ad_rewarded', { placement });
     return true;
   }
-  if (r === 'unavailable') ui.toast(tr('UI_AD_UNAVAILABLE'));
+  if (r !== 'skipped') ui.toast(tr('UI_AD_UNAVAILABLE'));
   return false;
 }
 
@@ -241,7 +282,8 @@ export function needCoins(short: number, after?: () => void, item?: AdItem): voi
   const l = text(p.body, tr('H_NEED_COINS_LINE', short), 40);
   at(l.node, 0, -40);
   // 买的是一样东西（技能等）：看广告直接领这一个，不限次数（给金币买不起，等于白看）
-  if (item && offerAd(item.placement)) {
+  // 打开它的那个入口（技能的弹窗，商店）已经记过这个广告位的曝光，这里不再记一遍
+  if (item && adsOn()) {
     const b = button(p.body, {
       color: 'yellow',
       w: 480,
@@ -256,9 +298,10 @@ export function needCoins(short: number, after?: () => void, item?: AdItem): voi
       },
     });
     at(b.node, 0, -160);
+    p.onAds = () => b.setEnabled(App.platform.adsAvailable());
     return;
   }
-  const left = Meta.freeCoinLeft(App.save.data, eco, today());
+  const left = item ? 0 : Meta.freeCoinLeft(App.save.data, eco, today());
   if (left > 0 && offerAd('rv_free_coin')) {
     const b = button(p.body, {
       color: 'yellow',
@@ -278,6 +321,7 @@ export function needCoins(short: number, after?: () => void, item?: AdItem): voi
       },
     });
     at(b.node, 0, -160);
+    p.onAds = () => b.setEnabled(App.platform.adsAvailable());
   } else {
     const t = text(p.body, tr('UI_NO_COINS'), 32);
     at(t.node, 0, -160);
@@ -389,8 +433,9 @@ export function livesPopup(onChange?: () => void): void {
       mainIcon: 'kit/ic_video',
       sub: () => tr('ADS_LEFT', adsNow()),
       subIcon: null,
-      // 今天的次数用完了：按钮还在、变灰、写剩 0 次（docs/01）。只在打开弹窗时算一次的话，看完最后一次还能再点、白看一条
-      on: () => adsNow() > 0,
+      // 今天的次数用完了：按钮还在、变灰、写剩 0 次（docs/01）。只在打开弹窗时算一次的话，看完最后一次还能再点、白看一条。
+      // 开着的时候广告没了也变灰，再拉到了恢复（p.onAds）
+      on: () => adsNow() > 0 && App.platform.adsAvailable(),
       tap: async () => {
         if (adsNow() <= 0) return syncButtons();
         if (isFull()) return ui.toast(tr('H_LIVES_FULL'));
@@ -466,6 +511,7 @@ export function livesPopup(onChange?: () => void): void {
   }
   syncButtons();
   built = true;
+  p.onAds = syncButtons;
 }
 
 // ---------------------------------------------------------------- 道具礼包（docs/01）

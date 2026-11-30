@@ -167,7 +167,7 @@ final class GameAds {
 
                     @Override
                     public void onAdFailedToShowFullScreenContent(@NonNull AdError error) {
-                        send("game.rewarded", "{\"result\":\"unavailable\"}");
+                        send("game.rewarded", "{\"result\":\"show_failed\"}");
                         rewarded = null;
                         send("game.ads", "{\"ready\":false}");
                         loadRewarded();
@@ -228,7 +228,7 @@ final class GameAds {
 
     static void showRewarded() {
         if (rewarded == null) {
-            send("game.rewarded", "{\"result\":\"unavailable\"}");
+            send("game.rewarded", "{\"result\":\"not_ready\"}");
             loadRewarded();
             return;
         }

@@ -1,10 +1,15 @@
 // Firebase：统计（Analytics）+ 崩溃报告（Crashlytics）。game.json 的 firebase.enabled 为 true、并且放了 firebase/google-services.json 时编进包
 // （app/build.gradle 的 GAME_FIREBASE；关掉时用 firebase/off 里的空实现，也不依赖 Firebase）。由 GameBridge 转调，事件表见 platformNative.ts。
+// 统计收不收由清单里的开关定（只有上架包收，docs/10 第 5.1 节），这里补上每条事件都带的构建号、关掉 Firebase Test Lab 里跑的。
 // 原生崩溃（Java、引擎的 C++）Crashlytics 自己收；脚本里没接住的错误由脚本发 game.error 过来，记成「非致命」问题。
 package com.cocos.game;
 
 import android.app.Activity;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 
 import com.google.firebase.analytics.FirebaseAnalytics;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
@@ -25,6 +30,23 @@ final class GameFirebase {
     /** AppActivity 启动时（GameBridge.setup）调一次。Firebase 本身由 google-services 插件生成的配置自动初始化 */
     static void start(Activity act) {
         analytics = FirebaseAnalytics.getInstance(act);
+        // Firebase Test Lab 里跑的上架包（Play 的预发布报告也在那里跑）不是真玩家：统计关掉。
+        // 普通手机上不调这个开关：调了会记在手机上、盖过清单里的值
+        if ("true".equals(Settings.System.getString(act.getContentResolver(), "firebase.test.lab"))) analytics.setAnalyticsCollectionEnabled(false);
+        // 每条事件都带构建号（GA 里注册成文字维度，所以传文字，docs/05 第 7 节）：同一个版本名会有几个构建号
+        Bundle params = new Bundle();
+        params.putString("build", build(act));
+        analytics.setDefaultEventParameters(params);
+    }
+
+    /** 包的构建号（versionCode） */
+    private static String build(Activity act) {
+        try {
+            PackageInfo p = act.getPackageManager().getPackageInfo(act.getPackageName(), 0);
+            return String.valueOf(Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode);
+        } catch (PackageManager.NameNotFoundException e) {
+            return "0";
+        }
     }
 
     /** game.track：参数只收字符串、数字、布尔（布尔记成 0 / 1），名字和长度脚本那头已经按 Firebase 的规矩截好 */

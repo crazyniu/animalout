@@ -10,7 +10,7 @@ import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { Btn, at, button, fmt, img, slice, text } from '../ui/kit';
 import { openPopup, popupCount } from '../ui/popup';
-import { PrizeItem, cardItem, offerAd, rewardPopup, watchAd } from '../ui/popups';
+import { AdOffer, PrizeItem, cardItem, rewardPopup, watchAd } from '../ui/popups';
 import { ui } from '../ui/shell';
 
 const rng = new Rng(Date.now() >>> 0);
@@ -55,7 +55,9 @@ export function signInPopup(changed: () => void): void {
   const s = App.save.data;
   const eco = App.config.eco;
   const days = eco.signInDays;
-  const p = openPopup({ w: 680, h: 650, title: tr('UI_SIGNIN') });
+  // 「看广告领双倍」的曝光：弹窗打开到关掉算一次（领取后恭喜获得里的那个双倍按钮是同一次，不另记）
+  const offer = new AdOffer('rv_signin_double');
+  const p = openPopup({ w: 680, h: 650, title: tr('UI_SIGNIN'), onClose: () => offer.end() });
   const can = SignIn.canClaim(s, today());
   const next = SignIn.nextIndex(s, eco);
   const claimedThisRound = can ? next : next === 0 ? days.length : next;
@@ -84,7 +86,7 @@ export function signInPopup(changed: () => void): void {
   });
   // 这一版没有广告时没有「看广告领双倍」
   // 拉不到广告时只有「领取」，不出看广告翻倍
-  let hasAds = offerAd('rv_signin_double');
+  let hasAds = can && offer.on();
   const claim = (doubled: boolean) => {
     const day = today();
     const r = SignIn.claim(s, eco, App.config.cards, rng, day, now(), doubled);
@@ -147,7 +149,7 @@ export function signInPopup(changed: () => void): void {
   };
   const syncRow = (): void => {
     if (claimed || watching || !p.root.isValid) return;
-    const want = App.platform.hasCapability('ads') && App.platform.adsAvailable();
+    const want = offer.on();
     if (want === hasAds) return;
     hasAds = want;
     makeRow();

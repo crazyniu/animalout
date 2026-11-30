@@ -11,7 +11,7 @@ import { BANNER_GAP, bannerTop, hideBanner, showBanner } from '../ui/banner';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { at, box, Btn, button, COLOR, fit, img, keyButton, lazyImg, LIGHT_INK, onTap, opacity, plate, setImg, setInk, slice, text, textWidth, tint } from '../ui/kit';
-import { cardItem, offerAd, prizeCell, PrizeItem, watchAd } from '../ui/popups';
+import { AdOffer, cardItem, prizeCell, PrizeItem, watchAd } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { Page } from '../ui/shell';
 import * as Flow from './flow';
@@ -82,6 +82,7 @@ export class ResultPage extends Page {
     hideBanner();
     this.onAds = null;
     this.skipTo = null;
+    this.offer.end();
   }
 
   /** 演出没播完的不重排（播完了就行） */
@@ -98,6 +99,8 @@ export class ResultPage extends Page {
   }
 
   private onAds: (() => void) | null = null;
+  /** 「领双倍」的曝光：从打开到离开算一次，演出播完、广告来了又没了、窗口变了重排都不另算 */
+  private offer = new AdOffer('rv_double_coin');
   /** 双倍领过了 */
   private doubled = false;
   /** 连击送的、宝箱开出的卡（翻卡时 d.cards 会清空，奖品格子照这份画） */
@@ -109,6 +112,7 @@ export class ResultPage extends Page {
   }
 
   override show(arg?: unknown): void {
+    this.offer.end();
     this.d = arg as Flow.WinData;
     this.doubled = false;
     this.cards = this.d.cards.slice();
@@ -244,8 +248,8 @@ export class ResultPage extends Page {
     // 不放分享键（只留微信右上角菜单的转发）。结算页开着时广告拉到了 / 没了（adsChanged）只重建这一排，不重播演出
     const s = App.save.data;
     const eco = App.config.eco;
-    const canDouble = () => !this.doubled && r.rewarded && r.coins > 0 && App.platform.adsAvailable();
-    let rowHasDouble = !this.doubled && r.rewarded && r.coins > 0 && offerAd('rv_double_coin');
+    const canDouble = () => !this.doubled && r.rewarded && r.coins > 0 && this.offer.on();
+    let rowHasDouble = canDouble();
     let row: Btn[] = [];
     const makeRow = (withDouble: boolean): Btn[] => {
       const inner = CARD_W - 2 * PAD;
@@ -287,8 +291,9 @@ export class ResultPage extends Page {
     row = makeRow(rowHasDouble);
     /** 演出播完以后才换：演出中按钮还淡着、点不了，播完（settle）再按当时的广告状态补一次；领过双倍以后也走这里收起「领双倍」 */
     const syncRow = () => {
+      if (this.skipTo !== null || !this.node.isValid) return;
       const want = canDouble();
-      if (want === rowHasDouble || this.skipTo !== null || !this.node.isValid) return;
+      if (want === rowHasDouble) return;
       for (const b of row) b.node.destroy();
       row = makeRow(want);
       rowHasDouble = want;

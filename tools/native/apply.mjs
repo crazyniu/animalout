@@ -74,6 +74,17 @@ const FIREBASE = {
   ios: { file: join(ROOT, 'firebase/GoogleService-Info.plist'), to: join(CLIENT, 'native/engine/ios/GoogleService-Info.plist') },
 };
 const firebaseWanted = game.firebase?.enabled === true;
+/**
+ * 统计（Firebase Analytics）只有上架包收：自己测试、Firebase Test Lab 里的机器人不混进真实玩家的数（docs/10 第 5.1 节）。
+ * 上架包装到自己手机上照样收，DebugView 看得到；测试包要看 DebugView 就带着 GAME_STATS=1 打。崩溃报告不受它影响
+ */
+const stats = release || process.env.GAME_STATS === '1';
+if (firebaseWanted) console.log(stats ? '· Firebase 统计：收' : '· Firebase 统计：不收（上架包才收；测试包要看 DebugView 就加 GAME_STATS=1）');
+/** 换统计开关的值；找不到就停：清单改了格式、换不到的话，上架包会悄悄没有统计，发出去才看得出来 */
+function setStats(s, re) {
+  if (!re.test(s)) throw new Error(`没找到统计开关（${re}）：上架包会没有统计`);
+  return s.replace(re, `$1${stats}$2`);
+}
 const target = process.env.GAME_TARGET ?? '';
 function firebaseOn(platform) {
   if (!firebaseWanted) return false;
@@ -155,7 +166,7 @@ for (const platform of ['ios', 'android', 'wechatgame']) {
   });
 }
 
-// 3. iOS：Info.plist 的版本号、广告那几项（AdMob 应用 ID、跟踪授权说明、SKAdNetwork）；各语言的应用名；链不链广告 SDK
+// 3. iOS：Info.plist 的版本号、统计开关、广告那几项（AdMob 应用 ID、跟踪授权说明、SKAdNetwork）；各语言的应用名；链不链广告 SDK
 const ios = join(CLIENT, 'native/engine/ios');
 if (existsSync(ios)) {
   const plistValue = (s, key, value) => s.replace(new RegExp(`(<key>${key}</key>\\s*<string>)[^<]*(</string>)`), `$1${xml(value)}$2`);
@@ -184,6 +195,7 @@ if (existsSync(ios)) {
     s = plistValue(s, 'CFBundleShortVersionString', game.version);
     // iOS 的构建号单独记在 game.json 的 ios.build（两端各加各的，docs/06 第 4 节），没有就用全局的 build
     s = plistValue(s, 'CFBundleVersion', String(game.ios.build ?? game.build));
+    s = setStats(s, /(<key>FIREBASE_ANALYTICS_COLLECTION_ENABLED<\/key>\s*<)(?:true|false)(\/>)/);
     s = s.replace(AD_KEYS, '');
     if (adsOn) s = s.replace('\t<key>ITSAppUsesNonExemptEncryption</key>', `${adKeys}\t<key>ITSAppUsesNonExemptEncryption</key>`);
     return s;
@@ -208,7 +220,7 @@ if (existsSync(ios)) {
   for (const l of appLangs) write(join(ios, `${LOCALES[l].ios}.lproj/InfoPlist.strings`), strings(l));
 }
 
-// 4. Android：版本号、AdMob 应用 ID、各语言的应用名；带不带广告 SDK（GAME_ADS）和广告 ID 权限；带不带 Firebase（GAME_FIREBASE）、Play 游戏服务（GAME_CLOUD，云存档）
+// 4. Android：版本号、AdMob 应用 ID、统计开关、各语言的应用名；带不带广告 SDK（GAME_ADS）和广告 ID 权限；带不带 Firebase（GAME_FIREBASE）、Play 游戏服务（GAME_CLOUD，云存档）
 const android = join(CLIENT, 'native/engine/android');
 if (existsSync(android)) {
   const fbAndroid = firebaseOn('android');
@@ -232,7 +244,7 @@ if (existsSync(android)) {
   // 广告 ID 权限：关掉广告时显式去掉（tools:node="remove"），Play 后台的「广告 ID」声明就能选不用
   const AD_ID = /<uses-permission android:name="com\.google\.android\.gms\.permission\.AD_ID"[^>]*\/>/;
   edit(join(android, 'app/AndroidManifest.xml'), (s) =>
-    s
+    setStats(s, /(android:name="firebase_analytics_collection_enabled"\s*android:value=")[^"]*(")/)
       .replace(/(android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"\s*android:value=")[^"]*(")/, `$1${game.android.admobAppId}$2`)
       .replace(AD_ID, `<uses-permission android:name="com.google.android.gms.permission.AD_ID"${adsOn ? '' : ' tools:node="remove"'}/>`)
       .replace(

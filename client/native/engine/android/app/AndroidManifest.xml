@@ -34,6 +34,11 @@
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-3940256099942544~3347511713" />
 
+        <!-- 收不收统计（Firebase Analytics）：只有上架包收（tools/native/apply.mjs 打包前改写，仓库里一直是 false），
+             自己测试的不混进真实玩家的数（docs/10 第 5.1 节）。没带 Firebase 的包里这一项没有用 -->
+        <meta-data android:name="firebase_analytics_collection_enabled"
+            android:value="false" />
+
         <!-- Play 游戏服务的项目 ID（云存档，docs/10 第 5.2 节）：res/values/game_services.xml，两处都由 tools/native/apply.mjs 按 game.json 的
              android.playGamesProjectId 改写。没配时包里没有 Play 游戏服务 SDK，这一项也标成删掉 -->
         <meta-data android:name="com.google.android.gms.games.APP_ID"

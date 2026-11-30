@@ -21,7 +21,7 @@ export function inWechat(): boolean {
  */
 const AD_SHOW_TIMEOUT = 10;
 const INTERSTITIAL_CLOSE_TIMEOUT = 30;
-/** 激励视频播出来以后最多等多久收到关闭（视频本身十几到三十秒，和原生的 120 秒一样） */
+/** 激励视频播出来以后最多等多久收到关闭（视频本身十几到三十秒）。原生不限时，微信偶尔不回调，得有个上限 */
 const REWARDED_CLOSE_TIMEOUT = 120;
 
 export class PlatformWechat extends PlatformBase {
@@ -92,7 +92,8 @@ export class PlatformWechat extends PlatformBase {
 
   override showRewarded(_placement: string): Promise<AdResult> {
     const ad = this.rewarded;
-    if (!ad || !this.rewardedReady || this.playingRewarded) return Promise.resolve('unavailable');
+    if (this.playingRewarded) return Promise.resolve('busy');
+    if (!ad || !this.rewardedReady) return Promise.resolve('not_ready');
     this.playingRewarded = true;
     this.rewardedReady = false;
     return new Promise<AdResult>((resolve) => {
@@ -106,10 +107,10 @@ export class PlatformWechat extends PlatformBase {
         this.playingRewarded = false;
         resolve(result);
       };
-      // 播放失败（没填充、网络断了）：这次按不可用，同时重新加载一条，不然要等切回前台才会再加载
+      // 播放失败（没填充、网络断了）：这次按没播成，同时重新加载一条，不然要等切回前台才会再加载
       const onError = () => {
         if (settled) return;
-        finish('unavailable');
+        finish('show_failed');
         ad.load().catch(() => (this.rewardedReady = false));
       };
       const onClose = (res?: { isEnded?: boolean }) => {
@@ -117,7 +118,7 @@ export class PlatformWechat extends PlatformBase {
         finish(res?.isEnded === true ? 'done' : 'skipped');
         ad.load().catch(() => (this.rewardedReady = false));
       };
-      // 兜底：show() 10 秒还没播出来、或者播出来 120 秒还没收到关闭（微信偶尔不回调），按不可用返回，入口不会一直被遮罩挡住
+      // 兜底：show() 10 秒还没播出来、或者播出来 120 秒还没收到关闭（微信偶尔不回调），按没播成返回，入口不会一直被遮罩挡住
       let timer = setTimeout(onError, AD_SHOW_TIMEOUT * 1000);
       ad.onClose(onClose);
       ad.onError(onError);

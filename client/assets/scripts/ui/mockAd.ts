@@ -51,7 +51,7 @@ export function mockAdView(layer: () => Node): MockAdView {
         fx.delay(root, 1, tick);
         const skip = button(root, { color: 'blue', w: 420, h: 100, label: '中途关闭', onTap: () => done('skipped') });
         at(skip.node, 0, -300);
-        const fail = button(root, { color: 'red', w: 420, h: 100, label: '加载失败', onTap: () => done('unavailable') });
+        const fail = button(root, { color: 'red', w: 420, h: 100, label: '加载失败', onTap: () => done('show_failed') });
         at(fail.node, 0, -420);
       });
     },
