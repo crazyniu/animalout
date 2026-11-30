@@ -116,6 +116,10 @@ export class PlatformDebug extends PlatformBase {
     console.log('[track]', event, params);
   }
 
+  override setUserProperty(name: string, value: string): void {
+    console.log('[user]', name, value);
+  }
+
   override hasCapability(cap: Capability): boolean {
     if (cap === 'ads') return this.hasAds;
     if (cap === 'ad_test') return this.hasAds;

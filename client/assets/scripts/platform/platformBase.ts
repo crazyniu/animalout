@@ -139,6 +139,9 @@ export abstract class PlatformBase {
 
   track(_event: string, _params: Record<string, unknown> = {}): void {}
 
+  /** 用户属性：记在这个用户身上，之后的每条统计都带着（docs/05 第 7 节）。名字不超过 24 个字符、值不超过 36 个字符，值一律是文字 */
+  setUserProperty(_name: string, _value: string): void {}
+
   /** 原生广告现在的状态（SDK、同意、拉没拉到、最近的失败错误码），广告测试页显示；没有就空 */
   adStatus(): string[] {
     return [];

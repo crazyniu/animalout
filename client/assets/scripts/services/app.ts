@@ -2,8 +2,10 @@
 import type { Capability, PlatformBase } from '../platform/platformBase';
 import { createPlatform } from '../platform/index';
 import * as Features from '../core/meta/features';
+import * as TestMode from '../devtools/testMode';
 import { Config } from './config';
 import { LaunchFlags, parseLaunch } from './launch';
+import { reportMaxLevel } from './maxLevel';
 import { Save } from './save';
 
 /** 平台初始化（只做一次；失败了清掉，加载页重试时再来） */
@@ -26,6 +28,13 @@ export class App {
   /** 功能开没开：按存档进度；试玩模式下「选关」（地图、选关页）一直开着，好挑关 */
   static featureOpen(f: string): boolean {
     return (App.flags.boost && f === 'levelSelect') || Features.isUnlocked(App.config.eco, f, App.save.data.level);
+  }
+
+  /** 报最高关：打开游戏、过了主线关、换上云端存档时调。试玩模式、机器人代打、测试模式（上架包里用的是临时存档）不报 */
+  static reportMaxLevel(): void {
+    if (App.flags.boost || App.flags.autoplay || App.save.inSandbox || TestMode.isOn()) return;
+    // 存档里的 level 是接着要打的那一关
+    reportMaxLevel(App.platform, App.save.data.level - 1);
   }
 
   static async start(): Promise<void> {

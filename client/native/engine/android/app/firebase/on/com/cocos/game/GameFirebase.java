@@ -67,6 +67,12 @@ final class GameFirebase {
         analytics.logEvent(name, b);
     }
 
+    /** game.userprop：用户属性，值是文字 */
+    static void userProperty(String name, String value) {
+        if (analytics == null || name.isEmpty()) return;
+        analytics.setUserProperty(name, value);
+    }
+
     /** game.error：脚本里没接住的错误。按脚本的调用栈造一个异常，Crashlytics 按调用栈把同一个错误归成一个问题 */
     static void error(String message, String stack) {
         Throwable t = new ScriptError(message);

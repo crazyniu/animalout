@@ -16,6 +16,7 @@
 //   game.share   {text}                    game.share    {ok}
 //   game.privacy {}（打开隐私选项：欧洲等地的广告同意设置）  game.privacy {ok: 表单打开了没有}（脚本这边不等它）
 //   game.track   {name, params}（统计事件，记进 Firebase Analytics；包里没有 Firebase 时原生直接丢掉。收不收、每条都带的构建号由原生启动时定好，docs/10 第 5.1 节）
+//   game.userprop {name, value}（用户属性，记在这个用户身上；同上）
 //   game.error   {message, stack}（脚本里没接住的错误，记进 Firebase Crashlytics；同上）
 //   game.cloudload {}（开始读云存档）       game.cloud   {data: 云端那份存档}（读到了才发；别的设备改了、云端那份更好挡住了这次上传时再发）
 //   game.cloudsave {data, progress}（存档推到云端：iOS 是 iCloud 键值存储，Android 是 Play 游戏服务的云存档，docs/04 第 6 节；这一端没开云存档就不发）
@@ -39,6 +40,7 @@ const EV = {
   share: 'game.share',
   privacy: 'game.privacy',
   track: 'game.track',
+  userprop: 'game.userprop',
   error: 'game.error',
   cloudload: 'game.cloudload',
   cloud: 'game.cloud',
@@ -251,6 +253,10 @@ export class PlatformNative extends PlatformBase {
   override track(event: string, params: Record<string, unknown> = {}): void {
     const ev = analyticsEvent(event, params);
     if (ev) native.jsbBridgeWrapper.dispatchEventToNative(EV.track, JSON.stringify(ev));
+  }
+
+  override setUserProperty(name: string, value: string): void {
+    native.jsbBridgeWrapper.dispatchEventToNative(EV.userprop, JSON.stringify({ name, value }));
   }
 
   /**

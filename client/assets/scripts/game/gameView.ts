@@ -21,7 +21,6 @@ import { gameFrames, loadFrames } from '../ui/res';
 import { popupCount } from '../ui/popup';
 import { skillName } from '../ui/popups';
 import { Page, ui } from '../ui/shell';
-import * as TestMode from '../devtools/testMode';
 import { Board } from './board';
 import * as Flow from './flow';
 import { labTray } from './labHooks';
@@ -74,8 +73,10 @@ export class GamePage extends Page {
   /** 局内时钟（秒），连击窗口用 */
   clock = 0;
   moved = false;
-  /** 这一局的每日任务进度记过了没有（Flow.endRun） */
+  /** 这一局的每日任务进度、level_end 记过了没有（Flow.endRun） */
   tallied = false;
+  /** 重打已经过了的主线关（每日挑战、演示不算） */
+  replay = false;
   ended = false;
   paused = false;
   /** 本关各技能用了几次 */
@@ -236,6 +237,7 @@ export class GamePage extends Page {
     this.settleAt = 0;
     this.moved = false;
     this.tallied = false;
+    this.replay = !this.arg.daily && !this.arg.demo && id < save.data.level;
     this.ended = false;
     this.paused = false;
     this.used = {};
@@ -244,8 +246,6 @@ export class GamePage extends Page {
     this.undoSnap = null;
     this.demoStep = 0;
     this.autoT = 0;
-    // 统计（Firebase Analytics 推荐的 level_start，coins 是开局时手里的金币）；演示、机器人代打、测试模式不记
-    if (!this.arg.demo && !App.flags.autoplay && !TestMode.isOn()) App.platform.track('level_start', { level_name: String(id), level: id, daily: !!this.arg.daily, coins: App.save.data.coins });
     this.autoWait = 1;
     this.idle = 0;
     this.total = this.lv.tiles.length;

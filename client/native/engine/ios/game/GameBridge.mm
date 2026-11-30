@@ -6,7 +6,7 @@
 // 看广告的入口隐藏，也不弹广告同意和跟踪授权。
 //
 // 统计 + 崩溃报告：Firebase Analytics + Crashlytics，同样由 ./package.sh 下载到 sdk/firebase/；game.json 没开 firebase
-// （CMakeLists 的 GAME_FIREBASE）、没放 GoogleService-Info.plist 或没下载时不链，game.track / game.error 直接丢掉。
+// （CMakeLists 的 GAME_FIREBASE）、没放 GoogleService-Info.plist 或没下载时不链，game.track / game.userprop / game.error 直接丢掉。
 // 统计收不收由 Info.plist 里的开关定（只有上架包收，docs/10 第 5.1 节）。
 //
 // 云存档：iCloud 键值存储（NSUbiquitousKeyValueStore，docs/04 第 6 节）。系统自带，不用 SDK、不用登录：用户登录了 iCloud 就能用，
@@ -373,6 +373,14 @@ static void GameTrack(NSDictionary *o) {
     [FIRAnalytics logEventWithName:name parameters:params];
 }
 
+/** game.userprop：用户属性，值是文字 */
+static void GameUserProperty(NSDictionary *o) {
+    NSString *name = o[@"name"];
+    NSString *value = o[@"value"];
+    if (![name isKindOfClass:[NSString class]] || name.length == 0 || ![value isKindOfClass:[NSString class]] || ![FIRApp defaultApp]) return;
+    [FIRAnalytics setUserPropertyString:value forName:name];
+}
+
 /** game.error：脚本里没接住的错误。按脚本的调用栈（V8 的「    at 函数名 (文件:行:列)」）记成「非致命」问题，Crashlytics 按调用栈归类 */
 static void GameScriptError(NSDictionary *o) {
     if (![FIRApp defaultApp]) return;
@@ -481,6 +489,13 @@ static void GameCloudSave(NSDictionary *msg) {
                           listener:^(NSString *arg) {
 #if GAME_HAS_FIREBASE
                               GameTrack(GameParse(arg));
+#endif
+                          }];
+
+    [bridge addScriptEventListener:@"game.userprop"
+                          listener:^(NSString *arg) {
+#if GAME_HAS_FIREBASE
+                              GameUserProperty(GameParse(arg));
 #endif
                           }];
 

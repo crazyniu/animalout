@@ -189,11 +189,14 @@ export class Boot extends Component {
     // 云端的存档比本机的好（重装、换手机）：局内和结算页不换，回到别的页面时（下面每秒查一次）换上，页面全部重画回主页
     App.save.canRestore = () => ui.currentName !== 'game' && ui.currentName !== 'result';
     App.save.onRestore = () => {
+      App.reportMaxLevel();
       resetAutoSignIn();
       ui.rebuild(topActions);
       ui.go('home');
       ui.toast(tr('CLOUD_RESTORED'));
     };
+    // 放在进第一页之前，这次打开的统计都带着它；加载途中就换上的云端存档也算在里面
+    App.reportMaxLevel();
     // 广告拉到了 / 改了同意：商城、抽奖、每日挑战这些已经打开的页面跟着亮起来（局内不重画）；
     // 只通知页面自己（Page.adsChanged），没有广告入口的地图不再整页重建、跳回当前那一章，结算页只改底下那排按钮
     App.platform.onAdsChange = () => {

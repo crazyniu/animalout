@@ -116,6 +116,7 @@ export function onLevelStart(g: GamePage): void {
   if (g.arg.demo) return;
   // 横幅在后台拉好，打完、暂停时才有（没拉到那一次就不放，ui/banner.ts）
   loadBanner(g.arg.level);
+  track(g, 'level_start');
   if (App.flags.autoplay && !g.arg.daily) {
     g.showIntro();
     return;
@@ -361,6 +362,16 @@ function restart(g: GamePage): void {
   ui.go('game', { level: g.arg.level });
 }
 
+/**
+ * 一局的统计（Firebase Analytics 推荐的 level_start、level_end，docs/05 第 7 节）：level_name 是关卡号，每日挑战记成 daily，
+ * 不混进主线的漏斗；coins 是这时手里的金币。演示、机器人代打、测试模式不记
+ */
+function track(g: GamePage, event: string, params: Record<string, string | number | boolean> = {}): void {
+  if (g.arg.demo || App.flags.autoplay || TestMode.isOn()) return;
+  const { level, daily } = g.arg;
+  App.platform.track(event, { level_name: daily ? 'daily' : String(level), level, daily: !!daily, replay: g.replay, coins: App.save.data.coins, ...params });
+}
+
 /** 一局结束（过关、失败、离开）都要做的：最高连击记进存档、每日任务、统计 */
 function endRun(g: GamePage, result: 'win' | 'lose' | 'quit'): void {
   const s = App.save.data;
@@ -368,11 +379,8 @@ function endRun(g: GamePage, result: 'win' | 'lose' | 'quit'): void {
   // 每日任务：输了、中途离开也算；一局只记一次
   if (g.tallied) return;
   g.tallied = true;
-  // 统计（Firebase Analytics 推荐的 level_end，success 记成 1 / 0）；机器人代打、测试模式不记。
-  // seconds：这局玩了几秒（局内时钟）；coins：这时手里的金币（过关奖励还没发）
-  if (!App.flags.autoplay && !TestMode.isOn()) {
-    App.platform.track('level_end', { level_name: String(g.arg.level), level: g.arg.level, success: result === 'win', result, daily: !!g.arg.daily, moved: g.moved, seconds: Math.round(g.clock), coins: s.coins });
-  }
+  // seconds：这局玩了几秒（局内时钟）。过关奖励还没发，coins 是发之前的
+  track(g, 'level_end', { success: result === 'win', result, moved: g.moved, seconds: Math.round(g.clock) });
   const eco = App.config.eco;
   // 玩法：每日任务的计数（任务 id 在 economy.json 的 tasks.pool）
   Tasks.add(s, eco, today(), 'clear', g.cleared);
@@ -563,6 +571,7 @@ export function win(g: GamePage): void {
   // 过关宝箱
   const chest = result.chest_ok ? LevelChest.open(s, eco, App.config.cards, g.arg.level, g.lv.kind !== 'normal', rng) : null;
   App.save.write();
+  App.reportMaxLevel();
   const cards = [...pendingCards];
   pendingCards.length = 0;
   if (chest?.card) cards.push(chest.card);
