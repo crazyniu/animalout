@@ -182,7 +182,7 @@ if (existsSync(ios)) {
     s = s.replace(/(<key>CFBundleLocalizations<\/key>\s*<array>)[\s\S]*?(\s*<\/array>)/, `$1\n${locs}$2`);
     s = plistValue(s, 'CFBundleDisplayName', game.name.en);
     s = plistValue(s, 'CFBundleShortVersionString', game.version);
-    // iOS 的构建号可以单独加（game.json 的 ios.build：同一版本号重传 App Store Connect 要换构建号），没有就用全局的 build
+    // iOS 的构建号单独记在 game.json 的 ios.build（两端各加各的，docs/06 第 4 节），没有就用全局的 build
     s = plistValue(s, 'CFBundleVersion', String(game.ios.build ?? game.build));
     s = s.replace(AD_KEYS, '');
     if (adsOn) s = s.replace('\t<key>ITSAppUsesNonExemptEncryption</key>', `${adKeys}\t<key>ITSAppUsesNonExemptEncryption</key>`);

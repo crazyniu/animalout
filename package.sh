@@ -60,6 +60,26 @@ wechat_build() {
 
 # ---------------------------------------------------------------- 原生包（docs/10-开发底座.md）
 
+# 商店包（AAB、IPA）的版本号：每个包的 version 和构建号都要比上一个包大，一个版本名不打两个包（docs/06 第 4 节）。
+# 上一个包按 git 历史里的 game.json 找：上一个不同的构建号，version 取改构建号那次提交的（那次没改 version 就打不出包，取后来改成的）。
+# $1 = android / ios：两端的构建号各加各的
+check_store_version() {
+  local last
+  last="$(node -e '
+    const git = (...args) => require("node:child_process").execFileSync("git", args, { encoding: "utf8" });
+    const read = (json, g = JSON.parse(json)) => ({ version: g.version, build: g[process.argv[1]].build ?? g.build });
+    const now = read(require("node:fs").readFileSync("game.json", "utf8"));
+    const past = git("log", "--reverse", "--format=%h", "--", "game.json").trim().split("\n").map((c) => read(git("show", c + ":game.json")));
+    let prev = {}, cur = past[0];
+    for (const v of [...past, now]) {
+      if (v.build !== cur.build) [prev, cur] = [cur, v];
+      else if (cur.version === prev.version) cur = v;
+    }
+    if (now.version === prev.version && now.build > prev.build) console.log(prev.version + " (" + prev.build + ")");
+  ' "$1")"
+  [ -z "$last" ] || die "game.json 的 version 没改：上一个包是 ${last}，这次只加了构建号。每个商店包的 version 和构建号都要比上一个包大（docs/06 第 4 节），改 version、提交后再打"
+}
+
 # iOS 的 Google Mobile Ads + UMP：下载到 client/native/engine/ios/sdk/（不进仓库），iOS 工程的 CMakeLists 链它。
 # game.json 关了广告（ads.enabled 为 false）时不下载，CMakeLists 也不链。
 # 上架包（ipa）开着广告却拿不到 SDK 就停下：原来下载失败照样往下打，传上去的包没有广告；测试包按没有广告编译
@@ -147,6 +167,7 @@ ios_stale_project() {
 
 ios_build() {
   local mode="${1:-}" proj scheme team
+  [ "$mode" != ipa ] || check_store_version ios
   # 只有 IPA（传 App Store）用真实广告位，其它产物用 Google 的测试广告位（tools/native/apply.mjs）
   GAME_RELEASE="$([ "$mode" = ipa ] && echo 1 || echo 0)" GAME_TARGET=ios node tools/native/apply.mjs || die "按 game.json 改写原生工程失败"
   ios_sdk "$mode"
@@ -384,6 +405,7 @@ AGP=9.0.1
 GRADLE=9.1.0
 android_build() {
   local mode="${1:-apk}" proj
+  [ "$mode" != aab ] || check_store_version android
   # 只有 AAB（传 Google Play）用真实广告位，其它产物用 Google 的测试广告位（tools/native/apply.mjs）
   [ "$mode" != aab ] || android_upload_key
   GAME_RELEASE="$([ "$mode" = aab ] && echo 1 || echo 0)" GAME_TARGET=android node tools/native/apply.mjs || die "按 game.json 改写原生工程失败"
