@@ -61,19 +61,20 @@ wechat_build() {
 # ---------------------------------------------------------------- 原生包（docs/10-开发底座.md）
 
 # 商店包（AAB、IPA）的版本号：每个包的 version 和构建号都要比上一个包大，一个版本名不打两个包（docs/06 第 4 节）。
-# 上一个包按 git 历史里的 game.json 找：上一个不同的构建号，version 取改构建号那次提交的（那次没改 version 就打不出包，取后来改成的）。
+# 上一个包按 git 历史里的 game.json 找：上一个不同的构建号，version 取改构建号那次提交的；那次没改 version（打不出包），取后来只改 version 的那次。
 # $1 = android / ios：两端的构建号各加各的
 check_store_version() {
   local last
   last="$(node -e '
     const git = (...args) => require("node:child_process").execFileSync("git", args, { encoding: "utf8" });
-    const read = (json, g = JSON.parse(json)) => ({ version: g.version, build: g[process.argv[1]].build ?? g.build });
+    const read = (json, g = JSON.parse(json)) => ({ version: g.version, build: g[process.argv[1]].build ?? g.build, both: g.build + " " + g.ios.build });
     const now = read(require("node:fs").readFileSync("game.json", "utf8"));
     const past = git("log", "--reverse", "--format=%h", "--", "game.json").trim().split("\n").map((c) => read(git("show", c + ":game.json")));
-    let prev = {}, cur = past[0];
+    let prev = {}, cur = past[0], before = past[0];
     for (const v of [...past, now]) {
       if (v.build !== cur.build) [prev, cur] = [cur, v];
-      else if (cur.version === prev.version) cur = v;
+      else if (cur.version === prev.version && v.both === before.both) cur = v;
+      before = v;
     }
     if (now.version === prev.version && now.build > prev.build) console.log(prev.version + " (" + prev.build + ")");
   ' "$1")"
