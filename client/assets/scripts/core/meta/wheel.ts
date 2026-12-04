@@ -9,6 +9,7 @@ import * as Lives from './lives';
 import * as Skills from './skills';
 import * as Tasks from './tasks';
 import type { CardResult, SaveData } from './save';
+import * as Wallet from './wallet';
 
 export interface SpinResult {
   prize: string;
@@ -24,7 +25,7 @@ export function fresh(): SaveData['wheel'] {
   return { extra: 0, dry: 0, total: 0 };
 }
 
-/** 概率：[{ id, kind, rarity, amount, percent }]，percent 由权重归一化得到，总和 100（页面上不展示，审核要求时放设置页） */
+/** 概率：[{ id, kind, rarity, amount, percent }]，percent 由权重归一化得到，总和 100。抽奖页的「概率」里写给玩家看（金币能内购，docs/06） */
 export function odds(eco: EconomyConfig): { id: string; kind: string; rarity: string; amount: number; percent: number }[] {
   const prizes = eco.wheel.prizes;
   let total = 0.0;
@@ -36,6 +37,14 @@ export function odds(eco: EconomyConfig): { id: string; kind: string; rarity: st
     amount: Math.trunc(p.amount ?? 0),
     percent: (p.weight / total) * 100.0,
   }));
+}
+
+/** 保底那一次的概率（%）：只在 pityMinRarity 及以上的卡里按权重抽，和 draw 用同一条规则 */
+export function pityOdds(eco: EconomyConfig): { rarity: string; percent: number }[] {
+  const min = Cards.rank(eco, eco.wheel.pityMinRarity);
+  const good = eco.wheel.prizes.filter((p) => p.kind === 'card' && Cards.rank(eco, p.rarity as string) >= min);
+  const total = good.reduce((a, p) => a + p.weight, 0);
+  return good.map((p) => ({ rarity: p.rarity as string, percent: (p.weight / total) * 100.0 }));
 }
 
 /** 当天还能用的次数（免费 + 存下来的） */
@@ -84,7 +93,7 @@ export function spin(
   if (pay === 'coins') {
     const cost = eco.wheel.coinCost;
     if (save.coins < cost) return null;
-    save.coins -= cost;
+    Wallet.spendCoins(save, cost);
   } else if (freeLeft(save, eco, day) > 0) {
     save.daily.wheelFree += 1;
   } else if (save.wheel.extra > 0) {
@@ -108,7 +117,7 @@ export function tenPull(
   Daily.roll(save, day);
   const cost = eco.wheel.tenCost;
   if (save.coins < cost) return null;
-  save.coins -= cost;
+  Wallet.spendCoins(save, cost);
   Tasks.add(save, eco, day, 'wheel');
   const n = eco.wheel.tenCount;
   const minRank = Cards.rank(eco, eco.wheel.tenMinRarity);

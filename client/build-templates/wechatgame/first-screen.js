@@ -1,11 +1,12 @@
 // 微信小游戏的「首屏」：引擎脚本还没加载完的那一两秒画什么。构建时这份文件覆盖 Cocos 模板里的同名文件
 // （client/build-templates/wechatgame/ 下的文件会原样拷进构建产物）。
 // Cocos 原版在这里画它自己的 logo、标语和进度条（启动时先闪一下 Cocos 的界面，去掉）。
-// 我们只铺一层和加载页（ui/loading.ts）底色相同的蓝色，引擎起来后加载页接着出现，画面不跳。
+// 我们只铺一层工作室启动画面的深色 #0b0817（studio/README.md），引擎起来后
+// 游戏里的启动画面在同色底上淡入笑脸和字标，画面不跳。
 // 接口和原版一样：game.js 调 start → setProgress → end。WebGL 上下文的创建方式也照原版，引擎之后会复用同一个上下文。
 
-/** 加载页的底色 rgb(40, 150, 210)，和 ui/loading.ts 一致 */
-const BG = [40 / 255, 150 / 255, 210 / 255, 1];
+/** 工作室启动画面的底色 #0b0817 = rgb(11, 8, 23)，studio/make.py 按 studio/studio.json 生成 */
+const BG = [11 / 255, 8 / 255, 23 / 255, 1];
 
 const options = {
   alpha: false,

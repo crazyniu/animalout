@@ -13,7 +13,9 @@
 // 卸载重装、换手机都拿得回进度。game.json 没开 ios.cloudSave（CMakeLists 的 GAME_CLOUD）时不编进来；
 // 权限在 app.entitlements，没签名的包只是不同步。
 #import "GameBridge.h"
+#import "GameIap.h"
 
+#import <SafariServices/SafariServices.h>
 #import <UIKit/UIKit.h>
 #include "platform/apple/JsbBridgeWrapper.h"
 
@@ -91,6 +93,8 @@ static UIViewController *GameRootViewController(void) {
 @property(nonatomic, assign) BOOL bannerLoaded;
 @property(nonatomic, assign) BOOL bannerLoading;
 @property(nonatomic, assign) BOOL bannerShown;
+// 第几代缓存：改过广告同意就加一（dropAds），上一代发出去的加载请求、排着的重试回来了不认
+@property(nonatomic, assign) NSUInteger generation;
 @end
 
 static const NSTimeInterval GAME_RETRY_FIRST = 15;
@@ -160,7 +164,7 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
     }
     [GADMobileAds.sharedInstance startWithCompletionHandler:^(GADInitializationStatus *status) {
         // SDK 起来了：插屏、横幅从这时起就能请求，不用等激励视频加载好（激励一直拉不到时插屏、横幅原来也被挡着）
-        // 隐私选项关掉也会走到这里：激励视频可能早就拉好了，照实报，不然入口一直是灰的（拉好了就不会再拉、不会再报）
+        // 隐私选项没打开成也会走到这里：激励视频可能早就拉好了，照实报，不然入口一直是灰的（拉好了就不会再拉、不会再报）
         GameSend(@"game.ads", @{@"ready" : @(self.rewarded != nil), @"started" : @YES});
         [self loadRewarded];
         [self loadInterstitial];
@@ -172,15 +176,41 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
     GameSend(@"game.adfail", @{@"format" : format, @"code" : @(error.code), @"msg" : error.localizedDescription ?: @""});
 }
 
+/** 能不能请求、展示广告 */
+- (BOOL)eligible {
+    return UMPConsentInformation.sharedInstance.canRequestAds;
+}
+
+/** 手上的三种广告全丢掉（是按改之前的同意拉的）：激励视频、插屏、横幅，在路上的请求回来也不认。全屏广告正放着时不会走到这里 */
+- (void)dropAds {
+    self.generation++;
+    self.rewarded = nil;
+    self.interstitial = nil;
+    self.rewardedLoading = NO;
+    self.interstitialLoading = NO;
+    self.rewardedRetry = GAME_RETRY_FIRST;
+    self.interstitialRetry = GAME_RETRY_FIRST;
+    self.banner.delegate = nil;
+    [self.banner removeFromSuperview];
+    self.banner = nil;
+    self.bannerLoaded = NO;
+    self.bannerLoading = NO;
+    GameSend(@"game.ads", @{@"ready" : @NO});
+    GameSend(@"game.inter", @{@"ready" : @NO});
+    [self sendBannerSpace];
+}
+
 - (void)loadRewarded {
     // 已经有一条或正在加载就不重复请求（点了入口、到点重试可能同时触发）
     if (self.rewardedUnit.length == 0 || self.rewarded || self.rewardedLoading) return;
     // 同意被收回后，排队的重试不再发请求
-    if (!UMPConsentInformation.sharedInstance.canRequestAds) return;
+    if (!self.eligible) return;
     self.rewardedLoading = YES;
+    NSUInteger generation = self.generation;
     [GADRewardedAd loadWithAdUnitID:self.rewardedUnit
                             request:[GADRequest request]
                   completionHandler:^(GADRewardedAd *ad, NSError *error) {
+                      if (generation != self.generation) return;
                       self.rewardedLoading = NO;
                       self.rewarded = error ? nil : ad;
                       self.rewarded.fullScreenContentDelegate = self;
@@ -191,18 +221,22 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
                           if (error) [self reportFail:@"rewarded" error:error];
                           NSTimeInterval wait = MAX(self.rewardedRetry, GAME_RETRY_FIRST);
                           self.rewardedRetry = MIN(GAME_RETRY_MAX, wait * 2);
-                          dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self loadRewarded]; });
+                          dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                              if (generation == self.generation) [self loadRewarded];
+                          });
                       }
                   }];
 }
 
 - (void)loadInterstitial {
     if (self.interstitialUnit.length == 0 || self.interstitial || self.interstitialLoading) return;
-    if (!UMPConsentInformation.sharedInstance.canRequestAds) return;
+    if (!self.eligible) return;
     self.interstitialLoading = YES;
+    NSUInteger generation = self.generation;
     [GADInterstitialAd loadWithAdUnitID:self.interstitialUnit
                                 request:[GADRequest request]
                       completionHandler:^(GADInterstitialAd *ad, NSError *error) {
+                          if (generation != self.generation) return;
                           self.interstitialLoading = NO;
                           self.interstitial = error ? nil : ad;
                           self.interstitial.fullScreenContentDelegate = self;
@@ -213,13 +247,23 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
                               if (error) [self reportFail:@"interstitial" error:error];
                               NSTimeInterval wait = MAX(self.interstitialRetry, GAME_RETRY_FIRST);
                               self.interstitialRetry = MIN(GAME_RETRY_MAX, wait * 2);
-                              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self loadInterstitial]; });
+                              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                                  if (generation == self.generation) [self loadInterstitial];
+                              });
                           }
                       }];
 }
 
+/** 展示前再查一次资格：缓存着广告、但这会儿已经请求不了了，丢掉并告诉脚本 */
+- (BOOL)checkBeforeShow {
+    if (self.eligible) return YES;
+    [self dropAds];
+    GameSend(@"game.ads", @{@"ready" : @NO, @"consent" : @NO});
+    return NO;
+}
+
 - (void)showRewarded {
-    if (!self.rewarded) {
+    if (![self checkBeforeShow] || !self.rewarded) {
         GameSend(@"game.rewarded", @{@"result" : @"not_ready"});
         [self loadRewarded];
         return;
@@ -230,7 +274,7 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
 }
 
 - (void)showInterstitial {
-    if (!self.interstitial) {
+    if (![self checkBeforeShow] || !self.interstitial) {
         [self interstitialDone:NO];
         return;
     }
@@ -261,7 +305,7 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
 
 - (void)loadBanner {
     if (self.bannerLoaded || self.bannerLoading) return;
-    if (!UMPConsentInformation.sharedInstance.canRequestAds) return;
+    if (!self.eligible) return;
     if (!self.banner) {
         // 挂在游戏自己的界面上：正放着全屏广告时取最上面那层，会挂到广告的界面上、跟着它一起没了
         UIViewController *vc = GameBaseViewController();
@@ -285,7 +329,7 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
 
 - (void)applyBanner {
     if (!self.banner) return;
-    self.banner.hidden = !(self.bannerShown && self.bannerLoaded);
+    self.banner.hidden = !(self.bannerShown && self.bannerLoaded && self.eligible);
     [self sendBannerSpace];
 }
 
@@ -300,12 +344,14 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
 }
 
 - (void)bannerViewDidReceiveAd:(GADBannerView *)bannerView {
+    if (bannerView != self.banner) return;
     self.bannerLoading = NO;
     self.bannerLoaded = YES;
     [self applyBanner];
 }
 
 - (void)bannerView:(GADBannerView *)bannerView didFailToReceiveAdWithError:(NSError *)error {
+    if (bannerView != self.banner) return;
     self.bannerLoading = NO;
     [self reportFail:@"banner" error:error];
     [self sendBannerSpace];
@@ -316,6 +362,8 @@ static const NSTimeInterval GAME_RETRY_MAX = 300;
                                               completionHandler:^(NSError *_Nullable error) {
                                                   // 表单打不开（没网、这个地区不需要）回给脚本提示；改完同意重新判断：原来不同意、现在同意了就初始化并拉广告
                                                   GameSend(@"game.privacy", @{@"ok" : @(error == nil)});
+                                                  // 表单开过了，同意可能改了：改之前拉的广告不能再放，丢掉按新的重新拉
+                                                  if (!error) [self dropAds];
                                                   [self sendConsent];
                                                   [self startSdk];
                                               }];
@@ -553,6 +601,39 @@ static void GameCloudSave(NSDictionary *msg) {
 #if GAME_ADMOB
                               [[GameAds shared] openPrivacyOptions];
 #endif
+                          }];
+
+    // 在应用里打开网页（隐私政策）
+    [bridge addScriptEventListener:@"game.web"
+                          listener:^(NSString *arg) {
+                              NSString *s = GameParse(arg)[@"url"];
+                              NSURL *url = [s isKindOfClass:[NSString class]] && [s hasPrefix:@"https://"] ? [NSURL URLWithString:s] : nil;
+                              if (url) [GameRootViewController() presentViewController:[[SFSafariViewController alloc] initWithURL:url] animated:YES completion:nil];
+                          }];
+
+    // 充值（GameIap.mm）：付款队列一启动就接上，没走完的那几笔才收得到
+    [GameIap shared].send = ^(NSString *event, NSDictionary *payload) {
+        GameSend(event, payload);
+    };
+    [[GameIap shared] start];
+    [bridge addScriptEventListener:@"game.iapload"
+                          listener:^(NSString *arg) {
+                              NSArray *ids = GameParse(arg)[@"ids"];
+                              [[GameIap shared] load:[ids isKindOfClass:[NSArray class]] ? ids : @[]];
+                          }];
+    [bridge addScriptEventListener:@"game.buy"
+                          listener:^(NSString *arg) {
+                              NSString *pid = GameParse(arg)[@"id"];
+                              [[GameIap shared] buy:[pid isKindOfClass:[NSString class]] ? pid : @""];
+                          }];
+    [bridge addScriptEventListener:@"game.iapdone"
+                          listener:^(NSString *arg) {
+                              NSString *token = GameParse(arg)[@"token"];
+                              [[GameIap shared] done:[token isKindOfClass:[NSString class]] ? token : @""];
+                          }];
+    [bridge addScriptEventListener:@"game.restore"
+                          listener:^(NSString *arg) {
+                              [[GameIap shared] restore];
                           }];
 
     // 云存档（platformNative.ts 的 cloudWatch / cloudSave）

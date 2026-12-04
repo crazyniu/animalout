@@ -1,6 +1,7 @@
 <resources>
-    <!-- Android 9 起：画面铺进刘海两边，游戏按安全区自己让开（docs/09 第 1 节） -->
+    <!-- Android 9 起：画面铺进刘海两边，游戏按安全区自己让开（docs/09 第 1 节）；底色见 values/styles.xml -->
     <style name="GameGameTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/studio_splash_bg</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
     <!-- 全屏广告也铺进刘海：不然广告从刘海下面才开始画，顶上那条露出后面的游戏 -->

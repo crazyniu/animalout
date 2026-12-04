@@ -45,6 +45,10 @@ export const Screen = {
   get bottom(): number {
     return -this.H / 2 + this.safeBottom;
   },
+  /** 贴着底下那一排（主页的入口条、充值页的列表）的下沿：紧挨着手势条的上面 */
+  get foot(): number {
+    return this.bottom + (this.safeBottom > 0 ? 6 : 16);
+  },
   /** 贴着左边、右边的键从这里往里排 */
   get left(): number {
     return -this.W / 2 + this.safeX;

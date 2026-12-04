@@ -171,6 +171,8 @@ dependencies {
     // activity 1.13 要求 compileSdk 36、Android Gradle 插件 8.9.1 以上（现在是 36、9.0.1）
     implementation 'androidx.activity:activity:1.13.0'
     implementation 'androidx.fragment:fragment:1.9.1'
+    // 充值：Google Play 结算（src/com/cocos/game/GameIap.java）
+    implementation 'com.android.billingclient:billing:8.3.0'
     if (GAME_ADS) {
         // 25.5.0：Unity 中介适配器 4.22.0.0 要求的版本
         implementation 'com.google.android.gms:play-services-ads:25.5.0'

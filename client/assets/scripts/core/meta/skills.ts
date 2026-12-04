@@ -6,6 +6,7 @@ import * as Daily from './daily';
 import * as Features from './features';
 import * as Tasks from './tasks';
 import type { SaveData } from './save';
+import * as Wallet from './wallet';
 
 export function ids(eco: EconomyConfig): string[] {
   return eco.skills.order;
@@ -130,7 +131,7 @@ export function tryUse(save: SaveData, eco: EconomyConfig, id: string, usedThisL
     save.daily.toolFree[eco.skills.freeDaily === undefined ? id : `${Object.keys(save.daily.toolFree).length}_${id}`] = true;
     return { ok: true, free: true, reason: '' };
   }
-  save.tools[id] = count(save, id) - 1;
+  Wallet.spendTool(save, id);
   return { ok: true, free: false, reason: '' };
 }
 
@@ -143,14 +144,14 @@ export function useForTutorial(save: SaveData, eco: EconomyConfig, id: string, d
   Tasks.add(save, eco, day, 'skill');
   // 前几关本来就免费（levelFree）：照旧不扣
   if (levelFree(eco, levelId, usedAllThisLevel)) return;
-  if (count(save, id) > 0) save.tools[id] = count(save, id) - 1;
+  if (count(save, id) > 0) Wallet.spendTool(save, id);
 }
 
 /** 金币买 1 个 */
 export function buy(save: SaveData, eco: EconomyConfig, id: string): boolean {
   const p = price(eco, id);
   if (save.coins < p) return false;
-  save.coins -= p;
+  Wallet.spendCoins(save, p);
   save.tools[id] = count(save, id) + 1;
   return true;
 }

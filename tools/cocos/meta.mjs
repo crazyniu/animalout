@@ -44,6 +44,16 @@ if (existsSync(skinSlicesPath)) Object.assign(SLICES, JSON.parse(readFileSync(sk
 function imageSize(abs) {
   const b = readFileSync(abs);
   if (b.readUInt32BE(0) === 0x89504e47) return [b.readUInt32BE(16), b.readUInt32BE(20)];
+  // WebP：RIFF....WEBP，后面是 VP8（有损）、VP8L（无损）或 VP8X（扩展）
+  if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') {
+    const kind = b.toString('ascii', 12, 16);
+    if (kind === 'VP8 ') return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+    if (kind === 'VP8L') {
+      const n = b.readUInt32LE(21);
+      return [(n & 0x3fff) + 1, ((n >> 14) & 0x3fff) + 1];
+    }
+    if (kind === 'VP8X') return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+  }
   let i = 2;
   while (i < b.length) {
     const m = b[i + 1];
@@ -52,6 +62,21 @@ function imageSize(abs) {
     i += 2 + len;
   }
   throw new Error(`读不出图片尺寸：${abs}`);
+}
+
+/** WebP 有没有透明：VP8X 的标志位、VP8L 头里的 alpha 位；VP8（有损）没有透明 */
+function webpAlpha(abs) {
+  const b = readFileSync(abs);
+  const kind = b.toString('ascii', 12, 16);
+  if (kind === 'VP8X') return (b[20] & 0x10) !== 0;
+  if (kind === 'VP8L') return (b[24] & 0x10) !== 0;
+  return false;
+}
+
+/** PNG 有没有透明：带 alpha 通道，或者调色板里有透明色（Cocos 照这个写 hasAlpha） */
+function pngAlpha(abs) {
+  const b = readFileSync(abs);
+  return b[25] === 4 || b[25] === 6 || b.subarray(0, Math.max(0, b.indexOf('IDAT'))).includes('tRNS');
 }
 
 /**
@@ -63,14 +88,15 @@ function imageMeta(abs, rel) {
   const [w, h] = imageSize(abs);
   const name = rel.split('/').pop().replace(/\.[^.]+$/, '');
   const [bt, bb, bl, br] = SLICES[name] ?? [0, 0, 0, 0];
-  const hasAlpha = extname(abs) === '.png';
+  const png = extname(abs) === '.png';
+  const hasAlpha = png ? pngAlpha(abs) : extname(abs) === '.webp' && webpAlpha(abs);
   return {
     ver: '1.0.27',
     importer: 'image',
     imported: true,
     uuid,
-    // Cocos 写的顺序：png 是 .json 在前，jpg 是 .jpg 在前
-    files: hasAlpha ? ['.json', extname(abs)] : [extname(abs), '.json'],
+    // Cocos 写的顺序：png、webp 是 .json 在前，jpg 是 .jpg 在前
+    files: png || extname(abs) === '.webp' ? ['.json', extname(abs)] : [extname(abs), '.json'],
     subMetas: {
       '6c48a': {
         importer: 'texture',
@@ -139,7 +165,7 @@ function imageMeta(abs, rel) {
         subMetas: {},
       },
     },
-    userData: { type: 'sprite-frame', redirect: `${uuid}@6c48a`, hasAlpha, fixAlphaTransparencyArtifacts: hasAlpha },
+    userData: { type: 'sprite-frame', redirect: `${uuid}@6c48a`, hasAlpha, fixAlphaTransparencyArtifacts: png },
   };
 }
 
@@ -148,6 +174,7 @@ const IMPORTERS = {
   '.ts': () => ({ ver: '4.0.24', importer: 'typescript' }),
   '.scene': () => ({ ver: '1.1.50', importer: 'scene', files: ['.json'] }),
   '.json': () => ({ ver: '2.0.1', importer: 'json', files: ['.json'] }),
+  '.effect': () => ({ ver: '1.7.1', importer: 'effect', files: ['.json'] }),
   '.ttf': (name) => ({ ver: '1.0.1', importer: 'ttf-font', files: ['.json', name] }),
   '.wav': () => ({ ver: '1.0.0', importer: 'audio-clip', files: ['.json', '.wav'], userData: { downloadMode: 0 } }),
   '.mp3': () => ({ ver: '1.0.0', importer: 'audio-clip', files: ['.json', '.mp3'], userData: { downloadMode: 0 } }),
@@ -177,7 +204,7 @@ function walk(dir) {
     const isDir = statSync(abs).isDirectory();
     const rel = relative(root, abs).split('\\').join('/');
     const ext = extname(name).toLowerCase();
-    if (!isDir && (ext === '.png' || ext === '.jpg')) {
+    if (!isDir && (ext === '.png' || ext === '.jpg' || ext === '.webp')) {
       const text = JSON.stringify(imageMeta(abs, rel), null, 2) + '\n';
       const old = existsSync(`${abs}.meta`) ? readFileSync(`${abs}.meta`, 'utf8') : '';
       if (old !== text) {

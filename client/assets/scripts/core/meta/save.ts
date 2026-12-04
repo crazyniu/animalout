@@ -53,7 +53,7 @@ export interface SaveData {
   cards: Record<string, number>;
   album: { claimed: number[]; final: boolean; frame: boolean };
   /** adDay：看完了重试广告、还没进成关的那一天（进关时核销；读关卡失败、重启后不用重看） */
-  challenge: { wonDay: number; streak: number; tryDay: number; tries: number; adDay: number };
+  challenge: { wonDay: number; streak: number; tryDay: number; tries: number; adDay: number; level: number };
   signin: { count: number; lastDay: number; doubledDay: number };
   week: WeekSave;
   tasks: TasksSave;
@@ -66,6 +66,16 @@ export interface SaveData {
   avatar?: string;
   /** 每关拿过最好几颗星（docs/01），键是关卡号 */
   stars: Record<string, number>;
+  /** 买过去广告（core/meta/iap.ts）：不弹插屏、不出横幅 */
+  noAds: boolean;
+  /** 充值发过货的单号 */
+  iap: string[];
+  /** 单号 → 买的是哪件商品：两份存档只能留一份时，靠它把另一份里的充值带过来（Iap.carry） */
+  bought: Record<string, string>;
+  /** 单号 → 这笔充值的金币还剩多少没花（core/meta/wallet.ts；云存档合并时只带这一份） */
+  paid: Record<string, number>;
+  /** 「单号|道具」→ 这笔充值的这样道具还剩几个没用 */
+  paidTools: Record<string, number>;
   /** 最后一次写存档的时间（毫秒，墙钟）：本机和云端两份关卡一样时挑后存的那份（docs/04 第 6 节）；0 = 还没写过 */
   savedAt: number;
 }

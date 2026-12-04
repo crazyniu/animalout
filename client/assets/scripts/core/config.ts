@@ -141,6 +141,8 @@ export interface EconomyConfig {
    */
   toolMaxFree: number;
   dupeCoins: Record<Rarity, number>;
+  /** 充值的商品（core/meta/iap.ts）：金币、道具和去广告 */
+  iap?: { products: import('./meta/iap').IapProduct[] };
   freeCoin: { amount: number; daily: number };
   easeAfterFails: number[];
   combo: ComboConfig;
@@ -278,6 +280,10 @@ export interface LevelsConfig {
 
 /** 界面数值（动画时长、提示、教学），assets/resources/config/game_ui.json */
 export interface GameUiConfig {
+  /** 进度还在第几关（含）以前：打开游戏直接进当前关，不停在主页（docs/01 第 6 节）；0 = 总是停在主页 */
+  directStart?: number;
+  /** 试玩包：金币、技能加满，所有关都能点（真机测关卡用；上架包必须是 false，打包预检会拦，docs/10 第 9 节） */
+  playtest?: boolean;
   /** 点中的块飞进暂存槽几秒；三个消掉前停几秒 */
   fly: { seconds: number; clearDelay: number };
   /** 开局：块依次弹出的间隔 */

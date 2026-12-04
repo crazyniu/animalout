@@ -12,7 +12,7 @@ import * as Flow from '../game/flow';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { COLOR, at, box, button, fmt, hex, img, lazyImg, opacity, setImg, slice, text, tint } from '../ui/kit';
-import { AdOffer, needCoins, prizeCell, prizeItems, revealCards, rewardPopup, watchAd } from '../ui/popups';
+import { AdOffer, needCoins, prizeCell, prizeItems, revealCards, rewardPopup, watchAd, prizeCoins } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { HEAD_BOTTOM, PAGE_BOTTOM, Page, pageHead, ui } from '../ui/shell';
 
@@ -228,6 +228,7 @@ export class DailyPage extends Page {
         revealCards(cards, () => {
           rewardPopup(prizeItems(won.prizes.filter((p) => p.kind !== 'card')), {
             title: tr(won.big ? 'DAILY_BIG_CHEST' : 'DAILY_CHEST'),
+            coins: prizeCoins(won.prizes),
             onClose: () => {
               this.celebrating = false;
               ui.refresh();

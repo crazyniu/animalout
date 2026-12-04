@@ -1,6 +1,9 @@
 <resources>
-    <!-- 全屏竖屏；刘海屏的适配在 values-v28 -->
-    <style name="GameGameTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen" />
+    <!-- 全屏竖屏；刘海屏的适配在 values-v28，Android 12 起的系统启动屏在 values-v31。
+         窗口底色是工作室启动画面的深色：点开图标到游戏画出第一帧之间不闪白 -->
+    <style name="GameGameTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/studio_splash_bg</item>
+    </style>
     <!-- AdMob 全屏广告页（AndroidManifest.xml 的 AdActivity）：和 SDK 自带的一样是 Theme.Translucent；刘海屏的适配在 values-v28 -->
     <style name="GameAdTheme" parent="@android:style/Theme.Translucent" />
 </resources>

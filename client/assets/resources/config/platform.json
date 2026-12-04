@@ -37,6 +37,7 @@
   "adsEnabled": true,
   "privacyPolicy": "",
   "levelLab": true,
+  "release": false,
   "ads": {
     "ios": {
       "rewarded": "ca-app-pub-3940256099942544/1712485313",
@@ -55,7 +56,7 @@
     }
   },
   "cloudSave": {
-    "ios": false,
+    "ios": true,
     "android": false
   }
 }

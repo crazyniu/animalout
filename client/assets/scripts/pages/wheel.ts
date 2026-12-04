@@ -1,11 +1,12 @@
 // 宝箱抽奖页（docs/01、docs/09）。主页子页面，左上返回。
 // 一只大宝箱 + 剩余次数 + 主按钮（有次数「开箱」，没次数「200 金币开箱」），下面一排：十连、看广告 +1、分享 +1。
-// 不展示概率。宝箱周围飘着几个装着奖品的光球（金币、技能、收藏卡、无限生命：告诉玩家能开出什么）。
+// 右上角「概率」点开是各奖品的概率和保底（金币能内购、金币能开箱，苹果要求购买前看得到）。宝箱周围飘着几个装着奖品的光球（金币、技能、收藏卡、无限生命：告诉玩家能开出什么）。
 // 开箱（约 1.6 秒）：光球被吸进宝箱 → 宝箱跟着一串越来越快的音一下一下鼓、越晃越大、光越来越亮 → 弹开：闪白、放射光、
 // 冲击波、彩纸、屏幕震 → 奖品从箱子里升起来亮相 → 收藏卡先翻面 → 开奖弹窗。十连：十个奖品喷出来排成两排。
 import { Color, Node, Sprite, Tween, Vec3, tween } from 'cc';
 import * as Cards from '../core/meta/cards';
 import type { CardResult } from '../core/meta/save';
+import * as Skills from '../core/meta/skills';
 import * as Wheel from '../core/meta/wheel';
 import { Rng } from '../core/rng/rng';
 import { App } from '../services/app';
@@ -13,9 +14,11 @@ import { buzz, sfx } from '../services/audio';
 import { now, today } from '../services/clock';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, box, button, COLOR, fmt, img, lazyImg, opacity, setImg, slice, text, twoLines } from '../ui/kit';
+import { at, box, button, COLOR, fit, fmt, img, INK, lazyImg, opacity, setImg, slice, text, twoLines } from '../ui/kit';
+import { openPopup } from '../ui/popup';
 import { AdOffer, PrizeItem, adsOn, cardItem, needCoins, revealCards, rewardPopup, skillIcon, skillName, watchAd } from '../ui/popups';
 import { Screen } from '../ui/screen';
+import { Scroller } from '../ui/scroll';
 import { Page, headBottom, pageHead, ui } from '../ui/shell';
 
 /** 一次抽奖结果 → 奖品格 */
@@ -138,6 +141,10 @@ export class WheelPage extends Page {
     };
     fx.delay(v, 0.6, twinkle);
 
+    // 概率：标题行下面靠右
+    const info = button(v, { color: 'blue', w: 150, h: 60, label: tr('UI_ODDS'), fontSize: 26, onTap: () => this.oddsPopup() });
+    at(info.node, Screen.right - 95, hi - 34);
+
     // 剩余次数
     const cnt = slice(v, 'kit/title_plate', 320, 72, 'left');
     at(cnt, 0, cntY);
@@ -198,6 +205,7 @@ export class WheelPage extends Page {
     this.shakeOpen([spinItem(r)], () => {
       const show = () =>
         rewardPopup([spinItem(r)], {
+          coins: r.coins,
           onClose: () => {
             this.busy = false;
             ui.refresh();
@@ -224,6 +232,7 @@ export class WheelPage extends Page {
     this.shakeOpen(items, () => {
       rewardPopup(items, {
         title: tr('TEN_REWARD'),
+        coins: res.results.reduce((a, r) => a + r.coins, 0),
         onClose: () => {
           // 稀有以上的卡全屏再翻一次
           const good: CardResult[] = res.results
@@ -235,6 +244,59 @@ export class WheelPage extends Page {
           });
         },
       });
+    });
+  }
+
+  /**
+   * 各奖品的概率：上下滑的一张表（道具那一份在已解锁的道具里均分，同 Skills.grantRandom），
+   * 下面固定写保底、保底那一次的概率、十连保底、重复的卡换金币。数都来自抽的时候同一份配置和算法（core/meta/wheel.ts）
+   */
+  private oddsPopup(): void {
+    const eco = App.config.eco;
+    const rarity = (r: string): string => tr(`UI_RARITY_${r.toUpperCase()}`);
+    /** 小数位：1% 以上两位，以下三位 */
+    const pct = (n: number): string => `${Number(n.toFixed(n >= 1 ? 2 : 3))}%`;
+    const rows: { icon: string; name: string; percent: number }[] = [];
+    for (const o of Wheel.odds(eco)) {
+      if (o.kind === 'coins') rows.push({ icon: 'icon/coin', name: fmt(o.amount), percent: o.percent });
+      else if (o.kind === 'unlimited') rows.push({ icon: 'icon/heart_inf', name: tr('UI_MINUTES', Math.round(o.amount / 60)), percent: o.percent });
+      else if (o.kind === 'card') rows.push({ icon: 'icon/card_back', name: tr('UI_ODDS_CARD', rarity(o.rarity)), percent: o.percent });
+      else {
+        const pool = Skills.unlockedIds(eco, App.save.data.level);
+        for (const id of pool) rows.push({ icon: skillIcon(id), name: skillName(id), percent: o.percent / pool.length });
+      }
+    }
+    const pity = Wheel.pityOdds(eco)
+      .map((o) => `${rarity(o.rarity)} ${pct(o.percent)}`)
+      .join(' · ');
+    const lines = [
+      tr('UI_PITY', eco.wheel.pityAfter, rarity(eco.wheel.pityMinRarity)),
+      tr('UI_PITY_ODDS', pity),
+      tr('UI_TEN_RULE', eco.wheel.tenCount, rarity(eco.wheel.tenMinRarity)),
+      tr('UI_DUPE_RULE'),
+    ];
+    const ROW = 60;
+    const LINE = 72;
+    const NOTES = lines.length * LINE + 20;
+    const full = rows.length * ROW;
+    const h = Math.min(Screen.H - 240, 90 + full + NOTES);
+    const viewH = h - 90 - NOTES;
+    const p = openPopup({ w: 620, h, title: tr('UI_ODDS') });
+    const list = new Scroller(p.body, 560, viewH);
+    at(list.node, 0, h / 2 - 70 - viewH / 2);
+    rows.forEach((r, i) => {
+      const row = slice(list.content, 'kit/row', 540, ROW - 8, 'prize');
+      at(row, 0, -i * ROW - ROW / 2);
+      at(img(row, r.icon, 40, 40, 'icon'), -232, 0);
+      const l = text(row, r.name, 28, { align: 'left' });
+      at(l.node, -196, 0);
+      fit(l, 300, 28, 18);
+      at(text(row, pct(r.percent), 28, { align: 'right' }).node, 248, 0);
+    });
+    list.setContentHeight(full);
+    lines.forEach((line, i) => {
+      const tip = text(p.body, line, 24, { width: 540, color: INK.sub });
+      at(tip.node, 0, -h / 2 + 50 + (lines.length - 1 - i) * LINE);
     });
   }
 

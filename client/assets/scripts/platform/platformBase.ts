@@ -27,6 +27,17 @@ export interface RankEntry {
 }
 
 /** 平台能力名 */
+/** 付款结果 */
+export type PurchaseResult = 'ok' | 'cancel' | 'fail' | 'pending';
+
+/** 充值的一件商品：商店后台的编号、economy.json 里写的默认价钱（调试平台当成商店给的价钱；真商店用它自己查到的当地价钱） */
+export interface IapItem {
+  id: string;
+  price: string;
+  /** 一次买断（去广告）：买过一直算数，发完货只确认、不消耗，能「恢复购买」 */
+  keep?: boolean;
+}
+
 /** ads：这一版有广告（game.json 的 ads.enabled、配了广告位、包里有广告 SDK）；没有时看广告的入口整个隐藏；有但暂时拉不到广告（adsAvailable 为假）时入口也不出现（docs/01） */
 /** health_notice：加载页显示健康游戏忠告（中国大陆上线的版本，即微信版） */
 /** privacy_policy：设置里有「隐私政策」，点了打开 game.json 的 privacyPolicy 网页（只有 App；微信小游戏打不开网页，不放这个入口） */
@@ -50,7 +61,7 @@ export abstract class PlatformBase {
   /**
    * 开发版：编辑器预览和调试构建（cc/env 的 DEBUG），也就是 ./run.sh 打的包。./package.sh 打的包都是正式构建，不算开发版——
    * 微信上传后的开发版、体验版也不算（打包的都要隐藏，体验版、审核时不能露出来）。
-   * 开发版才有的东西（难度调试页等，devtools/）按它显示（只在开发版里显示，代码保留）
+   * 开发版才有的东西（难度调试页的作弊键等，devtools/）按它显示；测试模式本身看的是 platform.json 的 release（上架包没有，Boot）
    */
   isDevBuild(): boolean {
     return DEBUG;
@@ -152,6 +163,40 @@ export abstract class PlatformBase {
 
   /** 打开隐私政策；hasCapability('privacy_policy') 时设置里才有入口 */
   openPrivacyPolicy(): void {}
+
+  /**
+   * 充值：买一件商品（economy.json 的 iap.products 里的 id）。hasCapability('iap') 时界面才有入口。
+   * 'ok' = 付成的这一笔货已经由 got 发了、写进本机了，这里只管提示。
+   * 'pending' = 还没到账（等家长同意、便利店付款；付了钱但存档没写成），到账了由 iapStart 的 got 发货
+   */
+  async purchase(_productId: string): Promise<PurchaseResult> {
+    return 'fail';
+  }
+
+  /**
+   * 启动时调一次：连商店、查当地价钱。got：收到一笔付过款的就调，发好货、存好档返回 true（平台才把这一笔走完）；
+   * 返回 false（没写成存档、不认得这件商品）平台留着这一笔，下次启动、回到前台再交
+   */
+  iapStart(_items: readonly IapItem[], _got: (id: string, token: string) => boolean): void {}
+
+  /** 回到前台时调：价钱还没查到的再查一次（启动时断网、商店没连上），没走完的付款再交一次。平台自己控制多久真的查一次 */
+  iapRefresh(): void {}
+
+  /**
+   * 恢复购买：向商店重新要一遍这个账号名下买断的商品（去广告），交给 iapStart 的 got。换机、重装后用；
+   * 苹果审核要求有非消耗型商品的 App 带这个按钮（3.1.1）。返回查成了没有（查成了也可能一件都没有）
+   */
+  async restorePurchases(): Promise<boolean> {
+    return false;
+  }
+
+  /** 查到的价钱变了（第一次查到、后来补查到）时调：界面层在启动时接上，没有充值入口的页面补上入口、充值页重画价钱 */
+  onIapChange: () => void = () => undefined;
+
+  /** 这件商品的当地价钱；没查到是空（没查到价钱的商品不摆出来卖） */
+  iapPrice(_id: string): string {
+    return '';
+  }
 
   hasCapability(_cap: Capability): boolean {
     return false;

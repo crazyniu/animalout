@@ -115,6 +115,10 @@ MAP_RANGE,第 %d–%d 关,Levels %d–%d,第 %d–%d 關,ステージ %d–%d,�
 MAP_ROUND,第 %d 轮,Round %d,第 %d 輪,%d周目,%d회차,Runde %d,Tour %d,Ronda %d,Rodada %d,Giro %d,Круг %d,%d. Tur
 MAP_TITLE,地图,Map,地圖,マップ,지도,Karte,Carte,Mapa,Mapa,Mappa,Карта,Harita
 MECH_TITLE,新玩法,New!,新玩法,新ルール,새 규칙!,Neu!,Nouveau !,¡Nuevo!,Novidade!,Novità!,Новинка!,Yeni!
+NOADS_DONE,广告已去掉,Ads removed,廣告已移除,広告を非表示にしました,광고가 제거됐어요,Werbung entfernt,Publicités supprimées,Anuncios quitados,Anúncios removidos,Pubblicità rimossa,Реклама отключена,Reklamlar kaldırıldı
+NOADS_LINE1,插屏、横幅广告永久去掉,No more pop-up or banner ads,插頁、橫幅廣告永久移除,全画面広告とバナーが消える,전면·배너 광고가 사라져요,Keine Pop-ups und Banner mehr,Plus de pubs plein écran ni bannières,Sin anuncios emergentes ni banners,Sem anúncios em tela cheia nem banners,Niente più popup né banner,Без баннеров и полноэкранной рекламы,Tam ekran ve banner reklam yok
+NOADS_LINE2,看广告领奖励照旧,Reward ads stay optional,看廣告領獎勵照常,動画を見て報酬は今まで通り,보상형 광고는 그대로예요,Werbung für Belohnungen bleibt,Les pubs à récompense restent,Los anuncios con premio siguen,Anúncios com prêmio continuam,I video premio restano,Реклама за награды остаётся,Ödüllü reklamlar kalır
+NOADS_TITLE,去广告,Remove Ads,移除廣告,広告を非表示,광고 제거,Werbefrei,Sans pub,Quitar anuncios,Remover anúncios,Rimuovi pubblicità,Без рекламы,Reklamsız
 PAUSE_TITLE,暂停,Paused,暫停,ポーズ,일시 정지,Pause,Pause,Pausa,Pausa,Pausa,Пауза,Duraklat
 PRIZE_COINS,金币,Coins,金幣,コイン,코인,Münzen,Pièces,Monedas,Moedas,Monete,Монеты,Altın
 PRIZE_HOURS,%d 小时,%dh,%d 小時,%d時間,%d시간,%d Std.,%d h,%d h,%d h,%d h,%d ч,%d sa
@@ -145,6 +149,20 @@ SIGNIN_CHEST,宝箱,Chest,寶箱,宝箱,상자,Truhe,Coffre,Cofre,Baú,Forziere,
 SKILL_AD,+1,+1,+1,+1,+1,+1,+1,+1,+1,+1,+1,+1
 SKILL_BUY_TITLE,购买%s,Get %s,購買%s,%sを買う,%s 받기,%s holen,Obtenir : %s,Conseguir %s,Pegar %s,Ottieni %s,Получить: %s,%s al
 SKILL_LOCKED,第 %d 关解锁,Level %d,第 %d 關解鎖,Lv.%d,레벨 %d,Level %d,Niveau %d,Nivel %d,Nível %d,Livello %d,Ур. %d,Seviye %d
+STORE_BEST,最划算,Best value,最划算,いちばんお得,최고 혜택,Bestes Angebot,Meilleure offre,Mejor oferta,Melhor oferta,Più conveniente,Самое выгодное,En avantajlı
+STORE_BUNDLES,礼包,Bundles,禮包,セット,패키지,Pakete,Packs,Lotes,Pacotes,Pacchetti,Наборы,Paketler
+STORE_COINPACKS,金币,Coins,金幣,コイン,코인,Münzen,Pièces,Monedas,Moedas,Monete,Монеты,Jetonlar
+STORE_DONE,已到账,Purchase complete,已到帳,購入しました,구매 완료,Kauf abgeschlossen,Achat terminé,Compra completada,Compra concluída,Acquisto completato,Покупка завершена,Satın alındı
+STORE_FAIL,没买成，稍后再试,"Purchase failed, try again later",沒買成，稍後再試,購入できませんでした,구매하지 못했어요,Kauf fehlgeschlagen,"Achat impossible, réessaie",No se pudo comprar,Não foi possível comprar,Acquisto non riuscito,Не удалось купить,Satın alınamadı
+STORE_HOT,热卖,Popular,熱賣,人気,인기,Beliebt,Populaire,Popular,Popular,Popolare,Популярное,Popüler
+STORE_NONE,商店暂时无法使用，请稍后再试,The store is unavailable right now. Try again later.,商店暫時無法使用，請稍後再試,今はストアを利用できません。あとでもう一度お試しください。,지금은 스토어를 이용할 수 없어요. 나중에 다시 시도해 주세요.,Der Shop ist gerade nicht verfügbar. Versuch es später noch mal.,La boutique est indisponible pour le moment. Réessaie plus tard.,La tienda no está disponible ahora. Inténtalo más tarde.,A loja está indisponível no momento. Tente de novo mais tarde.,Il negozio non è disponibile al momento. Riprova più tardi.,Магазин пока недоступен. Попробуй позже.,Mağaza şu anda kullanılamıyor. Daha sonra tekrar dene.
+STORE_PENDING,付款处理中，成功后商品会自动到账,Payment pending. Your items will arrive once it goes through.,付款處理中，成功後商品會自動入帳,お支払いを確認中です。完了するとアイテムが届きます。,결제 처리 중이에요. 완료되면 아이템이 지급돼요.,"Zahlung ausstehend. Sobald sie bestätigt ist, erhältst du deine Artikel.",Paiement en attente. Tu recevras tes articles une fois le paiement validé.,Pago pendiente. Recibirás tus artículos cuando se confirme.,Pagamento pendente. Seus itens chegam assim que ele for confirmado.,Pagamento in sospeso. Riceverai gli oggetti quando sarà confermato.,Платёж в обработке. Покупки появятся после подтверждения.,Ödeme beklemede. Onaylanınca ürünlerin hesabına gelir.
+STORE_RESTORE,恢复购买,Restore purchases,回復購買,購入を復元,구매 복원,Käufe wiederherstellen,Restaurer les achats,Restaurar compras,Restaurar compras,Ripristina acquisti,Восстановить покупки,Satın alımları geri yükle
+STORE_RESTORED,已恢复购买,Purchases restored,已回復購買,購入を復元しました,구매를 복원했어요,Käufe wiederhergestellt,Achats restaurés,Compras restauradas,Compras restauradas,Acquisti ripristinati,Покупки восстановлены,Satın alımlar geri yüklendi
+STORE_RESTORE_FAIL,恢复失败，稍后再试,"Restore failed, try again later",回復失敗，稍後再試,復元できませんでした,복원하지 못했어요,Wiederherstellen fehlgeschlagen,"Restauration impossible, réessaie",No se pudo restaurar,Não foi possível restaurar,Ripristino non riuscito,Не удалось восстановить,Geri yüklenemedi
+STORE_RESTORE_NONE,没有可恢复的购买,No purchases to restore,沒有可回復的購買,復元できる購入はありません,복원할 구매가 없어요,Keine Käufe zum Wiederherstellen,Aucun achat à restaurer,No hay compras que restaurar,Nenhuma compra para restaurar,Nessun acquisto da ripristinare,Нечего восстанавливать,Geri yüklenecek satın alım yok
+STORE_TEST,试玩包：没有真的付款，已到账,"Test build: no real payment, items added",試玩包：沒有真的付款，已到帳,テスト版：支払いなしで追加しました,테스트 빌드: 결제 없이 지급됐어요,Testversion: ohne Zahlung gutgeschrieben,Version test : ajouté sans paiement,Versión de prueba: añadido sin pago,Versão de teste: adicionado sem pagamento,Versione di prova: aggiunto senza pagamento,Тестовая сборка: выдано без оплаты,Test sürümü: ödeme olmadan eklendi
+STORE_TITLE,充值,Store,儲值,ショップ,상점,Shop,Boutique,Tienda,Loja,Negozio,Магазин,Mağaza
 TAP_CONTINUE,继续,Continue,繼續,つづける,계속,Weiter,Continuer,Continuar,Continuar,Continua,Дальше,Devam
 TASK_CARD_MIN,%s以上,%s+,%s以上,%s以上,%s 이상,%s+,%s+,%s+,%s+,%s+,%s+,%s+
 TASK_CHEST_DAY,每日宝箱,Daily Chest,每日寶箱,デイリー宝箱,일일 상자,Tagestruhe,Coffre du jour,Cofre diario,Baú diário,Forziere giornaliero,Сундук дня,Günlük sandık
@@ -179,6 +197,7 @@ UI_COMBO_T2,漂亮！,Nice!,漂亮！,ナイス！,멋져요!,Klasse!,Joli !,¡G
 UI_COMBO_T3,太强了！,Awesome!,太強了！,すごい！,대단해요!,Super!,Génial !,¡Increíble!,Incrível!,Fantastico!,Супер!,Muhteşem!
 UI_COMBO_T4,无敌！,Unstoppable!,無敵！,無敵！,무적!,Unschlagbar!,Inarrêtable !,¡Imparable!,Imparável!,Inarrestabile!,Не остановить!,Durdurulamaz!
 UI_COMBO_WORD,连击,COMBO,連擊,コンボ,콤보,COMBO,COMBO,COMBO,COMBO,COMBO,КОМБО,KOMBO
+UI_DUPE_RULE,抽到已有的卡片，换成金币,Cards you already own turn into coins.,抽到已有的卡片，換成金幣,入手済みのカードはコインに交換,이미 있는 카드는 코인으로 교환,Doppelte Karten gibt es als Münzen.,Une carte déjà à toi devient des pièces.,Las cartas repetidas se cambian por monedas.,Carta repetida vira moedas.,Le carte doppie diventano monete.,Повторная карта превращается в монеты.,Zaten olan kart altına dönüşür.
 UI_FULL,已满,Full,已滿,満タン,가득 참,Voll,Plein,Lleno,Cheio,Pieno,Полно,Dolu
 UI_HINT_EMPTY,现在没有能点的,No move to show,現在沒有能點的,今は取れるものがない,지금은 누를 게 없어요,Gerade kein Zug möglich,Aucun coup possible,No hay jugada posible,Sem jogada possível,Nessuna mossa possibile,Сейчас нет хода,Şu an hamle yok
 UI_LEVEL,第 %d 关,Level %d,第 %d 關,ステージ %d,레벨 %d,Level %d,Niveau %d,Nivel %d,Nível %d,Livello %d,Уровень %d,Seviye %d
@@ -188,7 +207,11 @@ UI_LOSE_TRAY,槽位满了,Slots full,槽位滿了,待機マスがいっぱい,�
 UI_MINUTES,%d 分钟,%d min,%d 分鐘,%d分,%d분,%d Min.,%d min,%d min,%d min,%d min,%d мин,%d dk
 UI_NEXT_LEVEL,下一关,Next,下一關,次へ,다음,Weiter,Suivant,Siguiente,Próximo,Avanti,Дальше,Sonraki
 UI_NO_COINS,金币不足,Out of Coins,金幣不足,コイン不足,코인 부족,Zu wenig Münzen,Plus de pièces,Faltan monedas,Sem moedas,Niente monete,Мало монет,Altın yetersiz
+UI_ODDS,概率,Odds,機率,確率,확률,Chancen,Chances,Probabilidad,Chances,Probabilità,Шансы,Olasılık
+UI_ODDS_CARD,收藏卡 · %s,Card · %s,收藏卡 · %s,カード · %s,카드 · %s,Karte · %s,Carte · %s,Carta · %s,Carta · %s,Carta · %s,Карта · %s,Kart · %s
 UI_OWNED,已有 %d,Owned %d,已有 %d,所持 %d,보유 %d,Hast %d,Tu as %d,Tienes %d,Tem %d,Ne hai %d,Есть %d,Sende %d
+UI_PITY,连续 %d 次没出%s及以上的卡，下一次必出,"After %d tries without %s or better, the next one is guaranteed.",連續 %d 次沒出%s以上的卡，下一次必出,%d回連続で%s以上が出なければ、次は確定！,%d번 연속 %s 이상이 안 나오면 다음은 확정!,Nach %d Mal ohne %s oder besser ist das nächste sicher.,"Après %d essais sans %s ou mieux, le suivant est garanti.","Tras %d intentos sin %s o superior, el siguiente es seguro.","Após %d tentativas sem %s ou melhor, a próxima é garantida.","Dopo %d volte senza %s o superiore, la prossima è sicura.",После %d попыток без «%s» и выше следующая гарантирована.,%d kez %s veya üstü çıkmazsa bir sonraki kesin.
+UI_PITY_ODDS,保底那次的概率：%s,Guaranteed open: %s,保底那次的機率：%s,確定の回の確率：%s,확정일 때 확률: %s,Garantierte Öffnung: %s,Ouverture garantie : %s,Apertura garantizada: %s,Abertura garantida: %s,Apertura garantita: %s,Гарантированное открытие: %s,Garanti açılış: %s
 UI_PLAY,开始,Play,開始,スタート,시작,Spielen,Jouer,Jugar,Jogar,Gioca,Играть,Oyna
 UI_PRIVACY_OPTIONS,隐私选项,Privacy Options,隱私選項,プライバシー設定,개인정보 설정,Datenschutz,Confidentialité,Privacidad,Privacidade,Privacy,Конфиденциальность,Gizlilik
 UI_PRIVACY_POLICY,隐私政策,Privacy Policy,隱私權政策,プライバシーポリシー,개인정보 처리방침,Datenschutzerklärung,Politique de confidentialité,Política de privacidad,Política de privacidade,Informativa privacy,Политика конфиденциальности,Gizlilik politikası
@@ -209,6 +232,7 @@ UI_TAB_DAILY,每日挑战,Daily,每日挑戰,デイリー,데일리,Täglich,Dé
 UI_TAB_SHOP,商店,Shop,商店,ショップ,상점,Shop,Boutique,Tienda,Loja,Negozio,Магазин,Mağaza
 UI_TAB_TASKS,任务,Tasks,任務,クエスト,미션,Aufgaben,Missions,Misiones,Missões,Missioni,Задания,Görevler
 UI_TAG_SUPER,超难,Super Hard,超難,超ハード,매우 어려움,Superschwer,Très difficile,Muy difícil,Muito difícil,Molto difficile,Очень сложно,Çok zor
+UI_TEN_RULE,连开 %d 个，至少一张%s及以上的卡,%d pulls give at least one %s card or better.,連開 %d 個，至少一張%s以上的卡,%d連で%s以上のカードが1枚確定,%d연속이면 %s 이상 카드 1장 확정,%d Züge: mindestens eine Karte „%s“ oder besser.,%d tirages : au moins une carte %s ou mieux.,%d tiradas: al menos una carta %s o superior.,%d aberturas: pelo menos uma carta %s ou melhor.,%d aperture: almeno una carta %s o superiore.,%d открытий: минимум одна карта «%s» или выше.,%d açılışta en az bir %s veya üstü kart.
 UI_TOOL_LIMIT,本关已用完,Used up this level,本關已用完,このステージでは使い切り,이 레벨에선 다 썼어요,In diesem Level aufgebraucht,Épuisé pour ce niveau,Agotado en este nivel,Esgotado nesta fase,Esaurito in questo livello,На этом уровне всё,Bu seviyede bitti
 UI_UNDO_EMPTY,没有能撤销的一步,Nothing to undo,沒有能復原的一步,もどせる手がない,되돌릴 수가 없어요,Nichts zum Zurücknehmen,Rien à annuler,Nada que deshacer,Nada para desfazer,Niente da annullare,Нечего отменять,Geri alınacak hamle yok
 UI_UNKNOWN,？？？,???,？？？,？？？,???,???,???,???,???,???,???,???

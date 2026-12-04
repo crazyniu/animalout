@@ -17,8 +17,10 @@ export interface PlatformConfig {
   adsEnabled: boolean;
   /** 隐私政策网页（game.json 的 privacyPolicy），设置里的「隐私政策」打开它 */
   privacyPolicy?: string;
-  /** 难度调试页：开发版才有（PlatformBase.isDevBuild）；写 false 连开发版也不出 */
+  /** 难度调试页（测试模式里的入口）：上架包没有；写 false 别的包也没有 */
   levelLab?: boolean;
+  /** 上架包（./package.sh 打 IPA、AAB，GAME_RELEASE=1）：没有测试模式、难度调试页、机器人代打、广告测试。别的包（网页试玩、APK、Xcode 工程）是 false */
+  release?: boolean;
   ads: Record<string, AdUnits>;
   /** 哪几个平台开了云存档（game.json 的 ios.cloudSave、android.playGamesProjectId，docs/10 第 5.2 节）；没写 = 没开 */
   cloudSave?: Record<string, boolean>;

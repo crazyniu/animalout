@@ -30,7 +30,12 @@ export class App {
     return (App.flags.boost && f === 'levelSelect') || Features.isUnlocked(App.config.eco, f, App.save.data.level);
   }
 
-  /** 报最高关：打开游戏、过了主线关、换上云端存档时调。试玩模式、机器人代打、测试模式（上架包里用的是临时存档）不报 */
+  /** 这一版有没有这个功能（economy.json 的 features 里写 0 = 不做，界面上不留入口） */
+  static featureOff(f: string): boolean {
+    return Features.isOff(App.config.eco, f);
+  }
+
+  /** 报最高关：打开游戏、过了主线关、换上云端存档时调。试玩模式、机器人代打、测试模式（测试包里用的是临时存档）不报 */
   static reportMaxLevel(): void {
     if (App.flags.boost || App.flags.autoplay || App.save.inSandbox || TestMode.isOn()) return;
     // 存档里的 level 是接着要打的那一关
@@ -51,6 +56,8 @@ export class App {
     App.flags = parseLaunch(App.platform.launchQuery());
     App.config = new Config();
     await App.config.load();
+    // 试玩包（game_ui.json 的 playtest，给主人真机测关卡用）：和网页试玩一样金币、技能加满、所有关都能点；上架包不许开（tools/native/apply.mjs 会拦）
+    if (App.config.ui.playtest) App.flags = { ...App.flags, boost: true };
     // 每日任务：平台没有对应能力的不进池子（如分享；cap 为 ads 的「看广告」在这一版没有广告时不进，docs/01）
     const tasks = App.config.eco.tasks;
     if (tasks) tasks.pool = tasks.pool.filter((t) => t.cap === undefined || App.platform.hasCapability(t.cap as Capability));

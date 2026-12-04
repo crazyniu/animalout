@@ -13,7 +13,7 @@ import { now } from '../services/clock';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { at, box, button, COLOR, fit, hex, img, lazyImg, onTap, opacity, progressBar, redDot, setInk, slice, text, textWidth, WHITE_INK } from '../ui/kit';
-import { RARITY_GLOW, prizeItems, rewardPopup, cardName } from '../ui/popups';
+import { RARITY_GLOW, prizeItems, rewardPopup, cardName, prizeCoins } from '../ui/popups';
 import { Scroller } from '../ui/scroll';
 import { Screen } from '../ui/screen';
 import { PAGE_BOTTOM, Page, enterStagger, pageHead, ui } from '../ui/shell';
@@ -195,7 +195,7 @@ export class CollectPage extends Page {
     if (!prizes.length) return;
     App.save.write();
     sfx('chest');
-    rewardPopup(prizeItems(prizes), { title: tr('H_GRAND_PRIZE'), onClose: () => ui.refresh() });
+    rewardPopup(prizeItems(prizes), { title: tr('H_GRAND_PRIZE'), coins: prizeCoins(prizes), onClose: () => ui.refresh() });
   }
 
   private tapFinal(): void {
@@ -211,7 +211,7 @@ export class CollectPage extends Page {
     const prizes = Album.claimFinal(s, eco, now(), new Rng(Date.now() >>> 0));
     App.save.write();
     sfx('chest');
-    rewardPopup(prizeItems(prizes), { title: tr('H_GRAND_PRIZE'), onClose: () => ui.refresh() });
+    rewardPopup(prizeItems(prizes), { title: tr('H_GRAND_PRIZE'), coins: prizeCoins(prizes), onClose: () => ui.refresh() });
   }
 
   // ---------------------------------------------------------------- 一册之内

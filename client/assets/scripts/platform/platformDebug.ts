@@ -1,7 +1,7 @@
 // 开发用实现：头像昵称与排行榜写死，存档在 localStorage，广告是模拟的。
 // 浏览器试玩、截图都用它；真实平台接入前三端都先跑它（docs/04 第 5 节）。
 import { sys } from 'cc';
-import { AdResult, Capability, InterstitialResult, PlatformBase, Profile, RankEntry, VibrateKind, WindowRect } from './platformBase';
+import { AdResult, Capability, IapItem, InterstitialResult, PlatformBase, Profile, PurchaseResult, RankEntry, VibrateKind, WindowRect } from './platformBase';
 import { loadPlatformConfig } from './platformConfig';
 
 const PREFIX = 'mygame.'; // 存档键前缀 = game.json 的 codeName + '.'（./run.sh check 会查两边一致）
@@ -124,7 +124,31 @@ export class PlatformDebug extends PlatformBase {
     if (cap === 'ads') return this.hasAds;
     if (cap === 'ad_test') return this.hasAds;
     if (cap === 'privacy_policy') return this.privacyUrl !== '';
-    return cap === 'friend_rank' || cap === 'share' || cap === 'vibrate';
+    return cap === 'friend_rank' || cap === 'share' || cap === 'vibrate' || cap === 'iap';
+  }
+
+  private got: ((id: string, token: string) => boolean) | null = null;
+  /** 网页试玩当成商店查到了 economy.json 的默认价钱 */
+  private prices: Record<string, string> = {};
+
+  override iapStart(items: readonly IapItem[], got: (id: string, token: string) => boolean): void {
+    this.got = got;
+    this.prices = Object.fromEntries(items.map((p) => [p.id, p.price]));
+  }
+
+  override iapPrice(id: string): string {
+    return this.prices[id] ?? '';
+  }
+
+  /** 网页试玩：商店里没有记录，只当查成了 */
+  override async restorePurchases(): Promise<boolean> {
+    return true;
+  }
+
+  /** 网页试玩：不真付款，直接算买到了（看流程和到账用） */
+  override async purchase(id: string): Promise<PurchaseResult> {
+    this.got?.(id, `debug_${id}_${Date.now()}`);
+    return 'ok';
   }
 
   /**

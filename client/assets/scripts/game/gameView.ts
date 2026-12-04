@@ -204,7 +204,11 @@ export class GamePage extends Page {
     return false;
   }
 
+  /** 第几次开局：读关卡要等，等的时候又开了一局（或者离开了），读完先对一下是不是还是这一局 */
+  private loadGen = 0;
+
   private async start(): Promise<void> {
+    const gen = ++this.loadGen;
     ui.busy(true);
     this.ended = true;
     this.under.destroyAllChildren();
@@ -215,18 +219,27 @@ export class GamePage extends Page {
     const file = Meta.levelFile(id, config.levelCount);
     const ease = this.arg.daily || this.arg.demo ? 0 : Meta.easeFor(save.data, config.eco, id);
     try {
-      // 玩法：读关卡。微信版资源在网上，读不下来就提示、回主页（不扣命）
-      this.lv = await config.loadLevel(file, ease, this.arg.demo ? 0 : labTray());
-      this.frames = config.cards.slice(0, this.lv.kinds).map((c) => `card/${c.id}`);
-      await loadFrames([...this.frames, ...gameFrames()]).catch(() => loadFrames(this.frames));
+      // 玩法：读关卡。微信版资源在网上，读不下来就提示、回主页（不扣命）。
+      // 读到的先放在局部变量里：等的时候又开了一局的话，旧的那次什么都不能写到页面上
+      const lv = await config.loadLevel(file, ease, this.arg.demo ? 0 : labTray());
+      const frames = config.cards.slice(0, lv.kinds).map((c) => `card/${c.id}`);
+      await loadFrames([...frames, ...gameFrames()]).catch(() => loadFrames(frames));
+      if (gen !== this.loadGen) return;
+      this.lv = lv;
+      this.frames = frames;
     } catch (e) {
       console.warn('关卡读不出来', e);
+      // 已经换成了别的一局（遮罩归它管）：这次的失败不用管
+      if (gen !== this.loadGen) return;
+      ui.busy(false);
+      if (ui.currentName !== 'game') return;
       ui.toast(tr('BOOT_FAIL'));
       ui.go('home');
       return;
-    } finally {
-      ui.busy(false);
     }
+    ui.busy(false);
+    // 读的时候已经离开了（返回键、切页）
+    if (ui.currentName !== 'game') return;
     if (!Flow.payDaily(this)) return;
     this.s = GameState.fromLevel(this.lv);
     if (this.arg.daily || this.arg.demo) this.s.clock = Infinity;
@@ -545,7 +558,7 @@ export class GamePage extends Page {
     this.refreshSkills();
   }
 
-  /** 玩法：按事件播表现（换玩法时按自己的事件改；命中时调 hitCombo，赢了 celebrate 后 Flow.win，输了 Flow.lose） */
+  /** 玩法：按事件播表现（换玩法时按自己的事件改；命中时调 hitCombo，赢了先 Flow.settleWin 结算、celebrate 后换页，输了 Flow.lose） */
   play(events: GameEvent[]): void {
     const fly = App.config.ui.fly;
     const settle = (sec: number) => (this.settleAt = Math.max(this.settleAt, this.clock + sec));
@@ -590,10 +603,14 @@ export class GamePage extends Page {
         this.board.reskin(this.s);
       } else if (e.type === 'win') {
         this.ended = true;
-        // 最后一下停半拍 → 庆祝（闪白、两边彩纸炮、三发烟花）→ 结算页（docs/09 第 8 节）
-        fx.delay(this.fly, fly.seconds + fly.clearDelay + 0.3, () => {
-          this.celebrate();
-          fx.delay(this.fly, Number(App.config.ui.win.celebrate ?? 1), () => Flow.win(this));
+        // 最后一下停半拍 → 庆祝（闪白、两边彩纸炮、三发烟花）→ 结算页（docs/09 第 8 节）。
+        // 最后一组一消掉（连击记上了）就结算写存档，后面的动画演完只换页
+        fx.delay(this.fly, fly.seconds + fly.clearDelay, () => {
+          const show = Flow.settleWin(this);
+          fx.delay(this.fly, 0.3, () => {
+            this.celebrate();
+            fx.delay(this.fly, Number(App.config.ui.win.celebrate ?? 1), show);
+          });
         });
       } else if (e.type === 'lose') {
         fx.delay(this.fly, fly.seconds + 0.2, () => Flow.lose(this));

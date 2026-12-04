@@ -3,7 +3,9 @@
 // game.json 的 android.playGamesProjectId 空着时用 cloud/off 里的空实现、不带 SDK（app/build.gradle 的 GAME_CLOUD）。
 //
 // 整份存档存在一个叫 save 的存档槽里，进度（关卡）写进槽的 progressValue：
-// - 两台设备各自改过、云端起冲突时，按 RESOLUTION_POLICY_HIGHEST_PROGRESS 留进度大的那份；
+// - 两台设备各自改过、云端起冲突时自己解（RESOLUTION_POLICY_MANUAL）：两份都先交给脚本（脚本挑好的那份、
+//   另一份里有而这份不知道的充值并过来，Iap.carry；并过的会再推上来），云端留进度大的那份。不用 HIGHEST_PROGRESS：
+//   那样 Play 游戏服务自己扔掉进度小的那份，里面要是有一笔充值，脚本就再也看不到了（#47）；
 // - 上传前先看云端那份，比这次的好就不覆盖，把云端那份交给脚本（重装后刚开局写的第 1 关不会冲掉云端的进度）。
 // 每次写存档都会叫一次 save，这里攒 10 秒再传一次；切到后台（onPause）马上传。
 package com.cocos.game;
@@ -18,6 +20,7 @@ import com.google.android.gms.games.PlayGamesSdk;
 import com.google.android.gms.games.SnapshotsClient;
 import com.google.android.gms.games.snapshot.Snapshot;
 import com.google.android.gms.games.snapshot.SnapshotMetadataChange;
+import com.google.android.gms.tasks.Task;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -30,6 +33,8 @@ final class GameCloud {
     private static final String SLOT = "save";
     private static final long DEBOUNCE_MS = 10_000;
     private static final long RETRY_MS = 60_000;
+    /** 一次开槽最多解几回冲突（解完又冒出新的冲突就再解，防止死循环） */
+    private static final int MAX_RESOLVE = 5;
 
     private static Activity activity;
     /** 查过登录了没有（查完之前来的上传先攒着） */
@@ -67,13 +72,16 @@ final class GameCloud {
                 return;
             }
             busy = true;
-            client().open(SLOT, true, SnapshotsClient.RESOLUTION_POLICY_HIGHEST_PROGRESS).addOnCompleteListener(o -> {
-                if (o.isSuccessful() && !o.getResult().isConflict()) {
-                    Snapshot snap = o.getResult().getData();
+            openSlot(new Opened() {
+                @Override
+                public void ok(Snapshot snap) {
                     sendContents(snap);
                     client().discardAndClose(snap).addOnCompleteListener(d -> done());
-                } else {
-                    Log.w(TAG, "读云存档失败", o.getException());
+                }
+
+                @Override
+                public void fail(Exception e) {
+                    Log.w(TAG, "读云存档失败", e);
                     done();
                 }
             });
@@ -98,36 +106,89 @@ final class GameCloud {
         final long progress = pendingProgress;
         pending = null;
         busy = true;
-        client().open(SLOT, true, SnapshotsClient.RESOLUTION_POLICY_HIGHEST_PROGRESS).addOnCompleteListener(o -> {
-            if (!o.isSuccessful() || o.getResult().isConflict()) {
-                Log.w(TAG, "开云存档失败，稍后再传", o.getException());
-                requeue(data, progress);
-                return;
-            }
-            Snapshot snap = o.getResult().getData();
-            // 云端那份更好：不覆盖，交给脚本挑
-            if (cloudBetter(snap, data, progress)) {
-                sendContents(snap);
-                client().discardAndClose(snap).addOnCompleteListener(d -> done());
-                return;
-            }
-            if (!snap.getSnapshotContents().writeBytes(data.getBytes(StandardCharsets.UTF_8))) {
-                client().discardAndClose(snap);
-                requeue(data, progress);
-                return;
-            }
-            SnapshotMetadataChange change = new SnapshotMetadataChange.Builder()
-                    .setProgressValue(progress)
-                    .setDescription("Level " + progress)
-                    .build();
-            client().commitAndClose(snap, change).addOnCompleteListener(c -> {
-                if (c.isSuccessful()) done();
-                else {
-                    Log.w(TAG, "上传云存档失败，稍后再传", c.getException());
-                    requeue(data, progress);
+        openSlot(new Opened() {
+            @Override
+            public void ok(Snapshot snap) {
+                // 云端那份更好：不覆盖，交给脚本挑
+                if (cloudBetter(snap, data, progress)) {
+                    sendContents(snap);
+                    client().discardAndClose(snap).addOnCompleteListener(d -> done());
+                    return;
                 }
-            });
+                if (!snap.getSnapshotContents().writeBytes(data.getBytes(StandardCharsets.UTF_8))) {
+                    client().discardAndClose(snap);
+                    requeue(data, progress);
+                    return;
+                }
+                SnapshotMetadataChange change = new SnapshotMetadataChange.Builder()
+                        .setProgressValue(progress)
+                        .setDescription("Level " + progress)
+                        .build();
+                client().commitAndClose(snap, change).addOnCompleteListener(c -> {
+                    if (c.isSuccessful()) done();
+                    else {
+                        Log.w(TAG, "上传云存档失败，稍后再传", c.getException());
+                        requeue(data, progress);
+                    }
+                });
+            }
+
+            @Override
+            public void fail(Exception e) {
+                Log.w(TAG, "开云存档失败，稍后再传", e);
+                requeue(data, progress);
+            }
         });
+    }
+
+    private interface Opened {
+        void ok(Snapshot snap);
+
+        void fail(Exception e);
+    }
+
+    /** 开存档槽；有冲突就自己解完再交出去 */
+    private static void openSlot(Opened cb) {
+        client().open(SLOT, true, SnapshotsClient.RESOLUTION_POLICY_MANUAL).addOnCompleteListener(o -> opened(o, cb, 0));
+    }
+
+    /**
+     * 开出来是冲突：云端那份、另一台设备的那份都先交给脚本（脚本挑好的那份，另一份里的充值并过来；并过的会再推上来），
+     * 云端留进度大的那份（一样大留后存的），再接着开
+     */
+    private static void opened(Task<SnapshotsClient.DataOrConflict<Snapshot>> o, Opened cb, int round) {
+        if (!o.isSuccessful()) {
+            cb.fail(o.getException());
+            return;
+        }
+        SnapshotsClient.DataOrConflict<Snapshot> r = o.getResult();
+        if (!r.isConflict()) {
+            cb.ok(r.getData());
+            return;
+        }
+        SnapshotsClient.SnapshotConflict c = r.getConflict();
+        if (c == null || round >= MAX_RESOLVE) {
+            cb.fail(null);
+            return;
+        }
+        Snapshot server = c.getSnapshot();
+        Snapshot other = c.getConflictingSnapshot();
+        sendContents(server);
+        sendContents(other);
+        Snapshot keep = better(other, server) ? other : server;
+        client().resolveConflict(c.getConflictId(), keep).addOnCompleteListener(n -> opened(n, cb, round + 1));
+    }
+
+    /** a 是不是比 b 好：关卡大的好，一样大后存的好（和 cloudBetter、脚本的 PlayerData.compareCloud 同一个规则） */
+    private static boolean better(Snapshot a, Snapshot b) {
+        long pa = a.getMetadata().getProgressValue();
+        long pb = b.getMetadata().getProgressValue();
+        if (pa != pb) return pa > pb;
+        try {
+            return savedAt(contents(a)) > savedAt(contents(b));
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /** 这次没传成：没有更新的一份等着就放回去，一分钟后再试 */

@@ -25,7 +25,7 @@ export function labTray(): number {
 }
 
 /**
- * 上架包里试玩、代打：换成临时存档（App.save.sandbox），进度挪到这一关、生命补满都只在临时存档里，回主页换回真存档。
+ * 打出来的测试包里试玩、代打：换成临时存档（App.save.sandbox），进度挪到这一关、生命补满都只在临时存档里，回主页换回真存档。
  * 开发版照旧直接改真存档（开发时要的就是跳进度）
  */
 function prepare(id: number): void {
@@ -57,7 +57,7 @@ export const labHooks: LabHooks = {
     const b = App.config.ui.labTiers[t + 1].tray;
     return `暂存槽 ${b > 0 ? `多 ${b} 格` : b < 0 ? `少 ${-b} 格` : '照设计'}，连击窗口 ${App.config.eco.combo.windowSeconds} 秒`;
   },
-  // 作弊按钮只在开发版出：上架包里谁碰巧打开了测试模式也刷不了金币、生命、进度
+  // 作弊按钮只在开发版出：测试包里谁打开了测试模式也刷不了金币、生命、进度
   devBuild: () => App.platform.isDevBuild(),
   extras: [
     {

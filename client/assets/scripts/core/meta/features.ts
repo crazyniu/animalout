@@ -5,8 +5,13 @@ export function unlockLevel(eco: EconomyConfig, feature: string): number {
   return Math.trunc(eco.features[feature]);
 }
 
+/** 这一版不做的功能：开放关写 0，到几关都不开，界面上也不留入口 */
+export function isOff(eco: EconomyConfig, feature: string): boolean {
+  return unlockLevel(eco, feature) <= 0;
+}
+
 export function isUnlocked(eco: EconomyConfig, feature: string, level: number): boolean {
-  return level >= unlockLevel(eco, feature);
+  return !isOff(eco, feature) && level >= unlockLevel(eco, feature);
 }
 
 /** 从 oldLevel 升到 newLevel 时新开放的功能（按开放关排序），主页解锁动画用 */

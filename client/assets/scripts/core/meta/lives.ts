@@ -4,6 +4,7 @@ import type { EconomyConfig } from '../config';
 import { idiv } from '../util';
 import * as Daily from './daily';
 import type { LivesSave, SaveData } from './save';
+import * as Wallet from './wallet';
 
 export function fresh(eco: EconomyConfig): LivesSave {
   return { count: eco.lives.max, stamp: 0, lastNow: 0, unlimitedUntil: 0 };
@@ -91,7 +92,7 @@ export function buyOne(save: SaveData, eco: EconomyConfig, now: number): boolean
   refresh(save, eco, now);
   const price = eco.lives.buyOneCoins;
   if (save.lives.count >= eco.lives.max || save.coins < price) return false;
-  save.coins -= price;
+  Wallet.spendCoins(save, price);
   add(save, eco, 1, now);
   return true;
 }
@@ -107,7 +108,7 @@ export function refillPrice(save: SaveData, eco: EconomyConfig, now: number): nu
 export function buyRefill(save: SaveData, eco: EconomyConfig, now: number): boolean {
   const price = refillPrice(save, eco, now);
   if (save.lives.count >= eco.lives.max || save.coins < price) return false;
-  save.coins -= price;
+  Wallet.spendCoins(save, price);
   add(save, eco, eco.lives.max, now);
   return true;
 }

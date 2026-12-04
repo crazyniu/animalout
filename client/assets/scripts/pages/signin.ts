@@ -1,6 +1,6 @@
 // 七日签到弹窗（docs/01）：7 天格子，今天高亮，领过的打勾；
 // 「领取」或「看广告双倍领取」（宝箱则多开一个）；先领后看广告也能翻倍，每天一次。
-import { Node } from 'cc';
+import { Node, tween } from 'cc';
 import type { SignInDay } from '../core/config';
 import * as SignIn from '../core/meta/signIn';
 import { Rng } from '../core/rng/rng';
@@ -34,6 +34,18 @@ function items(r: SignIn.SignInResult): PrizeItem[] {
   return out;
 }
 
+/** 翻倍以后的合计减掉先领的那份 = 这次多给的 */
+function extraOf(total: SignIn.SignInResult, first: SignIn.SignInResult): SignIn.SignInResult {
+  return {
+    ...total,
+    coins: total.coins - first.coins,
+    wheel: total.wheel - first.wheel,
+    skills: total.skills.slice(first.skills.length),
+    cards: total.cards.slice(first.cards.length),
+    unlimited: total.unlimited - first.unlimited,
+  };
+}
+
 /** 自动弹过签到的那一天（每天只自动弹一次；关掉没领的，从主页入口再领） */
 let autoDay = 0;
 
@@ -58,8 +70,23 @@ export function signInPopup(changed: () => void): void {
   // 「看广告领双倍」的曝光：弹窗打开到关掉算一次（领取后恭喜获得里的那个双倍按钮是同一次，不另记）
   const offer = new AdOffer('rv_signin_double');
   const p = openPopup({ w: 680, h: 650, title: tr('UI_SIGNIN'), onClose: () => offer.end() });
-  const can = SignIn.canClaim(s, today());
+  // 弹窗按打开那天画；开着过了零点就按新的一天重开（不然显示第 7 天、点了按第 1 天算，「明天再来」也一直灰着）
+  const openDay = today();
+  const can = SignIn.canClaim(s, openDay);
   const next = SignIn.nextIndex(s, eco);
+  const reopen = (): void => {
+    p.close();
+    signInPopup(changed);
+  };
+  tween(p.root)
+    .repeatForever(
+      tween(p.root)
+        .delay(1)
+        .call(() => {
+          if (!claimed && !watching && today() !== openDay) reopen();
+        }),
+    )
+    .start();
   const claimedThisRound = can ? next : next === 0 ? days.length : next;
   const cells: Node[] = [];
   days.forEach((d, i) => {
@@ -87,8 +114,10 @@ export function signInPopup(changed: () => void): void {
   // 这一版没有广告时没有「看广告领双倍」
   // 拉不到广告时只有「领取」，不出看广告翻倍
   let hasAds = can && offer.on();
-  const claim = (doubled: boolean) => {
-    const day = today();
+  /** viaAd：看完广告来领的，记在打开那天（广告跨零点播完也照原来的签到给，不当成新的一天） */
+  const claim = (doubled: boolean, viaAd = false) => {
+    if (!viaAd && today() !== openDay) return reopen();
+    const day = openDay;
     const r = SignIn.claim(s, eco, App.config.cards, rng, day, now(), doubled);
     if (!r) return;
     claimed = true;
@@ -112,7 +141,8 @@ export function signInPopup(changed: () => void): void {
               return true;
             },
             after: () => {
-              if (doubledPrize) rewardPopup(items(doubledPrize), { onClose: changed });
+              // 只写这次多给的那一份（doubleToday 返回的是两次加起来的，写成合计会让人以为又给了一遍）
+              if (doubledPrize) rewardPopup(items(extraOf(doubledPrize, r)), { onClose: changed });
             },
           },
     });
@@ -140,7 +170,7 @@ export function signInPopup(changed: () => void): void {
         watching = true;
         const ok = await watchAd('rv_signin_double');
         watching = false;
-        if (ok) claim(true);
+        if (ok) claim(true, true);
         else syncRow();
       },
     });

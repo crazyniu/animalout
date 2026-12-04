@@ -2,6 +2,7 @@
 // 关键节点（过关、消费、领奖）调 write() 立即写本地，写成了再推一份到云端（开了云存档的平台：iCloud、Play 游戏服务，docs/04 第 6 节）。
 // 云端那份到了（启动后几秒、别的设备改了）按 PlayerData.compareCloud 挑：云端的进度大就换上，本机的新就推上去。
 import type { EconomyConfig } from '../core/config';
+import * as Iap from '../core/meta/iap';
 import * as PlayerData from '../core/meta/playerData';
 import { deepCopy } from '../core/util';
 import type { SaveData } from '../core/meta/save';
@@ -25,6 +26,11 @@ export interface SaveFlags {
 }
 
 const KEY = 'save';
+/**
+ * 试玩模式（网页试玩、手机试玩包）的存档另放一个键：加满的金币、技能，在试玩里打到的进度都只在这份里。
+ * 原来和真存档共用一个键，装过试玩包的手机换成上架包，金币还是 99999
+ */
+const PLAYTEST_KEY = 'save_playtest';
 /** 写失败后隔几秒再试一次 */
 const RETRY_SECONDS = 5;
 
@@ -34,10 +40,15 @@ export class Save {
   constructor(private readonly platform: SaveStore) {}
 
   private eco: EconomyConfig | null = null;
+  /** 这次读写哪个键（试玩模式是 PLAYTEST_KEY） */
+  private key = KEY;
 
   load(eco: EconomyConfig, flags: SaveFlags): void {
     this.eco = eco;
-    const text = this.platform.loadData(KEY);
+    this.key = flags.boost ? PLAYTEST_KEY : KEY;
+    let text = this.platform.loadData(this.key);
+    // 第一次用试玩的键：接着用原来那份（以前的试玩包、网页试玩写的就是它），只拷不动原来的
+    if (flags.boost && text === '') text = this.platform.loadData(KEY);
     let parsed: unknown = null;
     try {
       parsed = text !== '' ? JSON.parse(text) : null;
@@ -51,7 +62,7 @@ export class Save {
     if (flags.boost) this.applyBoost(flags);
   }
 
-  /** 试玩模式：金币和技能加满，可直接跳关。正式构建不会进这里（见 launch.ts） */
+  /** 试玩模式（网页试玩、试玩包）：金币和技能加满，可直接跳关；写进 PLAYTEST_KEY，不碰真存档。上架包不会进这里（launch.ts、apply.mjs 拦试玩包） */
   private applyBoost(flags: SaveFlags): void {
     if (flags.level > 0) this.data.level = flags.level;
     this.data.coins = Math.max(this.data.coins, 99999);
@@ -67,7 +78,7 @@ export class Save {
 
   /**
    * 换成一份临时存档：之后的改动（进度、金币、生命、星级）只在内存里，不写本机；回主页时（leaveSandbox）换回真存档。
-   * 上架包里打开测试模式试玩、机器人代打用：直接把进度写进真存档的话，第 12 关的玩家试了第 100 关，进度就成了 100
+   * 测试包里打开测试模式试玩、机器人代打用：直接把进度写进真存档的话，第 12 关的玩家试了第 100 关，进度就成了 100
    */
   sandbox(): void {
     if (this.real) return;
@@ -77,6 +88,11 @@ export class Save {
 
   get inSandbox(): boolean {
     return this.real !== null;
+  }
+
+  /** 真存档：临时存档开着时是被换下来的那份，平时就是 data */
+  get realData(): SaveData {
+    return this.real ?? this.data;
   }
 
   /** 换回真存档（临时存档里的改动全丢掉）；真存档还有一次没写成的，马上补写 */
@@ -92,12 +108,17 @@ export class Save {
   private cloud: CloudStore | null = null;
   /** 云端那份比本机的好、还没换上（局内、结算、看广告、试玩临时存档时先不换，放行了再换） */
   private cloudPending: SaveData | null = null;
+  /** 等着的那份并进过别的云端档里的充值：换上以后要推回云端 */
+  private pendingMerged = false;
 
   /** 现在能不能把存档整个换掉（Boot 接上：局内、结算页不换，换了局里的进度和奖励会乱） */
   canRestore: () => boolean = () => true;
 
   /** 换成云端那份以后调（Boot 接上：重画页面、提示一声）。启动加载时就换上的不用提示，这时还没接 */
   onRestore: (() => void) | null = null;
+
+  /** 本机这份没换，但从云端那份带来了别的设备上的充值（Boot 接上：刷新金币） */
+  onCarry: (() => void) | null = null;
 
   /** 接上云存档（App.start 读完本机存档后调；试玩模式不接，加满的金币不能推到云端） */
   attachCloud(cloud: CloudStore): void {
@@ -122,17 +143,33 @@ export class Save {
       return;
     }
     // 已经有一份等着换：先和它比，到得晚不等于存得晚（局内等着时，旧设备的旧档后到会把新的换掉）
-    if (this.cloudPending && PlayerData.compareCloud(cloudData, this.cloudPending) <= 0) {
-      this.tryRestore();
-      return;
+    let merged = false;
+    if (this.cloudPending) {
+      if (PlayerData.compareCloud(cloudData, this.cloudPending) <= 0) {
+        if (Iap.carry(this.cloudPending, cloudData, this.eco)) this.pendingMerged = true;
+        this.tryRestore();
+        return;
+      }
+      merged = Iap.carry(cloudData, this.cloudPending, this.eco);
     }
-    const local = this.real ?? this.data;
-    const c = PlayerData.compareCloud(cloudData, local);
+    const c = PlayerData.compareCloud(cloudData, this.realData);
     if (c > 0) {
       this.cloudPending = cloudData;
+      this.pendingMerged = merged;
       this.tryRestore();
-    } else if (c < 0) {
-      this.pushCloud(local);
+    } else {
+      this.cloudPending = null;
+      this.keepLocal(cloudData, c < 0);
+    }
+  }
+
+  /** 留本机的：云端那份里有别处充的值就带过来（写本机、推上去）；本机的更新也推上去 */
+  private keepLocal(cloudData: SaveData, newer: boolean): void {
+    if (this.eco && Iap.carry(this.realData, cloudData, this.eco)) {
+      this.commit();
+      this.onCarry?.();
+    } else if (newer) {
+      this.pushCloud(this.realData);
     }
   }
 
@@ -154,16 +191,18 @@ export class Save {
   /** 有云端的那份等着、现在能换就换上（Boot 每秒调一次）。换了返回 true */
   tryRestore(): boolean {
     const cloudData = this.cloudPending;
-    if (!cloudData || this.real || this.holds > 0 || !this.canRestore()) return false;
+    if (!this.eco || !cloudData || this.real || this.holds > 0 || !this.canRestore()) return false;
     this.cloudPending = null;
     // 等着的这会儿本机可能又往前走了（比如过了一关）：再比一次
     if (PlayerData.compareCloud(cloudData, this.data) <= 0) {
-      this.pushCloud(this.data);
+      this.keepLocal(cloudData, true);
       return false;
     }
-    this.data = PlayerData.adoptCloud(cloudData, this.data);
-    // 只写本机：这份就是从云端来的，不用再推回去
-    this.writeLocal(this.data);
+    const local = this.data;
+    this.data = PlayerData.adoptCloud(cloudData, local);
+    // 本机充过、云端那份不知道的钱带过去。改过了的要推回云端；没改过的只写本机：这份就是从云端来的
+    if (Iap.carry(this.data, local, this.eco) || this.pendingMerged) this.commit();
+    else this.writeLocal(this.data);
     this.onRestore?.();
     return true;
   }
@@ -182,7 +221,15 @@ export class Save {
    */
   write(): boolean {
     if (this.real && !this.pending) return true;
-    const target = this.real ?? this.data;
+    return this.commit();
+  }
+
+  /**
+   * 不管临时存档开没开，马上写真存档，返回写成没有（充值到账用：改的是 realData，写成了才回平台「这一笔走完」）。
+   * 失败照样提示、几秒后重试
+   */
+  commit(): boolean {
+    const target = this.realData;
     // 只往后走：手机时间往回调过的话，新存的也不能比旧的「早」，不然和云端那份一比就被当成旧档换掉
     target.savedAt = Math.max(Date.now(), target.savedAt + 1);
     if (!this.writeLocal(target)) return false;
@@ -193,7 +240,7 @@ export class Save {
   /** 写本机。失败时提示一次、几秒后重试（见 write） */
   private writeLocal(target: SaveData): boolean {
     try {
-      this.platform.saveData(KEY, JSON.stringify(target));
+      this.platform.saveData(this.key, JSON.stringify(target));
       this.pending = false;
       if (this.retry) {
         clearTimeout(this.retry);

@@ -13,7 +13,7 @@ import { now, today } from '../services/clock';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { COLOR, INK, at, box, button, fit, fmt, img, lazyImg, onTap, progressBar, redDot, slice, text } from '../ui/kit';
-import { PrizeItem, prizeItems, revealCards, rewardPopup } from '../ui/popups';
+import { PrizeItem, prizeItems, revealCards, rewardPopup, prizeCoins } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { HEAD_BOTTOM, PAGE_BOTTOM, Page, enterStagger, pageHead, ui } from '../ui/shell';
 
@@ -226,7 +226,7 @@ export class TasksPage extends Page {
         .map((p) => ({ id: p.card_id as string, rarity: p.rarity ?? 'common', is_new: Boolean(p.is_new), coins: p.dupe_coins ?? 0 }));
       const rest = prizeItems(prizes.filter((p) => p.kind !== 'card'));
       revealCards(cards, () => {
-        if (rest.length) rewardPopup(rest, { title, onClose: () => ui.refresh() });
+        if (rest.length) rewardPopup(rest, { title, coins: prizeCoins(prizes), onClose: () => ui.refresh() });
         else ui.refresh();
       });
       return;

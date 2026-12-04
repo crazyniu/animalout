@@ -21,6 +21,8 @@ list(APPEND CC_PROJ_SOURCES
     ${CC_PROJECT_DIR}/SceneDelegate.mm
     ${CC_PROJECT_DIR}/game/GameBridge.h
     ${CC_PROJECT_DIR}/game/GameBridge.mm
+    ${CC_PROJECT_DIR}/game/GameIap.h
+    ${CC_PROJECT_DIR}/game/GameIap.mm
 )
 
 cc_ios_before_target(${EXECUTABLE_NAME})
@@ -61,11 +63,16 @@ set_target_properties(${EXECUTABLE_NAME} PROPERTIES XCODE_ATTRIBUTE_TARGETED_DEV
 
 # 云存档（iCloud 键值存储，game/GameBridge.mm，docs/04 第 6 节）：tools/native/apply.mjs 按 game.json 的 ios.cloudSave 改写。
 # 开着时带上权限 app.entitlements（签名时用；不签名的照样能编译、只是不同步），关着时桥里按没有它编译，App ID 不用带 iCloud 能力
-set(GAME_CLOUD OFF)
+set(GAME_CLOUD ON)
 if(GAME_CLOUD)
     set_target_properties(${EXECUTABLE_NAME} PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${CC_PROJECT_DIR}/app.entitlements")
     target_compile_definitions(${EXECUTABLE_NAME} PRIVATE GAME_CLOUD=1)
 endif()
+
+# 在应用里打开网页（隐私政策）用的 Safari 视图，系统自带
+target_link_libraries(${EXECUTABLE_NAME} "-framework SafariServices")
+# 充值（game/GameIap.mm）用的苹果内购，系统自带
+target_link_libraries(${EXECUTABLE_NAME} "-framework StoreKit")
 
 # 原生 SDK：./package.sh 选择 iOS 时下载到 sdk/（不进仓库），按 game.json 的开关链进来。两样都由 tools/native/apply.mjs 改写：
 #   GAME_ADS       广告（Google Mobile Ads + UMP，sdk/ 下），game.json 的 ads.enabled
@@ -86,6 +93,12 @@ if(GAME_ADS AND EXISTS ${GAME_SDK_DIR}/GoogleMobileAds.xcframework)
         "-framework StoreKit"
         "-framework WebKit"
     )
+    # 这两个是静态库，隐私清单在 framework 里面、不会跟着链进 .app：各放一个只装清单的 <名字>_Privacy.bundle
+    # （和 Firebase 那些一个样子；不放的话归档里没有广告 SDK 收集什么的声明）
+    foreach(fw GoogleMobileAds UserMessagingPlatform)
+        game_copy_into_app("${GAME_SDK_DIR}/${fw}.xcframework/ios-arm64/${fw}.framework/PrivacyInfo.xcprivacy" "${fw}_Privacy.bundle/PrivacyInfo.xcprivacy")
+        game_copy_into_app("${CC_PROJECT_DIR}/privacy-bundle/${fw}.plist" "${fw}_Privacy.bundle/Info.plist")
+    endforeach()
 endif()
 set(GAME_FIREBASE_DIR ${GAME_SDK_DIR}/firebase)
 if(GAME_FIREBASE AND EXISTS ${GAME_FIREBASE_DIR}/FirebaseCore.xcframework AND EXISTS ${CC_PROJECT_DIR}/GoogleService-Info.plist)

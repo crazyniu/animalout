@@ -2,6 +2,8 @@
 // 微信版（hasCapability('health_notice')）中文下最底下两行健康游戏忠告。下载失败时进度条换成提示和「重试」。
 // 加载页出来时 resources 还没读（微信版要从网上下），所以只用本地 boot 包里的图、文案和字体，按钮自己画。
 // 字体读到之前的一瞬间用系统字体，读到后换成游戏字体。
+// 冷启动时上面先盖着工作室启动画面（studio/splash.ts）：盖着的时候进度条不走（hold），启动画面开始淡出时放开（release），
+// 玩家看到的进度从 0 走起；真实加载照样在下面并行，不等它。只管画出来的进度，不碰加载的先后和失败重试。
 import { AssetManager, Color, Font, Graphics, JsonAsset, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform, tween, Tween, Vec3 } from 'cc';
 import { loadFont, uiFont } from './res';
 import { Screen } from './screen';
@@ -16,8 +18,12 @@ const INK = new Color(18, 60, 120, 255);
 const WHITE = Color.WHITE;
 /** 小提示几秒换一条 */
 const TIP_SECONDS = 3;
-/** 进度条每秒最多走多少（0–1）：加载太快也让条走完，不闪一下就没了（总共至少约 0.8 秒） */
+/** 进度条每秒最多走多少（0–1）：加载太快也让条走完，不闪一下就没了（从 0 走满至少约 0.8 秒；启动画面后也一样） */
 const BAR_SPEED = 1.25;
+/** 落后多少就按它的几倍追（每秒），和 BAR_SPEED 取大的：启动画面淡出时真实进度往往已经过半，从 0 追上去先快后慢，0 到满约 0.7 秒 */
+const CATCH_UP = 4;
+/** 收尾淡出时整页的透明度（0–1）：Graphics 不跟着 UIOpacity 淡，画的时候直接乘进颜色（不然淡出时底色和进度条不淡，闪一下纯色底） */
+let fade = 1;
 
 function node(name: string, parent: Node, w = 0, h = 0): Node {
   const n = new Node(name);
@@ -50,7 +56,7 @@ function label(parent: Node, s: string, size: number, color: Color, outline: Col
 }
 
 function roundRect(g: Graphics, x: number, y: number, w: number, h: number, c: Color): void {
-  g.fillColor = c;
+  g.fillColor = fade < 1 ? new Color(c.r, c.g, c.b, Math.round(c.a * fade)) : c;
   g.roundRect(x, y, w, h, h / 2);
   g.fill();
 }
@@ -73,15 +79,18 @@ export class LoadingView {
   private target = 0;
   private shown = 0;
   private finishing: (() => void) | null = null;
+  /** 被启动画面盖着：画出来的进度停在 0，也不收尾 */
+  private held = false;
+  /** 底色（背景图读到之前露着）：收尾淡出时按透明度重画 */
+  private fill: Graphics;
 
   constructor(canvas: Node) {
     const root = node('loading', canvas, Screen.W, Screen.H);
     this.root = root;
     // 底色先用蓝色，背景图读到再铺上
-    const g0 = node('fill', root).addComponent(Graphics);
-    g0.fillColor = new Color(40, 150, 210, 255);
-    g0.rect(-Screen.W / 2, -Screen.H / 2, Screen.W, Screen.H);
-    g0.fill();
+    fade = 1;
+    this.fill = node('fill', root).addComponent(Graphics);
+    this.drawFill();
 
     const midY = Screen.H * 0.1;
     this.name = label(root, '', 64, WHITE, INK);
@@ -174,6 +183,16 @@ export class LoadingView {
     this.version.string = v ? `v${v}` : '';
   }
 
+  /** 上面盖着启动画面：先别走进度条（真实进度照样记着） */
+  hold(): void {
+    this.held = true;
+  }
+
+  /** 启动画面开始淡出了：进度条从现在画着的地方（0）追着真实进度走，追满了再收尾 */
+  release(): void {
+    this.held = false;
+  }
+
   /** 0–1；不倒退 */
   setProgress(p: number): void {
     this.target = Math.max(this.target, Math.min(1, p));
@@ -218,7 +237,17 @@ export class LoadingView {
         const op = this.root.addComponent(UIOpacity);
         tween(op)
           .delay(0.2)
-          .to(0.25, { opacity: 0 })
+          .to(
+            0.25,
+            { opacity: 0 },
+            {
+              onUpdate: () => {
+                fade = op.opacity / 255;
+                this.drawFill();
+                this.drawBar();
+              },
+            },
+          )
           .call(() => {
             Tween.stopAllByTarget(this.root);
             this.root.destroy();
@@ -230,8 +259,9 @@ export class LoadingView {
   }
 
   private step(dt: number): void {
+    if (this.held) return;
     if (this.shown < this.target) {
-      this.shown = Math.min(this.target, this.shown + BAR_SPEED * dt);
+      this.shown = Math.min(this.target, this.shown + Math.max(BAR_SPEED, CATCH_UP * (this.target - this.shown)) * dt);
       this.drawBar();
     }
     if (this.finishing && this.shown >= 1) {
@@ -239,6 +269,15 @@ export class LoadingView {
       this.finishing = null;
       f();
     }
+  }
+
+  /** 底色用蓝色 */
+  private drawFill(): void {
+    const g = this.fill;
+    g.clear();
+    g.fillColor = new Color(40, 150, 210, Math.round(255 * fade));
+    g.rect(-Screen.W / 2, -Screen.H / 2, Screen.W, Screen.H);
+    g.fill();
   }
 
   private drawBar(): void {

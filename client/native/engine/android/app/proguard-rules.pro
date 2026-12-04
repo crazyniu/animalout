@@ -20,15 +20,9 @@
 -keep public class com.cocos.** { *; }
 -dontwarn com.cocos.**
 
-# Proguard Apache HTTP for release
--keep class org.apache.http.** { *; }
+# Cocos 模板在这里整包保留了 org.apache.http、okhttp3、okio：这几个库自带规则（jar 里的 META-INF/proguard），整包保留会让 R8 不缩不混淆，去掉，只留不报缺类
 -dontwarn org.apache.http.**
-
-# Proguard okhttp for release
--keep class okhttp3.** { *; }
 -dontwarn okhttp3.**
-
--keep class okio.** { *; }
 -dontwarn okio.**
 
 # Proguard Android Webivew for release. you can comment if you are not using a webview

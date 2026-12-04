@@ -15,13 +15,20 @@
 //   game.vibrate {kind}
 //   game.share   {text}                    game.share    {ok}
 //   game.privacy {}（打开隐私选项：欧洲等地的广告同意设置）  game.privacy {ok: 表单打开了没有}（脚本这边不等它）
+//   game.web     {url}（在应用里打开一个网页：iOS 是 Safari 视图，Android 是浏览器的 Custom Tab，没有就用浏览器）
 //   game.track   {name, params}（统计事件，记进 Firebase Analytics；包里没有 Firebase 时原生直接丢掉。收不收、每条都带的构建号由原生启动时定好，docs/10 第 5.1 节）
 //   game.userprop {name, value}（用户属性，记在这个用户身上；同上）
 //   game.error   {message, stack}（脚本里没接住的错误，记进 Firebase Crashlytics；同上）
+//   game.iapload {ids}（查当地价钱、补交没走完的付款；启动时发，回到前台再发）
+//                                          game.iap     {prices: {商品: 当地价钱}}（查成了就发，一件没有发空的、脚本清掉旧价钱；查失败不发。只卖查到价钱的那几件）
+//   game.buy     {id}（弹商店的付款窗）       game.buy     {result: ok | cancel | fail | pending, token: 付成的那一笔的单号}
+//                                          game.iapgot  {id, token}（有一笔付过款、没发货的：刚买的，或者上次没走完的）
+//   game.iapdone {token, keep}（发完货、存好档了，原生把这一笔走完；keep = 买断的商品，安卓只确认不消耗）
+//   game.restore {}（恢复购买）              game.restore {ok: 查成了没有}（查到的先走 game.iapgot）
 //   game.cloudload {}（开始读云存档）       game.cloud   {data: 云端那份存档}（读到了才发；别的设备改了、云端那份更好挡住了这次上传时再发）
 //   game.cloudsave {data, progress}（存档推到云端：iOS 是 iCloud 键值存储，Android 是 Play 游戏服务的云存档，docs/04 第 6 节；这一端没开云存档就不发）
 import { native, sys } from 'cc';
-import { AdResult, Capability, InterstitialResult, PlatformBase, VibrateKind } from './platformBase';
+import { AdResult, Capability, IapItem, InterstitialResult, PlatformBase, PurchaseResult, VibrateKind } from './platformBase';
 import { adUnits, loadPlatformConfig, PlatformConfig } from './platformConfig';
 
 const PREFIX = 'mygame.'; // 存档键前缀 = game.json 的 codeName + '.'（./run.sh check 会查两边一致）
@@ -39,9 +46,16 @@ const EV = {
   vibrate: 'game.vibrate',
   share: 'game.share',
   privacy: 'game.privacy',
+  web: 'game.web',
   track: 'game.track',
   userprop: 'game.userprop',
   error: 'game.error',
+  iapload: 'game.iapload',
+  iap: 'game.iap',
+  iapgot: 'game.iapgot',
+  iapdone: 'game.iapdone',
+  buy: 'game.buy',
+  restore: 'game.restore',
   cloudload: 'game.cloudload',
   cloud: 'game.cloud',
   cloudsave: 'game.cloudsave',
@@ -58,6 +72,12 @@ const ERROR_MAX = 20;
 const INTERSTITIAL_TIMEOUT = 45;
 /** 分享最多等几秒 */
 const SHARE_TIMEOUT = 300;
+
+/** 付款窗最多等多久（系统的付款窗，输密码、绑卡都在里面）；超时按没买成，真付了款的照样由 game.iapgot 发货 */
+const BUY_TIMEOUT = 600;
+
+/** 回到前台时重新查商店（game.iapload）最少隔几秒：查价钱、补交没走完的付款（安卓的待付款在后台付完不会自己交过来） */
+const IAP_REFRESH_GAP = 30;
 
 export class PlatformNative extends PlatformBase {
   readonly id: string;
@@ -80,6 +100,13 @@ export class PlatformNative extends PlatformBase {
   private failsLogged = new Set<string>();
   /** 每种广告最近一次失败（广告测试页看，查「为什么没有广告」）：format → 「错误码 说明」 */
   private lastFail = new Map<string, string>();
+  /** 商品的当地价钱；空 = 商店没连上（不能充值） */
+  private prices: Record<string, string> = {};
+  /** 充值的商品编号（iapStart 给的），回到前台重新查时用；上次查的时间（秒，performance.now） */
+  private iapIds: string[] = [];
+  private iapAskedAt = 0;
+  /** 这次启动里发了货、写进本机了的付款单号：付款结果回 ok 时对上了才算到账 */
+  private paidSaved = new Set<string>();
   /** 正等着原生回复的请求：事件名 → 收到回复怎么办 */
   private waiting = new Map<string, (reply: Record<string, unknown>) => void>();
   /** 等太久已经往下走了的请求：晚到的回复交给它，不丢掉 */
@@ -157,7 +184,7 @@ export class PlatformNative extends PlatformBase {
       this.cloudText = data;
       this.onCloud?.(data);
     });
-    for (const ev of [EV.rewarded, EV.interstitial, EV.share]) {
+    for (const ev of [EV.rewarded, EV.interstitial, EV.share, EV.buy, EV.restore]) {
       bridge.addNativeEventListener(ev, (arg: string) => {
         const done = this.waiting.get(ev) ?? this.late.get(ev);
         this.waiting.delete(ev);
@@ -239,6 +266,64 @@ export class PlatformNative extends PlatformBase {
     native.jsbBridgeWrapper.dispatchEventToNative(EV.banner, JSON.stringify({ show: false }));
   }
 
+  override iapStart(items: readonly IapItem[], got: (id: string, token: string) => boolean): void {
+    const bridge = native.jsbBridgeWrapper;
+    this.iapIds = items.map((p) => p.id);
+    // 买断的商品：走完这一笔时告诉原生别消耗掉（安卓消耗掉就没有记录、恢复不回来）
+    const keep = new Set(items.filter((p) => p.keep).map((p) => p.id));
+    bridge.addNativeEventListener(EV.iap, (arg: string) => {
+      const p = parse(arg).prices;
+      if (typeof p !== 'object' || p === null) return;
+      const next: Record<string, string> = {};
+      for (const [id, v] of Object.entries(p as Record<string, unknown>)) if (typeof v === 'string' && v !== '') next[id] = v;
+      const changed = JSON.stringify(next) !== JSON.stringify(this.prices);
+      this.prices = next;
+      // 价钱到得比主页晚（主页启动时就建好了）：通知界面补上充值入口、重画价钱
+      if (changed) this.onIapChange();
+    });
+    // 发货在 got 里：发好货、记下单号、写进存档都成了才回 game.iapdone，原生这才结束这一笔（iOS finishTransaction、安卓 consume）。
+    // 没写成就不回，原生留着，下次启动、回到前台（iapRefresh）再交一次
+    bridge.addNativeEventListener(EV.iapgot, (arg: string) => {
+      const r = parse(arg);
+      const token = String(r.token ?? '');
+      const id = String(r.id ?? '');
+      if (!token || !got(id, token)) return;
+      this.paidSaved.add(token);
+      native.jsbBridgeWrapper.dispatchEventToNative(EV.iapdone, JSON.stringify({ token, keep: keep.has(id) }));
+    });
+    this.askIap();
+  }
+
+  /** 向原生要价钱、补交没走完的付款（game.iapload；两端重复发都没关系） */
+  private askIap(): void {
+    if (this.iapIds.length === 0) return;
+    this.iapAskedAt = (globalThis.performance?.now() ?? Date.now()) / 1000;
+    native.jsbBridgeWrapper.dispatchEventToNative(EV.iapload, JSON.stringify({ ids: this.iapIds }));
+  }
+
+  override iapRefresh(): void {
+    if ((globalThis.performance?.now() ?? Date.now()) / 1000 - this.iapAskedAt < IAP_REFRESH_GAP) return;
+    this.askIap();
+  }
+
+  override iapPrice(id: string): string {
+    return this.prices[id] ?? '';
+  }
+
+  override async purchase(id: string): Promise<PurchaseResult> {
+    if (!this.prices[id]) return 'fail';
+    const r = await this.ask(EV.buy, { id }, BUY_TIMEOUT);
+    const what = r.result;
+    // 付成了：原生先交货（game.iapgot）再回结果。这一笔没写进本机（写存档失败）就按处理中说，下次启动、回到前台再交
+    if (what === 'ok') return this.paidSaved.has(String(r.token ?? '')) ? 'ok' : 'pending';
+    return what === 'cancel' || what === 'pending' ? what : 'fail';
+  }
+
+  override async restorePurchases(): Promise<boolean> {
+    const r = await this.ask(EV.restore, {}, BUY_TIMEOUT);
+    return r.ok === true;
+  }
+
   override async share(payload: Record<string, unknown>): Promise<boolean> {
     const name = this.cfg?.name.en ?? '';
     const r = await this.ask(EV.share, { text: String(payload.text ?? name) }, SHARE_TIMEOUT);
@@ -305,10 +390,12 @@ export class PlatformNative extends PlatformBase {
     if (cap === 'ads') return this.hasAds();
     // 隐私选项入口：有广告、而且 UMP 说这个用户需要（欧洲等地）才出；有广告就出的话，台湾等地的玩家看到一个点了没反应的按钮
     if (cap === 'privacy_options') return this.hasAds() && this.privacyRequired;
-    // 广告测试页：入口只在测试模式里出（devtools/testMode.ts），上架包也能看原生广告状态
+    // 广告测试页：入口只在测试模式里出（devtools/testMode.ts；上架包没有测试模式），测试包里能看原生广告状态
     if (cap === 'ad_test') return this.hasAds();
     // 隐私政策和有没有广告无关，一直要有（苹果 5.1.1、Google Play 用户数据政策）
     if (cap === 'privacy_policy') return !!this.cfg?.privacyPolicy;
+    // 充值：商店查到价钱了才算能用
+    if (cap === 'iap') return Object.keys(this.prices).length > 0;
     return cap === 'share' || cap === 'vibrate';
   }
 
@@ -332,9 +419,9 @@ export class PlatformNative extends PlatformBase {
     native.jsbBridgeWrapper.dispatchEventToNative(EV.privacy, '{}');
   }
 
-  /** 用系统浏览器打开隐私政策网页 */
+  /** 在应用里打开隐私政策网页 */
   override openPrivacyPolicy(): void {
-    if (this.cfg?.privacyPolicy) sys.openURL(this.cfg.privacyPolicy);
+    if (this.cfg?.privacyPolicy) native.jsbBridgeWrapper.dispatchEventToNative(EV.web, JSON.stringify({ url: this.cfg.privacyPolicy }));
   }
 }
 

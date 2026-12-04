@@ -55,6 +55,8 @@ public class AppActivity extends CocosActivity {
     protected void onResume() {
         super.onResume();
         SDKWrapper.shared().onResume();
+        // 付过款没走完的（待付款后来到账等）再交一次
+        GameIap.check();
     }
 
     @Override

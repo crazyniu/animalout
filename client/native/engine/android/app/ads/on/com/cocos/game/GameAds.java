@@ -51,6 +51,8 @@ final class GameAds {
     private static int interstitialRetry = RETRY_FIRST;
     private static int consentRetry = RETRY_FIRST;
     private static final Handler main = new Handler(Looper.getMainLooper());
+    /** 第几代缓存：改过广告同意就加一（dropAds），上一代发出去的加载请求、排着的重试回来了不认 */
+    private static int generation;
 
     private GameAds() {}
 
@@ -78,6 +80,8 @@ final class GameAds {
         // 改完同意重新判断：原来不同意、现在同意了就初始化并拉广告。表单打不开（没网、这个地区不需要）回给脚本提示
         UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> {
             send("game.privacy", error == null ? "{\"ok\":true}" : "{\"ok\":false}");
+            // 表单开过了，同意可能改了：改之前拉的广告不能再放，丢掉按新的重新拉
+            if (error == null) dropAds();
             ConsentInformation info = UserMessagingPlatform.getConsentInformation(activity);
             sendConsent(info);
             startSdk(info);
@@ -123,7 +127,7 @@ final class GameAds {
         }
         MobileAds.initialize(activity, status -> {
             // SDK 起来了：插屏、横幅从这时起就能请求，不用等激励视频加载好（激励一直拉不到时插屏、横幅原来也被挡着）
-            // 隐私选项关掉也会走到这里：激励视频可能早就拉好了，照实报，不然入口一直是灰的（拉好了就不会再拉、不会再报）
+            // 隐私选项没打开成也会走到这里：激励视频可能早就拉好了，照实报，不然入口一直是灰的（拉好了就不会再拉、不会再报）
             send("game.ads", "{\"ready\":" + (rewarded != null) + ",\"started\":true}");
             loadRewarded();
             loadInterstitial();
@@ -144,15 +148,37 @@ final class GameAds {
     private static boolean rewardedLoading;
     private static boolean interstitialLoading;
 
+    /** 能不能请求、展示广告 */
+    private static boolean eligible() {
+        return UserMessagingPlatform.getConsentInformation(activity).canRequestAds();
+    }
+
+    /** 手上的三种广告全丢掉（是按改之前的同意拉的）：激励视频、插屏、横幅，在路上的请求回来也不认。全屏广告正放着时不会走到这里 */
+    private static void dropAds() {
+        generation++;
+        rewarded = null;
+        interstitial = null;
+        rewardedLoading = false;
+        interstitialLoading = false;
+        rewardedRetry = RETRY_FIRST;
+        interstitialRetry = RETRY_FIRST;
+        send("game.ads", "{\"ready\":false}");
+        send("game.inter", "{\"ready\":false}");
+        if (banner != null) dropBanner();
+        else sendBannerSpace();
+    }
+
     private static void loadRewarded() {
         // 已经有一条或正在加载就不重复请求（点了入口、到点重试可能同时触发）
         if (rewardedUnit.isEmpty() || rewarded != null || rewardedLoading) return;
         // 同意被收回后，排队的重试不再发请求
-        if (!UserMessagingPlatform.getConsentInformation(activity).canRequestAds()) return;
+        if (!eligible()) return;
         rewardedLoading = true;
+        final int asked = generation;
         RewardedAd.load(activity, rewardedUnit, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
             @Override
             public void onAdLoaded(@NonNull RewardedAd ad) {
+                if (asked != generation) return;
                 rewardedLoading = false;
                 rewarded = ad;
                 rewardedRetry = RETRY_FIRST;
@@ -178,24 +204,29 @@ final class GameAds {
 
             @Override
             public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                if (asked != generation) return;
                 rewardedLoading = false;
                 rewarded = null;
                 send("game.ads", "{\"ready\":false}");
                 reportFail("rewarded", error);
                 int wait = rewardedRetry;
                 rewardedRetry = Math.min(RETRY_MAX, rewardedRetry * 2);
-                main.postDelayed(GameAds::loadRewarded, wait * 1000L);
+                main.postDelayed(() -> {
+                    if (asked == generation) loadRewarded();
+                }, wait * 1000L);
             }
         });
     }
 
     private static void loadInterstitial() {
         if (interstitialUnit.isEmpty() || interstitial != null || interstitialLoading) return;
-        if (!UserMessagingPlatform.getConsentInformation(activity).canRequestAds()) return;
+        if (!eligible()) return;
         interstitialLoading = true;
+        final int asked = generation;
         InterstitialAd.load(activity, interstitialUnit, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
             @Override
             public void onAdLoaded(@NonNull InterstitialAd ad) {
+                if (asked != generation) return;
                 interstitialLoading = false;
                 interstitial = ad;
                 interstitialRetry = RETRY_FIRST;
@@ -215,19 +246,31 @@ final class GameAds {
 
             @Override
             public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                if (asked != generation) return;
                 interstitialLoading = false;
                 interstitial = null;
                 send("game.inter", "{\"ready\":false}");
                 reportFail("interstitial", error);
                 int wait = interstitialRetry;
                 interstitialRetry = Math.min(RETRY_MAX, interstitialRetry * 2);
-                main.postDelayed(GameAds::loadInterstitial, wait * 1000L);
+                main.postDelayed(() -> {
+                    if (asked == generation) loadInterstitial();
+                }, wait * 1000L);
             }
         });
     }
 
+    /** 展示前再查一次资格：缓存着广告、但这会儿已经请求不了了，丢掉并告诉脚本 */
+    private static boolean checkBeforeShow() {
+        // activity 还没有 = 广告没启动过，手上也没有广告
+        if (activity == null || eligible()) return true;
+        dropAds();
+        send("game.ads", "{\"ready\":false,\"consent\":false}");
+        return false;
+    }
+
     static void showRewarded() {
-        if (rewarded == null) {
+        if (!checkBeforeShow() || rewarded == null) {
             send("game.rewarded", "{\"result\":\"not_ready\"}");
             loadRewarded();
             return;
@@ -237,7 +280,7 @@ final class GameAds {
     }
 
     static void showInterstitial() {
-        if (interstitial == null) {
+        if (!checkBeforeShow() || interstitial == null) {
             interstitialDone(false);
             return;
         }
@@ -279,7 +322,7 @@ final class GameAds {
 
     private static void loadBanner() {
         if (bannerLoaded || bannerLoading) return;
-        if (!UserMessagingPlatform.getConsentInformation(activity).canRequestAds()) return;
+        if (!eligible()) return;
         if (banner == null) {
             DisplayMetrics dm = activity.getResources().getDisplayMetrics();
             int widthDp = (int) (dm.widthPixels / dm.density);
@@ -354,7 +397,7 @@ final class GameAds {
             lp.bottomMargin = bottom;
             banner.setLayoutParams(lp);
         }
-        boolean on = bannerShown && bannerLoaded;
+        boolean on = bannerShown && bannerLoaded && eligible();
         banner.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
         if (bannerLoaded) {
             if (on) banner.resume();

@@ -8,7 +8,7 @@ import { CLIENT, ROOT, cards, eco as loadEco, readJson, ui } from './helpers';
 const ECO = loadEco();
 const UI = join(CLIENT, 'assets/resources/ui');
 const strings = readJson<Record<string, Record<string, string>>>(join(CLIENT, 'assets/resources/i18n/strings.json'));
-const game = readJson<{ codeName: string; languages: { app: string[]; wechat: string[] } }>(join(ROOT, 'game.json'));
+const game = readJson<{ codeName: string; name: Record<string, string>; languages: { app: string[]; wechat: string[] }; ios: { trackingText: Record<string, string> } }>(join(ROOT, 'game.json'));
 
 function hasKey(key: string): boolean {
   return Object.values(strings).some((lang) => key in lang);
@@ -35,6 +35,21 @@ describe('配置和资源对得上', () => {
       assert.ok(existsSync(join(UI, 'bg', `chapter_${ch.id}.jpg`)), `bg/chapter_${ch.id}.jpg`);
       assert.ok(hasKey(`CHAPTER_${i + 1}`), `文案 CHAPTER_${i + 1}`);
     });
+  });
+
+  it('商店文案：App Store 关键词不超过 100 字节（UTF-8，中日韩一个字 3 字节）', () => {
+    for (const [, words] of readFileSync(join(ROOT, 'store/listing.md'), 'utf8').matchAll(/^\| Keywords \| (.*?) \|/gm)) {
+      if (words.startsWith('TODO')) continue;
+      assert.ok(Buffer.byteLength(words) <= 100, `${Buffer.byteLength(words)} 字节：${words}`);
+    }
+  });
+
+  it('App 的每种语言都有应用名和允许跟踪弹窗的说明', () => {
+    for (const lang of game.languages.app) {
+      for (const [what, v] of [['name', game.name[lang]], ['ios.trackingText', game.ios.trackingText[lang]]]) {
+        assert.ok(typeof v === 'string' && !/^\s*(undefined|null)?\s*$/i.test(v), `game.json 的 ${what}.${lang}`);
+      }
+    }
   });
 
   it('每个每日任务有文案', () => {

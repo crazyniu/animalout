@@ -67,8 +67,8 @@ export function takeFreeCoin(save: SaveData, eco: EconomyConfig, day: number): b
 }
 
 /** 这一关的结算页、暂停弹窗底部放不放 Banner（前几关不出广告） */
-export function shouldShowBanner(ads: AdsConfig, levelId: number): boolean {
-  return levelId >= (ads.banner?.minLevel ?? 0);
+export function shouldShowBanner(save: SaveData, ads: AdsConfig, levelId: number): boolean {
+  return !save.noAds && levelId >= (ads.banner?.minLevel ?? 0);
 }
 
 /** 过关后该不该弹插屏。now 是单调递增的秒数 */
@@ -76,6 +76,7 @@ export function shouldShowInterstitial(save: SaveData, ads: AdsConfig, levelId: 
   const rule = ads.interstitial;
   const st = save.ads;
   return (
+    !save.noAds &&
     levelId >= rule.minLevel &&
     now - st.interstitialAt >= rule.minSeconds &&
     levelId - st.interstitialLevel >= rule.minLevelsBetween &&
@@ -90,4 +91,11 @@ export function markInterstitial(save: SaveData, levelId: number, now: number): 
 
 export function markRewarded(save: SaveData, now: number): void {
   save.ads.rewardedAt = now;
+}
+
+/** 看广告把刚领的金币翻倍：再发一份同样多的（转盘、任务、每日挑战、收藏的奖励弹窗用，docs/01） */
+export function doubleCoins(save: SaveData, coins: number): number {
+  const n = Math.max(0, Math.floor(coins));
+  save.coins += n;
+  return n;
 }

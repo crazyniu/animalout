@@ -50,9 +50,18 @@ const LOCALES = {
   it: { ios: 'it', android: ['it'] },
   ru: { ios: 'ru', android: ['ru'] },
   tr: { ios: 'tr', android: ['tr'] },
+  // 印尼文：安卓的资源目录用老代码 in（新代码 id 老系统认不出）
+  id: { ios: 'id', android: ['in'] },
+  bn: { ios: 'bn', android: ['bn'] },
 };
 const appLangs = game.languages.app;
 for (const l of appLangs) if (!LOCALES[l]) throw new Error(`game.json 的 languages.app 里有 ${l}，apply.mjs 的 LOCALES 里没有`);
+// 应用名、允许跟踪弹窗的说明每种语言都要有，缺了会原样生成 undefined（苹果审核会拒）
+const blank = (v) => typeof v !== 'string' || /^\s*(undefined|null)?\s*$/i.test(v);
+for (const l of appLangs) {
+  if (blank(game.name[l])) throw new Error(`game.json 的 name 里缺 ${l}（或者是空的）`);
+  if (blank(game.ios.trackingText[l])) throw new Error(`game.json 的 ios.trackingText 里缺 ${l}（或者是空的）`);
+}
 /** 广告总开关（game.json 的 ads.enabled）：关掉时三端都没有广告，原生包里不带广告 SDK */
 const adsOn = game.ads.enabled === true;
 /**
@@ -120,7 +129,72 @@ function placeFirebase(platform, on) {
 }
 
 /**
- * 云存档（docs/10 第 5.2 节），默认都关着：iOS 是 iCloud 键值存储（ios.cloudSave 写 true），
+ * AdMob 的应用 ID、三个广告位有什么问题（上架包用）：没填、格式不对、还是 Google 的示例 / 测试的、广告位和应用 ID 不是同一个账号。
+ * 原来只查是不是测试的前缀，空着的照样放行
+ */
+function admobProblems(platform, testPub) {
+  const out = [];
+  const app = String(game[platform]?.admobAppId ?? '');
+  const pub = /^ca-app-pub-(\d{16})~\d+$/.exec(app)?.[1];
+  if (!pub) out.push(`${platform}.admobAppId ${app ? `格式不对（${app}，应该是 ca-app-pub-<16 位数字>~<数字>）` : '没填'}`);
+  else if (pub === testPub.slice('ca-app-pub-'.length)) out.push(`${platform}.admobAppId 还是 Google 的示例应用 ID`);
+  for (const k of ['rewarded', 'interstitial', 'banner']) {
+    const v = String(game.ads[platform]?.[k] ?? '');
+    const unitPub = /^ca-app-pub-(\d{16})\/\d+$/.exec(v)?.[1];
+    if (!unitPub) out.push(`ads.${platform}.${k} ${v ? `格式不对（${v}，应该是 ca-app-pub-<16 位数字>/<数字>）` : '没填'}`);
+    else if (v.startsWith(testPub)) out.push(`ads.${platform}.${k} 还是测试广告位`);
+    else if (pub && unitPub !== pub) out.push(`ads.${platform}.${k} 和 ${platform}.admobAppId 不是同一个 AdMob 账号（${unitPub} / ${pub}）`);
+  }
+  return out;
+}
+
+/**
+ * 每个游戏上架时必须带的（docs/00「每个游戏都要带的」）：广告、统计、云存档、内购和付费去广告。缺一样上架包就打不出来，
+ * 免得哪个游戏漏了。主人决定某一款不带某样，在 game.json 的 optOut.<项> 写上原因（空字符串 = 要带）
+ */
+function essentialProblems(platform) {
+  const out = [];
+  const skipped = (k) => {
+    if (blank(game.optOut?.[k])) return false;
+    console.log(`· 这一款不带 ${k}：${game.optOut[k]}`);
+    return true;
+  };
+  if (!skipped('ads')) {
+    if (!adsOn) out.push('ads.enabled 没开（广告）');
+    else out.push(...admobProblems(platform, 'ca-app-pub-3940256099942544'));
+  }
+  // 配置文件放没放在上面 placeFirebase 里查（开着没放，上架包直接停下）
+  if (!skipped('analytics') && game.firebase?.enabled !== true) out.push('firebase.enabled 没开（统计和崩溃报告）');
+  if (!skipped('cloudSave')) {
+    if (platform === 'ios' && game.ios.cloudSave !== true) out.push('ios.cloudSave 没开（iCloud 云存档）');
+    if (platform === 'android' && !/^\d+$/.test(String(game.android.playGamesProjectId ?? ''))) out.push('android.playGamesProjectId 没填（Play 游戏服务的云存档，docs/10 第 5.2 节）');
+  }
+  if (!skipped('iap')) {
+    const products = JSON.parse(readFileSync(join(CLIENT, 'assets/resources/config/economy.json'), 'utf8')).iap?.products ?? [];
+    if (!products.some((p) => !p.noAds)) out.push('config/economy.json 的 iap.products 里没有卖金币、道具的商品（内购）');
+    if (adsOn && !products.some((p) => p.noAds)) out.push('config/economy.json 的 iap.products 里没有去广告（noAds: true）');
+  }
+  return out;
+}
+
+/**
+ * 上架包（GAME_RELEASE=1）要齐的东西，缺了停下：隐私政策网址空着时设置里没有「隐私政策」（两个商店都要求 App 内能打开）；
+ * AdMob 的应用 ID、三个广告位空着、格式不对、还是 Google 的示例 / 测试的、不是同一个账号的，就没有收入；
+ * 还有上面每个游戏都要带的几样。只是打一个上架配置的包来验证、不传商店时，带 GAME_ALLOW_INCOMPLETE=1
+ */
+if (release && (target === 'android' || target === 'ios')) {
+  const missing = [];
+  if (!/^https:\/\/\S+$/.test(game.privacyPolicy ?? '')) missing.push('privacyPolicy（隐私政策网址）没填');
+  // 试玩包的开关（金币加满、所有关都能点）不能带上架
+  if (JSON.parse(readFileSync(join(CLIENT, 'assets/resources/config/game_ui.json'), 'utf8')).playtest) missing.push('client/assets/resources/config/game_ui.json 的 playtest 还开着（试玩包的开关，上架前改成 false）');
+  missing.push(...essentialProblems(target));
+  const msg = `上架包还缺：\n  ${missing.join('\n  ')}`;
+  if (missing.length && process.env.GAME_ALLOW_INCOMPLETE !== '1') throw new Error(`${msg}\n只是打包验证、不传商店：前面加 GAME_ALLOW_INCOMPLETE=1`);
+  if (missing.length) console.log(`! ${msg}\n! 这个包只能自己验证，不要传商店`);
+}
+
+/**
+ * 云存档（docs/10 第 5.2 节），每个游戏都开：iOS 是 iCloud 键值存储（ios.cloudSave 写 true），
  * Android 是 Play 游戏服务的「已保存的游戏」（android.playGamesProjectId 填项目 ID，空着就不带 SDK）
  */
 const gamesId = String(game.android.playGamesProjectId ?? '').trim();
@@ -137,8 +211,10 @@ write(
     adsEnabled: adsOn,
     // 设置里「隐私政策」打开的网页
     privacyPolicy: game.privacyPolicy ?? '',
-    // 难度调试页（设置里的入口）开不开：测试包开着，上架前关掉
+    // 难度调试页（测试模式里的入口）开不开；上架包不管它，一律没有（下面的 release）
     levelLab: game.levelLab !== false,
+    // 上架包（IPA、AAB）：没有测试模式、难度调试页、机器人代打、广告测试（Boot.ts）
+    release,
     ads: { ios: units('ios'), android: units('android'), wechat: game.ads.wechat },
     // 哪几端开了云存档：没开的不用每次写存档都把整份传给原生
     cloudSave: cloud,

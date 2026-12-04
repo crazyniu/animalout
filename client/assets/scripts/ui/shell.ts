@@ -311,6 +311,15 @@ export class Shell {
     return this.current?.name ?? '';
   }
 
+  /** 这一页建好了、现在没开着：丢掉，下次进时重建（入口有没有是建页面时定的，比如商店价钱后来才查到） */
+  stale(name: string): void {
+    if (this.current?.name === name) return;
+    const p = this.built.get(name);
+    if (!p) return;
+    p.node.destroy();
+    this.built.delete(name);
+  }
+
   /** 切页面。主页是根，别的页面进历史，返回键回到上一页；回到主页历史清空 */
   go(name: string, arg?: unknown): void {
     this.open(name, arg, true);

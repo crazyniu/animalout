@@ -4,6 +4,7 @@ import { Color, Font, Label, Node, Sprite, Vec3, tween, UITransform } from 'cc';
 import type { CardResult, Prize } from '../core/meta/save';
 import type { AdResult } from '../platform/platformBase';
 import * as Cards from '../core/meta/cards';
+import * as Iap from '../core/meta/iap';
 import * as Lives from '../core/meta/lives';
 import * as Meta from '../core/meta/meta';
 import * as Tasks from '../core/meta/tasks';
@@ -11,6 +12,7 @@ import { App } from '../services/app';
 import { buzz, applySettings, sfx } from '../services/audio';
 import { adNow, now, today } from '../services/clock';
 import * as fx from './fx';
+import { noAdsIcon } from './noAds';
 import { LANGUAGE_NAMES, language, setLanguage, tr } from './i18n';
 import { at, box, Btn, button, COLOR, DARK_INK, fit, fmt, hex, img, INK, onTap, opacity, setImg, setInk, slice, text, textWidth, twoLines } from './kit';
 
@@ -20,6 +22,7 @@ import { openPopup, Popup } from './popup';
 import { fontFor, uiFont, useFont } from './res';
 import { Screen } from './screen';
 import { ui } from './shell';
+import { hideBanner } from './banner';
 import { lab } from '../devtools/levelLab';
 import * as TestMode from '../devtools/testMode';
 
@@ -30,7 +33,7 @@ export function adsOn(): boolean {
   return App.platform.hasCapability('ads') && App.platform.adsAvailable();
 }
 
-/** 记一笔广告的统计。测试模式（上架包里手动试关，用的是临时存档）、机器人代打不记，不混进真实玩家的数（docs/05 第 7 节） */
+/** 记一笔广告的统计。测试模式（测试包里手动试关，用的是临时存档）、机器人代打不记，不混进真实玩家的数（docs/05 第 7 节） */
 export function trackAd(event: string, params: Record<string, string | number | boolean>): void {
   if (App.save.inSandbox || App.flags.autoplay || TestMode.isOn()) return;
   App.platform.track(event, params);
@@ -133,6 +136,11 @@ export function skillIcon(id: string): string {
   return `icon/skill_${id}`;
 }
 
+/** 一组奖品里有多少金币（奖励弹窗的「双倍」按这个数再发一份） */
+export function prizeCoins(prizes: readonly Prize[]): number {
+  return prizes.reduce((a, p) => a + (p.kind === 'coin' ? (p.amount ?? 0) : 0), 0);
+}
+
 export function prizeItems(prizes: Prize[]): PrizeItem[] {
   const out: PrizeItem[] = [];
   for (const p of prizes) {
@@ -208,19 +216,36 @@ export function prizeCell(parent: Node, it: PrizeItem, s = 110): Node {
   return n;
 }
 
-/** 恭喜获得（一个奖品大图）或一组奖品（十连、宝箱）。extra：签到等场景多一个看广告翻倍按钮 */
+/** 恭喜获得（一个奖品大图）或一组奖品（十连、宝箱）。有翻倍按钮时和「领取」并排：领取在左、小一点，双倍在右、大而亮 */
 export function rewardPopup(
   items: PrizeItem[],
   // double：看广告翻倍的按钮。onTap 看广告并发奖，成功返回 true 才关掉这个弹窗、再接 after；
   // 没看完、广告失败时弹窗留着，可以再点（先关弹窗再看广告的话，失败了当天就没处翻倍了）
-  o: { title?: string; onClose?: () => void; double?: { label: string; onTap: () => Promise<boolean>; after?: () => void } } = {},
+  // coins：这次发了多少金币。大于 0、广告能看、又没有自己的 double 时自动带「双倍」：看完广告再发一份同样多的金币
+  // （所有得金币的地方都要有双倍，docs/01）
+  o: { title?: string; onClose?: () => void; double?: { label: string; onTap: () => Promise<boolean>; after?: () => void }; coins?: number } = {},
 ): Popup {
+  const bonus = o.coins ?? 0;
+  if (!o.double && bonus > 0 && offerAd('rv_double_coin')) {
+    o = {
+      ...o,
+      double: {
+        label: tr('UI_CLAIM_DOUBLE'),
+        onTap: async () => {
+          if (!(await watchAd('rv_double_coin'))) return false;
+          const got = Meta.doubleCoins(App.save.data, bonus);
+          App.save.write();
+          ui.toast(`+${got}`);
+          return true;
+        },
+      },
+    };
+  }
   const many = items.length > 1;
   const cols = items.length <= 4 ? items.length : 5;
   const rows = Math.ceil(items.length / cols);
   // 标题放在弹窗统一的标题栏里；内容区自上而下：奖品 → 名称数量 → 按钮
-  const dbl = o.double ? 115 : 0;
-  const h = many ? 64 + rows * 196 + 32 + 110 + 32 + dbl : 480 + dbl;
+  const h = many ? 64 + rows * 196 + 32 + 110 + 32 : 480;
   const p = openPopup({ w: 640, h, title: o.title ?? tr('H_CONGRATS'), noClose: true, onClose: o.onClose });
   if (!many && items[0]) {
     const iy = h / 2 - 32 - 110;
@@ -246,17 +271,20 @@ export function rewardPopup(
       fx.popIn(cell, 0.1 + i * 0.07, 0.25);
     });
   }
-  let y = -h / 2 + 32 + 55;
-  const take = button(p.body, { color: 'green', w: 420, h: 110, label: tr('UI_CLAIM'), fontSize: 48, onTap: () => p.close() });
-  at(take.node, 0, y);
-  if (o.double) {
-    y += 115;
+  const y = -h / 2 + 32 + 55;
+  if (!o.double) {
+    const take = button(p.body, { color: 'green', w: 420, h: 110, label: tr('UI_CLAIM'), fontSize: 48, onTap: () => p.close() });
+    at(take.node, 0, y);
+  } else {
     const d = o.double;
+    const take = button(p.body, { color: 'green', w: 210, h: 96, label: tr('UI_CLAIM'), fontSize: 38, onTap: () => p.close() });
+    at(take.node, -175, y);
     const db = button(p.body, {
       color: 'yellow',
-      w: 400,
-      h: 96,
+      w: 320,
+      h: 118,
       label: d.label,
+      fontSize: 48,
       icon: 'kit/ic_video',
       onTap: async () => {
         if (!(await d.onTap())) return;
@@ -264,10 +292,118 @@ export function rewardPopup(
         d.after?.();
       },
     });
-    at(db.node, 0, y);
+    at(db.node, 110, y);
+    fx.breathe(db.node, 0.04, 1.1);
   }
   sfx('chest');
   return p;
+}
+
+// ---------------------------------------------------------------- 充值和去广告
+
+/** 这一版能不能充值：平台接了付款（商店查到价钱了），或者是试玩包（不真付款，直接到账，看流程用） */
+export function storeOpen(): boolean {
+  return Iap.products(App.config.eco).length > 0 && (App.platform.hasCapability('iap') || App.config.ui.playtest === true);
+}
+
+/** 试玩包里商店还没连上（后台没建商品）：不真付款，直接到账 */
+export function storeTest(): boolean {
+  return App.config.ui.playtest === true && !App.platform.hasCapability('iap');
+}
+
+/** 这件写什么价钱：商店查到的当地价钱；试玩包里商店还没连上写默认价；都没有是空（不摆出来卖） */
+export function priceOf(p: Iap.IapProduct): string {
+  return App.platform.iapPrice(p.id) || (storeTest() ? p.price : '');
+}
+
+/** 现在摆出来卖的：没买过的（礼包只卖一次、去广告买过就没了），而且有价钱 */
+export function onSale(): Iap.IapProduct[] {
+  return storeOpen() ? Iap.forSale(App.save.data, App.config.eco).filter((p) => priceOf(p) !== '') : [];
+}
+
+/** 现在能卖的「去广告」；这一版没有广告、买过了、没查到价钱时是 undefined */
+export function noAdsOffer(): Iap.IapProduct | undefined {
+  return App.platform.hasCapability('ads') ? onSale().find((p) => p.noAds) : undefined;
+}
+
+/** 有没有「恢复购买」这回事：能充值，而且卖着买断的商品（去广告） */
+export function canRestorePurchases(): boolean {
+  return storeOpen() && Iap.products(App.config.eco).some((p) => p.noAds);
+}
+
+/** 去广告的说明（主页右边的入口）：去掉什么、什么照旧，价钱按钮，下面恢复购买 */
+export function noAdsPopup(): void {
+  const product = noAdsOffer();
+  if (!product) return;
+  const p = openPopup({ w: 600, h: 640, title: tr('NOADS_TITLE') });
+  const icon = noAdsIcon(p.body, 170);
+  at(icon, 0, 150);
+  fx.popIn(icon, 0.1, 0.3);
+  ['NOADS_LINE1', 'NOADS_LINE2'].forEach((key, i) => {
+    const l = text(p.body, tr(key), 32);
+    at(l.node, 0, 6 - i * 52);
+    fit(l, 520, 32, 18);
+  });
+  const buy = button(p.body, {
+    color: 'green',
+    w: 420,
+    h: 110,
+    label: priceOf(product),
+    fontSize: 46,
+    onTap: async () => {
+      if (await buyProduct(product)) p.close();
+    },
+  });
+  at(buy.node, 0, -136);
+  const restore = button(p.body, { color: 'blue', w: 420, h: 80, label: tr('STORE_RESTORE'), fontSize: 28, onTap: () => (p.close(), void restorePurchases()) });
+  at(restore.node, 0, -244);
+}
+
+/** 付款窗开着（连点两下不弹两次） */
+let paying = false;
+
+/** 走一遍付款：提示语在这里出，返回买到了没有。发货在 Boot 里 iapStart 的回调（只有那一处） */
+export async function buyProduct(p: Iap.IapProduct): Promise<boolean> {
+  if (paying) return false;
+  paying = true;
+  const test = storeTest();
+  let r: string;
+  if (test) {
+    // 试玩包、商店里还没有商品：不真付款，直接到账
+    Iap.grant(App.save.data, App.config.eco, p.id);
+    App.save.write();
+    if (p.noAds) hideBanner();
+    r = 'ok';
+  } else {
+    ui.busy(true);
+    r = await App.platform.purchase(p.id).catch(() => 'fail');
+    ui.busy(false);
+  }
+  paying = false;
+  App.platform.track('iap_result', { product: p.id, result: r, test });
+  if (r === 'cancel') return false;
+  if (r !== 'ok') {
+    ui.toast(tr(r === 'pending' ? 'STORE_PENDING' : 'STORE_FAIL'));
+    return false;
+  }
+  sfx('coins');
+  ui.toast(tr(test ? 'STORE_TEST' : p.noAds ? 'NOADS_DONE' : 'STORE_DONE'));
+  ui.refresh();
+  return true;
+}
+
+/** 恢复购买（换机、重装后找回去广告；苹果审核要求有这个按钮） */
+export async function restorePurchases(): Promise<void> {
+  if (paying) return;
+  paying = true;
+  ui.busy(true);
+  const ok = await App.platform.restorePurchases().catch(() => false);
+  ui.busy(false);
+  paying = false;
+  const has = App.save.data.noAds;
+  App.platform.track('iap_restore', { ok, found: has });
+  ui.toast(tr(has ? 'STORE_RESTORED' : ok ? 'STORE_RESTORE_NONE' : 'STORE_RESTORE_FAIL'));
+  ui.refresh();
 }
 
 // ---------------------------------------------------------------- 金币不足
@@ -600,11 +736,12 @@ export const PAUSE_H = 528;
 
 export function settingsPopup(mode: 'home' | 'pause', o: { onHome?: () => void; onRetry?: () => void; onClose?: () => void } = {}): void {
   const s = App.save.data;
-  // 测试用的按钮（广告测试、难度调试 · 机器人代打）只在测试模式里出（devtools/testMode.ts：设置标题 10 秒内连点 10 下，上架包也能开）
+  // 测试用的按钮（广告测试、难度调试 · 机器人代打）只在测试模式里出（devtools/testMode.ts：设置标题 10 秒内连点 10 下，上架包没有）
   const test = mode === 'home' && TestMode.isOn();
   const adTest = test && App.platform.hasCapability('ad_test');
   const labOn = test && lab.enabled;
-  const extra = (adTest ? 112 : 0) + (App.platform.hasCapability('privacy_options') ? 112 : 0) + (App.platform.hasCapability('privacy_policy') ? 112 : 0) + (labOn ? 112 : 0);
+  const restore = mode === 'home' && canRestorePurchases();
+  const extra = (restore ? 112 : 0) + (adTest ? 112 : 0) + (App.platform.hasCapability('privacy_options') ? 112 : 0) + (App.platform.hasCapability('privacy_policy') ? 112 : 0) + (labOn ? 112 : 0);
   const h = mode === 'pause' ? PAUSE_H : 512 + extra;
   const p = openPopup({ w: 620, h, title: tr(mode === 'pause' ? 'PAUSE_TITLE' : 'UI_SETTINGS'), onClose: o.onClose });
   // 隐藏入口：标题「设置」10 秒内连点 10 下打开测试模式（再连点 10 下关上），重开设置就出（或收起）测试按钮，不弹任何字。点着没声音、不缩放，看不出能点
@@ -688,6 +825,12 @@ export function settingsPopup(mode: 'home' | 'pause', o: { onHome?: () => void; 
       onTap(row, () => languagePopup());
     }
     y -= 96 + 16;
+    // 恢复购买：卖着买断的商品（去广告）就要有（苹果 3.1.1）
+    if (restore) {
+      const b = button(p.body, { color: 'blue', w: 556, h: 88, label: tr('STORE_RESTORE'), fontSize: 32, onTap: () => (p.close(), void restorePurchases()) });
+      at(b.node, 0, y - 8);
+      y -= 112;
+    }
     // 隐私政策：不管有没有广告都要能打开（苹果 5.1.1、Google Play 用户数据政策，docs/06 第 1 节）
     if (App.platform.hasCapability('privacy_policy')) {
       const b = button(p.body, { color: 'blue', w: 556, h: 88, label: tr('UI_PRIVACY_POLICY'), fontSize: 32, onTap: () => App.platform.openPrivacyPolicy() });

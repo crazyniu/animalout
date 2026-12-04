@@ -8,9 +8,20 @@ import * as Cards from './cards';
 import * as Daily from './daily';
 import * as Tasks from './tasks';
 import type { Prize, SaveData } from './save';
+import * as Wallet from './wallet';
 
 export function fresh(): SaveData['challenge'] {
-  return { wonDay: -1, streak: 0, tryDay: -1, tries: 0, adDay: -1 };
+  return { wonDay: -1, streak: 0, tryDay: -1, tries: 0, adDay: -1, level: 0 };
+}
+
+/**
+ * 今天打哪一关：今天进过了就是进的那一关；还没进过按进度挑（levelFor）。
+ * 一天一关：levelFor 跟着进度走，当天主线又往前打了几关候选就变了，原来输了一次、花金币重试的会换成另一关
+ */
+export function todayLevel(save: SaveData, day: number, cycle: number, levelCount: number): number {
+  const c = save.challenge;
+  if (c.tryDay === day && c.level > 0 && c.level <= levelCount) return c.level;
+  return levelFor(day, save.level, cycle, levelCount);
 }
 
 /**
@@ -73,18 +84,19 @@ export function adPaid(save: SaveData, day: number): boolean {
   return save.challenge.adDay === day;
 }
 
-/** 进场。pay: "free"（当天第一次）、"ad"（界面已看完广告）、"coins"。进不了返回 false */
-export function enter(save: SaveData, eco: EconomyConfig, day: number, pay: 'free' | 'ad' | 'coins'): boolean {
+/** 进场。pay: "free"（当天第一次）、"ad"（界面已看完广告）、"coins"；level 是进的哪一关，记下来当天就定了（todayLevel）。进不了返回 false */
+export function enter(save: SaveData, eco: EconomyConfig, day: number, pay: 'free' | 'ad' | 'coins', level = 0): boolean {
   if (wonToday(save, day)) return false;
   if (pay === 'free' && !isFree(save, day)) return false;
   if (pay === 'coins') {
     const price = eco.dailyChallenge.retryCoins;
     if (save.coins < price) return false;
-    save.coins -= price;
+    Wallet.spendCoins(save, price);
   }
   const c = save.challenge;
   c.tries = tries(save, day) + 1;
   c.tryDay = day;
+  if (level > 0) c.level = level;
   if (pay === 'ad') c.adDay = -1;
   return true;
 }

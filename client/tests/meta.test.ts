@@ -120,8 +120,8 @@ describe('结算与进度', () => {
     assert.equal(Meta.shouldShowInterstitial(s, a, 12, 1050), false, '至少隔 90 秒');
     Meta.markRewarded(s, 1990);
     assert.equal(Meta.shouldShowInterstitial(s, a, 12, 2000), false, '刚看完激励视频');
-    assert.equal(Meta.shouldShowBanner(a, 5), false);
-    assert.equal(Meta.shouldShowBanner(a, 6), true);
+    assert.equal(Meta.shouldShowBanner(s, a, 5), false);
+    assert.equal(Meta.shouldShowBanner(s, a, 6), true);
   });
 });
 
@@ -242,6 +242,10 @@ describe('签到、转盘、任务、宝箱、星级、收藏、每日挑战', (
 
   it('转盘概率加起来 100%', () => {
     const sum = Wheel.odds(ECO).reduce((a, o) => a + o.percent, 0);
+    const pity = Wheel.pityOdds(ECO);
+    assert.ok(pity.length > 0);
+    assert.ok(pity.every((o) => o.rarity === 'epic' || o.rarity === 'legend'));
+    assert.ok(Math.abs(pity.reduce((a, o) => a + o.percent, 0) - 100) < 0.001);
     assert.ok(Math.abs(sum - 100) < 0.01);
   });
 
@@ -296,6 +300,16 @@ describe('签到、转盘、任务、宝箱、星级、收藏、每日挑战', (
     assert.ok(DailyChallenge.canStartFree(s, DAY));
     DailyChallenge.enter(s, ECO, DAY, 'free');
     assert.equal(DailyChallenge.isFree(s, DAY), false);
+  });
+
+  it('每日挑战：当天进过就定了是哪一关，主线往前打了也不换', () => {
+    const s = fresh(ECO, 30);
+    const step = ECO.dailyChallenge.levelStep;
+    const first = DailyChallenge.todayLevel(s, DAY, step, 200);
+    DailyChallenge.enter(s, ECO, DAY, 'free', first);
+    s.level = 120;
+    assert.equal(DailyChallenge.todayLevel(s, DAY, step, 200), first);
+    assert.equal(DailyChallenge.todayLevel(s, DAY + 1, step, 200), DailyChallenge.levelFor(DAY + 1, 120, step, 200));
   });
 
   it('每日挑战：看完的重试广告记在存档里，进成关才用掉，只当天有效', () => {

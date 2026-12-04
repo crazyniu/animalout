@@ -36,12 +36,12 @@ export function bannerBusy(on: boolean): void {
 
 /** 后台拉好：开局时调，前几关不出横幅就不拉 */
 export function loadBanner(level: number): void {
-  if (Meta.shouldShowBanner(App.config.ads, level) && App.platform.bannerSpace() <= 0) App.platform.loadBanner();
+  if (Meta.shouldShowBanner(App.save.data, App.config.ads, level) && App.platform.bannerSpace() <= 0) App.platform.loadBanner();
 }
 
 /** 这一关的横幅要占到多高（它的上沿，屏幕坐标 y）；前几关、没拉到返回 null（顺手在后台拉） */
 export function bannerTop(level: number): number | null {
-  if (!Meta.shouldShowBanner(App.config.ads, level)) return null;
+  if (!Meta.shouldShowBanner(App.save.data, App.config.ads, level)) return null;
   const part = App.platform.bannerSpace();
   if (part <= 0) {
     App.platform.loadBanner();

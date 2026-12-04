@@ -44,8 +44,8 @@
     "team": "",
     "_teamComment": "TODO：Apple 开发者账号的 Team ID（Xcode → Settings → Accounts 能看到），不填打不了真机包和 IPA",
     "minVersion": "15.0",
-    "cloudSave": false,
-    "_cloudSaveComment": "云存档（iCloud 键值存储，docs/10 第 5.2 节）：true = 打开，App ID 要带 iCloud 能力（自动签名时 Xcode 自己打开）。默认关着",
+    "cloudSave": true,
+    "_cloudSaveComment": "云存档（iCloud 键值存储，docs/10 第 5.2 节）：每个游戏都带，App ID 要有 iCloud 能力（自动签名时 Xcode 自己打开）",
     "admobAppId": "ca-app-pub-3940256099942544~1458002511",
     "_admobComment": "TODO：上架前换成 AdMob 后台建的 iOS 应用 ID（现在是 Google 官方的示例应用 ID）",
     "trackingText": {
@@ -70,7 +70,7 @@
     "admobAppId": "ca-app-pub-3940256099942544~3347511713",
     "_admobComment": "TODO：上架前换成 AdMob 后台建的 Android 应用 ID（现在是 Google 官方的示例应用 ID）",
     "playGamesProjectId": "",
-    "_playGamesComment": "云存档（Play 游戏服务的「已保存的游戏」，docs/10 第 5.2 节）：填 Play 管理中心 → 发展 → Play 游戏服务 → 设置与管理 → 配置 里的项目 ID（一串数字）就打开。空着 = 不带 Play 游戏服务、没有云存档，只有系统的自动备份"
+    "_playGamesComment": "云存档（Play 游戏服务的「已保存的游戏」，docs/10 第 5.2 节）：填 Play 管理中心 → 发展 → Play 游戏服务 → 设置与管理 → 配置 里的项目 ID（一串数字）就打开。每个游戏都要建、要填（上架包不填打不出来）。空着时的测试包不带 Play 游戏服务、没有云存档，只有系统的自动备份"
   },
   "wechat": {
     "_comment": "TODO：appid 是微信小游戏后台的 AppID；cloudEnv 是云开发环境 ID；remoteUrl 是静态网站托管的域名（资源放网上，安装包只能 4 MB）。都空着时资源留在包里，只能在开发者工具的模拟器里跑（docs/10 第 4 节）",
@@ -82,10 +82,17 @@
   "_privacyPolicyComment": "TODO：隐私政策网页地址：商店后台填的也是这个，App 设置里的「隐私政策」打开它（苹果、Google Play 都要求 App 内能打开）",
   "firebase": {
     "_comment": "Firebase：统计（Analytics）+ 崩溃报告（Crashlytics），只有 iOS、Android（微信用不了）。enabled 为 true，再把 Firebase 控制台下载的 google-services.json、GoogleService-Info.plist 放进仓库根目录的 firebase/（不进仓库），打包时就编进去；哪个平台的文件没放，那个平台就不带。见 docs/10 第 5.1 节",
-    "enabled": false
+    "enabled": true
+  },
+  "optOut": {
+    "_comment": "每个游戏上架时必须带广告、统计、云存档、内购和付费去广告，缺了上架包打不出来（docs/00「每个游戏都要带的」）。主人决定这一款不带哪一样，在对应那项写原因；空着 = 要带",
+    "ads": "",
+    "analytics": "",
+    "cloudSave": "",
+    "iap": ""
   },
   "levelLab": true,
-  "_levelLabComment": "难度调试页：只在开发版出现（编辑器预览、./run.sh 的调试构建），打包的版本自动不出；写 false 连开发版也不出",
+  "_levelLabComment": "难度调试页（测试模式里的入口）：上架包（IPA、AAB）里连测试模式一起没有；写 false 别的包也不出",
   "ads": {
     "_comment": "enabled：广告总开关。false = 三端都没有广告：看广告的入口全部隐藏，iOS / Android 不把广告 SDK 打进包。ios / android 是 AdMob 后台建的真实广告位，只有上架包（IPA、AAB）用；其它包用 test 里 Google 官方的测试广告位。现在 ios / android 填的也是测试 ID——TODO：上架前换成自己的。微信只用微信官方的流量主广告位，空着 = 没有广告",
     "enabled": true,

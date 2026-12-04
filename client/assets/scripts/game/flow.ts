@@ -79,7 +79,7 @@ export function startDaily(pay?: 'ad' | 'coins'): void {
   const day = today();
   // 昨天的重试页开着过了零点：今天的第一局本来免费，不扣金币、不算看广告的那次
   if (pay && DailyChallenge.canStartFree(s, day)) pay = undefined;
-  const level = DailyChallenge.levelFor(day, s.level, eco.dailyChallenge.levelStep, App.config.levelCount);
+  const level = DailyChallenge.todayLevel(s, day, eco.dailyChallenge.levelStep, App.config.levelCount);
   ui.go('game', { level, daily: true, day, pay });
 }
 
@@ -102,7 +102,7 @@ export function payDaily(g: GamePage): boolean {
   if (!g.arg.daily || !g.arg.pay) return true;
   const s = App.save.data;
   const day = dailyDay(g);
-  if (!DailyChallenge.enter(s, App.config.eco, day, g.arg.pay)) {
+  if (!DailyChallenge.enter(s, App.config.eco, day, g.arg.pay, g.arg.level)) {
     ui.go('daily');
     return false;
   }
@@ -189,7 +189,7 @@ export function onFirstMove(g: GamePage): void {
   const s = App.save.data;
   const day = dailyDay(g);
   if (DailyChallenge.isFree(s, day)) {
-    DailyChallenge.enter(s, App.config.eco, day, 'free');
+    DailyChallenge.enter(s, App.config.eco, day, 'free', g.arg.level);
     App.save.write();
   }
 }
@@ -541,20 +541,22 @@ export interface WinData {
   stars: Stars.StarResult;
 }
 
-export function win(g: GamePage): void {
-  if (g.arg.demo) {
-    demoDone(g, g.arg.demo === 'route' ? `电脑按路线过了：${g.demoStep} 步，没用道具` : `正常打法这局过了（${g.demoStep} 步）`);
-    return;
-  }
+/**
+ * 过关分两步：最后一步一落定就结算、写存档，欢呼演完才换页（调返回的函数）。
+ * 结算放在动画后面的话，欢呼那一两秒里划掉游戏，这一关白打
+ */
+export function settleWin(g: GamePage): () => void {
+  if (g.arg.demo) return () => demoDone(g, g.arg.demo === 'route' ? `电脑按路线过了：${g.demoStep} 步，没用道具` : `正常打法这局过了（${g.demoStep} 步）`);
   endRun(g, 'win');
   const s = App.save.data;
   const eco = App.config.eco;
   if (g.arg.daily) {
     const r = DailyChallenge.win(s, eco, App.config.cards, dailyDay(g), now(), rng, g.combo.coins, today());
     App.save.write();
-    sfx('win');
-    ui.go('daily', { won: r });
-    return;
+    return () => {
+      sfx('win');
+      ui.go('daily', { won: r });
+    };
   }
   const result = Settle.win(s, eco, {
     level: g.arg.level,
@@ -575,8 +577,7 @@ export function win(g: GamePage): void {
   const cards = [...pendingCards];
   pendingCards.length = 0;
   if (chest?.card) cards.push(chest.card);
-  closeAllPopups();
-  ui.go('result', {
+  const data: WinData = {
     level: g.arg.level,
     result,
     chest,
@@ -585,7 +586,11 @@ export function win(g: GamePage): void {
     best: g.combo.best,
     challenge: g.lv.kind !== 'normal',
     stars,
-  } satisfies WinData);
+  };
+  return () => {
+    closeAllPopups();
+    ui.go('result', data);
+  };
 }
 
 /**
