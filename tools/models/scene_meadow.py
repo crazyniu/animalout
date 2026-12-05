@@ -1,7 +1,7 @@
 """Build the static meadow GLB and the portraits from the live game camera."""
 import argparse
 import json
-from math import radians
+from math import radians, sin
 from pathlib import Path
 import struct
 import subprocess
@@ -11,12 +11,13 @@ from tempfile import TemporaryDirectory
 import bpy
 import numpy as np
 import OpenImageIO as oiio
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from catalog import ASSETS,MODELS,ROOT
 from farmhouse import make_farmhouse
 from farm_props import fence_run,lily_pad,shore_stone
+from game_camera import lean
 from geometry import empty
 from meadow_bake import (apply_unlit,bake,cow_collection,daylight_camera,herd_render,join_meshes,
                          layout,map_chart,select,sun_vector)
@@ -43,6 +44,13 @@ def scenery(w,h,placements,fences):
         obj.scale = (s,)*3
         obj.rotation_euler.z = radians(rotation)
         family = name.split("_")[0]
+        if family in ("tree","pine"):
+            # 按位置往屏幕上方仰（game_camera.lean），往下沉一点免得树干背面翘起来
+            (ux,uy),angle = lean(w,h,x,y)
+            obj.rotation_mode = "QUATERNION"
+            obj.rotation_quaternion = (Quaternion((-uy,ux,0),radians(angle))@
+                                       Quaternion((0,0,1),radians(rotation)))
+            obj.location.z = z-.25*s*sin(radians(angle))
         if family in counts:
             counts[family] += 1
             obj.name = f"sway_{family}_{counts[family]:02d}"

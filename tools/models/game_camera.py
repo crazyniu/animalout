@@ -1,9 +1,13 @@
 """游戏相机的复刻（client/assets/scripts/game/herd/world3d.ts 的 fit / bounds / place），纯 Python。
 整景按这台相机构图、出预览；改了游戏里的取景（TILT、FOV、MARGIN、顶栏底栏高度），这里一起改。
 返回 Blender 坐标（Z 朝上，+Y 是屏幕上方）：相机位置、看向的点。"""
-from math import cos, radians, sin, tan
+from math import atan2, cos, degrees, hypot, radians, sin, tan
 
 ROAD = 1.35
+# 越往屏幕下方相机越接近正上往下看（场地下边 75 度上下），树就只剩个顶。整景里的树和松树按所在位置
+# 往屏幕上方（+Y）仰一点，让每棵看上去都像从 LOOK 度斜看过去（侧面看得到树干和树冠的轮廓）。
+# 只往 +Y 仰、不往两边仰：两侧的树往外仰会更出屏
+LOOK, LEAN_MAX = 52, 25
 TILT = 66
 FOV = 30
 MARGIN = 0.04
@@ -75,6 +79,32 @@ def game_camera(w, h, margin=MARGIN):
             lo = d
     c = _camera(t, hi)
     return (c[0], -c[2], c[1]), (t[0], -t[2], 0.0)
+
+
+def lean(w, h, x, y, margin=MARGIN):
+    """(x, y) 处的树往哪边仰、仰几度：(水平单位向量, 角度)；方向总是 +Y"""
+    c, _ = game_camera(w, h, margin)
+    d = hypot(x - c[0], y - c[1])
+    return (0.0, 1.0), min(max(degrees(atan2(c[2], d)) - LOOK, 0), LEAN_MAX)
+
+
+def projector(w, h, margin=MARGIN):
+    """返回函数：Blender 坐标的点 → 测试机屏幕像素 (x, y)，1080 x 2340，y 朝下"""
+    import numpy as np
+    c, t = game_camera(w, h, margin)
+    C = np.array(c)
+    f = (np.array(t) - C) / np.linalg.norm(np.array(t) - C)
+    r = np.cross(f, [0, 0, 1.0])
+    r /= np.linalg.norm(r)
+    u = np.cross(r, f)
+    tv = tan(radians(FOV) / 2)
+    th = tv * VIS_W / VIS_H
+
+    def project(p):
+        dp = np.asarray(p, float) - C
+        z = dp @ f
+        return (dp @ r / (z * th) + 1) / 2 * 1080, (1 - dp @ u / (z * tv)) / 2 * 2340
+    return project
 
 
 if __name__ == "__main__":
