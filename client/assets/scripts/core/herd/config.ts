@@ -19,6 +19,14 @@ export interface HerdConfig {
   cellsPerSec: number;
   /** 小牛沿路一格格跳，每格多少秒 */
   hopSec: number;
+  /** 连击：放走一只后几秒内再放走算连上 */
+  comboSec: number;
+  /** 开局出「难度提升」横幅的关：关号 → 档（1、2 难，3 很难） */
+  hardLevels: Record<string, number>;
+  /** 过关进度奖励在哪几关 */
+  milestones: number[];
+  /** 到了进度奖励给几个金币（参考游戏给皮肤，皮肤做了以后换掉） */
+  milestoneCoins: number;
 }
 
 /** 第 n 关读哪个关卡文件：做好的打完了从 loopFrom 起循环 */
@@ -26,4 +34,14 @@ export function levelFile(cfg: HerdConfig, n: number): number {
   if (n <= cfg.levels) return n;
   const span = cfg.levels - cfg.loopFrom + 1;
   return cfg.loopFrom + ((n - cfg.levels - 1) % span);
+}
+
+/** 过完第 done 关后的进度条：从上一个奖励关到下一个奖励关走到了哪（done 正好是奖励关时 got 为真） */
+export function milestoneProgress(cfg: HerdConfig, done: number): { have: number; need: number; got: boolean } {
+  let prev = 0;
+  for (const m of cfg.milestones) {
+    if (done <= m) return { have: done - prev, need: m - prev, got: done === m };
+    prev = m;
+  }
+  return { have: 0, need: 0, got: false };
 }

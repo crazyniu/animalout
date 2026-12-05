@@ -269,3 +269,5 @@ HERD_ON,开,ON,開,オン,켜기,An,Oui,Sí,Sim,Sì,Вкл.,Açık,Aktif,চা�
 HERD_OFF,关,OFF,關,オフ,끄기,Aus,Non,No,Não,No,Выкл.,Kapalı,Nonaktif,বন্ধ,Tắt,ปิด,बंद,إيقاف
 HERD_NEXT,下一关,NEXT,下一關,次へ,다음,Weiter,Suivant,Siguiente,Avançar,Avanti,Дальше,İleri,Lanjut,পরেরটা,Màn sau,ด่านต่อไป,अगला,التالي
 HERD_PLAY,开始,PLAY,開始,スタート,시작,Spielen,Jouer,Jugar,Jogar,Gioca,Играть,Oyna,Main,খেলো,Chơi,เล่น,खेलें,العب
+HERD_SOON,敬请期待,Coming soon,,,,,,,,,,,,,,,,
+HERD_SETTINGS,设置,SETTINGS,,,,,,,,,,,,,,,,

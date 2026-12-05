@@ -268,7 +268,9 @@
   "HERD_ON": "开",
   "HERD_OFF": "关",
   "HERD_NEXT": "下一关",
-  "HERD_PLAY": "开始"
+  "HERD_PLAY": "开始",
+  "HERD_SOON": "敬请期待",
+  "HERD_SETTINGS": "设置"
  },
  "en": {
   "ADS_LEFT": "%d left",
@@ -539,7 +541,9 @@
   "HERD_ON": "ON",
   "HERD_OFF": "OFF",
   "HERD_NEXT": "NEXT",
-  "HERD_PLAY": "PLAY"
+  "HERD_PLAY": "PLAY",
+  "HERD_SOON": "Coming soon",
+  "HERD_SETTINGS": "SETTINGS"
  },
  "zh_TW": {
   "ADS_LEFT": "剩 %d 次",
@@ -810,7 +814,9 @@
   "HERD_ON": "開",
   "HERD_OFF": "關",
   "HERD_NEXT": "下一關",
-  "HERD_PLAY": "開始"
+  "HERD_PLAY": "開始",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "ja": {
   "ADS_LEFT": "残り %d 回",
@@ -1081,7 +1087,9 @@
   "HERD_ON": "オン",
   "HERD_OFF": "オフ",
   "HERD_NEXT": "次へ",
-  "HERD_PLAY": "スタート"
+  "HERD_PLAY": "スタート",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "ko": {
   "ADS_LEFT": "%d회 남음",
@@ -1352,7 +1360,9 @@
   "HERD_ON": "켜기",
   "HERD_OFF": "끄기",
   "HERD_NEXT": "다음",
-  "HERD_PLAY": "시작"
+  "HERD_PLAY": "시작",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "de": {
   "ADS_LEFT": "Noch %d",
@@ -1623,7 +1633,9 @@
   "HERD_ON": "An",
   "HERD_OFF": "Aus",
   "HERD_NEXT": "Weiter",
-  "HERD_PLAY": "Spielen"
+  "HERD_PLAY": "Spielen",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "fr": {
   "ADS_LEFT": "Reste %d",
@@ -1894,7 +1906,9 @@
   "HERD_ON": "Oui",
   "HERD_OFF": "Non",
   "HERD_NEXT": "Suivant",
-  "HERD_PLAY": "Jouer"
+  "HERD_PLAY": "Jouer",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "es": {
   "ADS_LEFT": "Quedan %d",
@@ -2165,7 +2179,9 @@
   "HERD_ON": "Sí",
   "HERD_OFF": "No",
   "HERD_NEXT": "Siguiente",
-  "HERD_PLAY": "Jugar"
+  "HERD_PLAY": "Jugar",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "pt": {
   "ADS_LEFT": "Restam %d",
@@ -2436,7 +2452,9 @@
   "HERD_ON": "Sim",
   "HERD_OFF": "Não",
   "HERD_NEXT": "Avançar",
-  "HERD_PLAY": "Jogar"
+  "HERD_PLAY": "Jogar",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "it": {
   "ADS_LEFT": "Ne restano %d",
@@ -2707,7 +2725,9 @@
   "HERD_ON": "Sì",
   "HERD_OFF": "No",
   "HERD_NEXT": "Avanti",
-  "HERD_PLAY": "Gioca"
+  "HERD_PLAY": "Gioca",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "ru": {
   "ADS_LEFT": "Осталось %d",
@@ -2978,7 +2998,9 @@
   "HERD_ON": "Вкл.",
   "HERD_OFF": "Выкл.",
   "HERD_NEXT": "Дальше",
-  "HERD_PLAY": "Играть"
+  "HERD_PLAY": "Играть",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "tr": {
   "ADS_LEFT": "%d hak kaldı",
@@ -3249,7 +3271,9 @@
   "HERD_ON": "Açık",
   "HERD_OFF": "Kapalı",
   "HERD_NEXT": "İleri",
-  "HERD_PLAY": "Oyna"
+  "HERD_PLAY": "Oyna",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "id": {
   "ADS_LEFT": "Sisa %d",
@@ -3520,7 +3544,9 @@
   "HERD_ON": "Aktif",
   "HERD_OFF": "Nonaktif",
   "HERD_NEXT": "Lanjut",
-  "HERD_PLAY": "Main"
+  "HERD_PLAY": "Main",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "bn": {
   "ADS_LEFT": "আর %d বার",
@@ -3791,7 +3817,9 @@
   "HERD_ON": "চালু",
   "HERD_OFF": "বন্ধ",
   "HERD_NEXT": "পরেরটা",
-  "HERD_PLAY": "খেলো"
+  "HERD_PLAY": "খেলো",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "vi": {
   "ADS_LEFT": "Còn %d",
@@ -4062,7 +4090,9 @@
   "HERD_ON": "Bật",
   "HERD_OFF": "Tắt",
   "HERD_NEXT": "Màn sau",
-  "HERD_PLAY": "Chơi"
+  "HERD_PLAY": "Chơi",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "th": {
   "ADS_LEFT": "เหลือ %d",
@@ -4333,7 +4363,9 @@
   "HERD_ON": "เปิด",
   "HERD_OFF": "ปิด",
   "HERD_NEXT": "ด่าน​ต่อ​ไป",
-  "HERD_PLAY": "เล่น"
+  "HERD_PLAY": "เล่น",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "hi": {
   "ADS_LEFT": "%d बाकी",
@@ -4604,7 +4636,9 @@
   "HERD_ON": "चालू",
   "HERD_OFF": "बंद",
   "HERD_NEXT": "अगला",
-  "HERD_PLAY": "खेलें"
+  "HERD_PLAY": "खेलें",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  },
  "ar": {
   "ADS_LEFT": "باقي %d",
@@ -4875,6 +4909,8 @@
   "HERD_ON": "تشغيل",
   "HERD_OFF": "إيقاف",
   "HERD_NEXT": "التالي",
-  "HERD_PLAY": "العب"
+  "HERD_PLAY": "العب",
+  "HERD_SOON": "",
+  "HERD_SETTINGS": ""
  }
 }

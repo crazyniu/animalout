@@ -1,0 +1,1103 @@
+// 出圈玩法的 3D 场景：草地、格子场地、绕场一圈的土路（右上角分出一段通进农舍门口）、农舍和四周景物、牛。
+// 一台斜着往下看的透视相机、一个暖色太阳、平面投影的影子。双指捏合放大缩小、放大后拖动；点一下就是点牛。
+// 只管画、点、按事件播动画；规则在 core/herd/rules.ts。逻辑一点就结算完了，动画各播各的，不挡下一次点击。
+// 模型是 Blender 做的 .glb（resources/models/，tools/models/ 生成）；还没有的先用几何体顶上。
+import {
+  Camera,
+  Color,
+  DirectionalLight,
+  EventTouch,
+  Layers,
+  Material,
+  Mesh,
+  MeshRenderer,
+  Node,
+  Prefab,
+  Quat,
+  Tween,
+  UITransform,
+  Vec2,
+  Vec3,
+  Vec4,
+  director,
+  instantiate,
+  primitives,
+  renderer,
+  resources,
+  tween,
+  utils,
+  view,
+} from 'cc';
+import { Dir, DX, DY, GameEvent, GameState, HerdLevel } from '../../core/herd/rules';
+import { Rng } from '../../core/rng/rng';
+
+/** 环道宽（格） */
+const ROAD = 1.25;
+/** 相机往下斜多少度 */
+const TILT = 52;
+/** 竖直视角 */
+const FOV = 38;
+/** 最多放大几倍 */
+const ZOOM_MAX = 2.4;
+/** 农舍的大小（格）和门离路的距离 */
+const HOUSE_W = 4.5;
+const HOUSE_D = 4;
+const BRANCH = 1.6;
+/** 点到牛身上时，射线和这个高度的平面求交（牛身子大约这么高） */
+const PICK_Y = 0.42;
+/** 手指移动超过这么多像素就不算点 */
+const TAP_SLOP = 12;
+
+const COL = {
+  sky: new Color(166, 222, 112, 255),
+  meadow: new Color(140, 210, 74, 255),
+  cellA: new Color(158, 222, 92, 255),
+  cellB: new Color(146, 214, 80, 255),
+  road: new Color(239, 200, 142, 255),
+  roadEdge: new Color(222, 176, 112, 255),
+  white: new Color(255, 255, 255, 255),
+  black: new Color(46, 46, 54, 255),
+  brown: new Color(217, 130, 43, 255),
+  pink: new Color(255, 156, 176, 255),
+  horn: new Color(255, 236, 180, 255),
+  star: new Color(255, 214, 40, 255),
+  dust: new Color(250, 240, 220, 255),
+};
+
+export interface WorldOpts {
+  /** 跑的速度（格 / 秒）、小牛每跳一格多少秒 */
+  cellsPerSec: number;
+  hopSec: number;
+  /** 场地要躲开的屏幕上沿、下沿（界面设计单位，从屏幕边算） */
+  fitTop: number;
+  fitBottom: number;
+  onTap: (i: number) => void;
+  /** 一只走进农舍门了 */
+  onHome: (i: number) => void;
+  /** 撞上的那一下 */
+  onBump: () => void;
+  /** 手指放大了（引导用） */
+  onZoom?: () => void;
+}
+
+interface View {
+  node: Node;
+  /** 模型（做颠、压扁、歪的那一层） */
+  body: Node;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  dir: Dir;
+  kind: number;
+  skin: number;
+  gone: boolean;
+  moving: number;
+  dizzy: Node | null;
+}
+
+// ---------------------------------------------------------------- 材质、网格
+
+const mats = new Map<string, Material>();
+function mat(c: Color, vertexColor = false): Material {
+  const key = `${c.toHEX()}${vertexColor ? 'v' : ''}`;
+  let m = mats.get(key);
+  if (m) return m;
+  m = new Material();
+  m.initialize({ effectName: 'builtin-standard', defines: vertexColor ? { USE_VERTEX_COLOR: true } : {} });
+  m.setProperty('mainColor', c);
+  m.setProperty('roughness', 0.92);
+  m.setProperty('metallic', 0);
+  mats.set(key, m);
+  return m;
+}
+
+const meshes = new Map<string, Mesh>();
+function prim(key: string, make: () => primitives.IGeometry): Mesh {
+  let m = meshes.get(key);
+  if (!m) {
+    m = utils.MeshUtils.createMesh(make());
+    meshes.set(key, m);
+  }
+  return m;
+}
+
+function part(parent: Node, name: string, mesh: Mesh, c: Color, pos: Vec3, scale = new Vec3(1, 1, 1), shadow = true): Node {
+  const n = new Node(name);
+  n.layer = Layers.Enum.DEFAULT;
+  parent.addChild(n);
+  n.setPosition(pos);
+  n.setScale(scale);
+  const mr = n.addComponent(MeshRenderer);
+  mr.mesh = mesh;
+  mr.material = mat(c);
+  mr.shadowCastingMode = shadow ? MeshRenderer.ShadowCastingMode.ON : MeshRenderer.ShadowCastingMode.OFF;
+  return n;
+}
+
+const SPHERE = (): Mesh => prim('sphere', () => primitives.sphere(0.5, { segments: 14 }));
+const BOX = (): Mesh => prim('box', () => primitives.box({ width: 1, height: 1, length: 1 }));
+const CYL = (): Mesh => prim('cyl', () => primitives.cylinder(0.5, 0.5, 1, { radialSegments: 10 }));
+const CONE = (): Mesh => prim('cone', () => primitives.cone(0.5, 1, { radialSegments: 10 }));
+
+/** 一块平铺的网格：quads 每个四个角（逆时针，从上往下看），各带颜色 */
+function flatMesh(quads: { p: number[]; c: Color }[], y: number): Mesh {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  for (const q of quads) {
+    const base = positions.length / 3;
+    for (let k = 0; k < 4; k++) {
+      positions.push(q.p[k * 2], y, q.p[k * 2 + 1]);
+      normals.push(0, 1, 0);
+      colors.push(q.c.r / 255, q.c.g / 255, q.c.b / 255, 1);
+    }
+    indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+  return utils.MeshUtils.createMesh({ positions, normals, colors, indices });
+}
+
+function flatNode(parent: Node, name: string, mesh: Mesh): Node {
+  const n = new Node(name);
+  n.layer = Layers.Enum.DEFAULT;
+  parent.addChild(n);
+  const mr = n.addComponent(MeshRenderer);
+  mr.mesh = mesh;
+  mr.material = mat(COL.white, true);
+  mr.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF;
+  return n;
+}
+
+function setLayer(n: Node, castShadow: boolean): void {
+  n.layer = Layers.Enum.DEFAULT;
+  for (const mr of n.getComponentsInChildren(MeshRenderer)) {
+    mr.shadowCastingMode = castShadow ? MeshRenderer.ShadowCastingMode.ON : MeshRenderer.ShadowCastingMode.OFF;
+  }
+  for (const c of n.children) setLayer(c, castShadow);
+}
+
+// ---------------------------------------------------------------- 模型
+
+let modelCache: Map<string, Prefab> | null = null;
+/**
+ * 读 resources/models/ 下的全部模型，按 .glb 的文件名取（几个牛模型的根节点都叫 cow，不能按节点名）。
+ * 读不到就是空的，用几何体顶上
+ */
+export function loadModels(): Promise<Map<string, Prefab>> {
+  if (modelCache) return Promise.resolve(modelCache);
+  const infos = resources.getDirWithPath('models', Prefab);
+  const m = new Map<string, Prefab>();
+  return Promise.all(
+    infos.map(
+      (info) =>
+        new Promise<void>((done) => {
+          resources.load(info.path, Prefab, (err: Error | null, p: Prefab) => {
+            // 路径是 models/<文件名>/<子资源>，取文件名那一段
+            if (!err && p) m.set(info.path.split('/')[1] ?? p.name, p);
+            done();
+          });
+        }),
+    ),
+  ).then(() => {
+    modelCache = m;
+    return m;
+  });
+}
+
+const COW_MODEL = ['cow_holstein', 'cow_black', 'cow_brown'];
+
+/** 顶替用的牛：胖身子、大头、粉鼻子，头朝 -Z */
+function placeholderCow(kind: number, skin: number): Node {
+  const root = new Node('cow');
+  const coat = skin === 1 ? COL.black : skin === 2 ? COL.brown : COL.white;
+  const calf = kind === 1;
+  const len = calf ? 0.72 : 1.5;
+  const body = new Node('body');
+  root.addChild(body);
+  part(body, 'trunk', SPHERE(), coat, new Vec3(0, 0.42, calf ? 0.05 : 0.12), new Vec3(0.78, 0.62, len));
+  if (skin === 0) {
+    part(body, 'patch1', SPHERE(), COL.black, new Vec3(0.2, 0.62, 0.3), new Vec3(0.42, 0.3, 0.5));
+    part(body, 'patch2', SPHERE(), COL.black, new Vec3(-0.22, 0.58, -0.2), new Vec3(0.36, 0.28, 0.42));
+  }
+  for (const [lx, lz] of [[-0.22, -0.4], [0.22, -0.4], [-0.22, 0.5], [0.22, 0.5]]) {
+    part(body, 'leg', CYL(), coat, new Vec3(lx, 0.1, lz * (calf ? 0.5 : 1)), new Vec3(0.16, 0.2, 0.16));
+  }
+  const head = new Node('head');
+  root.addChild(head);
+  head.setPosition(0, 0.62, calf ? -0.34 : -0.72);
+  part(head, 'skull', SPHERE(), coat, new Vec3(0, 0, 0), new Vec3(0.56, 0.52, 0.5));
+  part(head, 'muzzle', SPHERE(), COL.pink, new Vec3(0, -0.1, -0.24), new Vec3(0.42, 0.28, 0.22));
+  part(head, 'eyeL', SPHERE(), COL.black, new Vec3(-0.15, 0.08, -0.22), new Vec3(0.08, 0.1, 0.06), false);
+  part(head, 'eyeR', SPHERE(), COL.black, new Vec3(0.15, 0.08, -0.22), new Vec3(0.08, 0.1, 0.06), false);
+  part(head, 'earL', SPHERE(), skin === 0 ? COL.black : coat, new Vec3(-0.32, 0.12, 0.02), new Vec3(0.24, 0.1, 0.14));
+  part(head, 'earR', SPHERE(), skin === 0 ? COL.black : coat, new Vec3(0.32, 0.12, 0.02), new Vec3(0.24, 0.1, 0.14));
+  if (!calf) {
+    part(head, 'hornL', CONE(), COL.horn, new Vec3(-0.16, 0.3, 0.02), new Vec3(0.1, 0.16, 0.1));
+    part(head, 'hornR', CONE(), COL.horn, new Vec3(0.16, 0.3, 0.02), new Vec3(0.1, 0.16, 0.1));
+  }
+  return root;
+}
+
+// ---------------------------------------------------------------- 场景
+
+export class World3D {
+  readonly root: Node;
+  private camNode: Node;
+  private cam: Camera;
+  private uiCam: Camera | null = null;
+  private units: Node;
+  private fxRoot: Node;
+  private views: View[] = [];
+  private models = new Map<string, Prefab>();
+  private house: Node | null = null;
+  /** 农舍门口（世界坐标）、路分岔进门的那一点（在路中线上） */
+  private door = new Vec3();
+  private fork = new Vec3();
+  /** 相机：看向的点、距离（不放大时）、放大倍数、平移 */
+  private target = new Vec3();
+  private dist = 20;
+  private zoom = 1;
+  private pan = new Vec3();
+  private catcher: Node;
+  private touches = new Map<number, Vec2>();
+  private pinchFrom = 0;
+  private zoomFrom = 1;
+  private dragged = false;
+  private hintTween: Tween<Node> | null = null;
+  private hintView: View | null = null;
+  private rng: Rng;
+
+  constructor(ui: Node, private lv: HerdLevel, private state: () => GameState, private o: WorldOpts) {
+    this.rng = new Rng(lv.id * 7919 + 17);
+    const scene = director.getScene()!;
+    this.root = new Node('world3d');
+    this.root.layer = Layers.Enum.DEFAULT;
+    scene.addChild(this.root);
+
+    // 相机在界面相机之前画；界面相机改成只清深度，3D 画面才露得出来
+    this.camNode = new Node('cam3d');
+    this.root.addChild(this.camNode);
+    this.cam = this.camNode.addComponent(Camera);
+    this.cam.projection = Camera.ProjectionType.PERSPECTIVE;
+    this.cam.fovAxis = Camera.FOVAxis.VERTICAL;
+    this.cam.fov = FOV;
+    this.cam.near = 0.5;
+    this.cam.far = 400;
+    this.cam.priority = -1;
+    this.cam.visibility = Layers.Enum.DEFAULT;
+    this.cam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
+    this.cam.clearColor = COL.sky;
+    this.uiCam = scene.getChildByName('Canvas')?.getChildByName('UICamera')?.getComponent(Camera) ?? null;
+    if (this.uiCam) this.uiCam.clearFlags = Camera.ClearFlag.DEPTH_ONLY;
+
+    // 太阳从屏幕左上照下来（屏幕上方是 -Z），影子落在右下
+    const sun = new Node('sun');
+    this.root.addChild(sun);
+    sun.lookAt(new Vec3(0.55, -1, 0.7));
+    const light = sun.addComponent(DirectionalLight);
+    light.color = new Color(255, 246, 228, 255);
+    const g = scene.globals;
+    g.ambient.skyColor = new Vec4(0.84, 0.92, 1, 1);
+    g.ambient.groundAlbedo = new Vec4(0.6, 0.82, 0.44, 1);
+    g.shadows.enabled = true;
+    g.shadows.type = renderer.scene.ShadowType.Planar;
+    g.shadows.planeDirection = new Vec3(0, 1, 0);
+    g.shadows.planeHeight = 0.02;
+    g.shadows.shadowColor = new Color(40, 96, 20, 96);
+
+    this.units = new Node('units');
+    this.root.addChild(this.units);
+    this.fxRoot = new Node('fx');
+    this.root.addChild(this.fxRoot);
+
+    // 界面最底下一层透明的接手指（道具键这些在它上面，点它们不会点到牛）
+    this.catcher = new Node('touch3d');
+    this.catcher.layer = Layers.Enum.UI_2D;
+    ui.insertChild(this.catcher, 0);
+    this.catcher.addComponent(UITransform).setContentSize(4000, 4000);
+    this.catcher.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
+    this.catcher.on(Node.EventType.TOUCH_MOVE, this.onTouchMove, this);
+    this.catcher.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
+    this.catcher.on(Node.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
+  }
+
+  destroy(): void {
+    this.clearHint();
+    this.catcher.destroy();
+    this.root.destroy();
+    if (this.uiCam?.isValid) this.uiCam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
+  }
+
+  /** 读模型、搭场景、摆牛 */
+  async build(intro: boolean): Promise<void> {
+    this.models = await loadModels();
+    this.ground();
+    this.props();
+    this.fit();
+    this.views = this.lv.units.map((u, i) => {
+      const node = new Node(`u${i}`);
+      this.units.addChild(node);
+      node.setPosition(this.center(u));
+      node.setRotationFromEuler(0, this.yaw(u.dir), 0);
+      const body = this.cowModel(u.kind, u.skin);
+      node.addChild(body);
+      setLayer(node, true);
+      const v: View = { node, body, x: u.x, y: u.y, w: u.w, h: u.h, dir: u.dir, kind: u.kind, skin: u.skin, gone: false, moving: 0, dizzy: null };
+      if (intro) {
+        body.setScale(0.01, 0.01, 0.01);
+        tween(body)
+          .delay(0.05 + ((u.x + u.y) / (this.lv.w + this.lv.h)) * 0.45)
+          .to(0.28, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+          .start();
+      }
+      return v;
+    });
+  }
+
+  private cowModel(kind: number, skin: number): Node {
+    const name = kind === 1 ? 'calf' : COW_MODEL[skin % COW_MODEL.length];
+    const p = this.models.get(name);
+    const n = p ? instantiate(p) : placeholderCow(kind, skin);
+    // 模型的原点在脚下的占地中心，头朝 -Z；小牛占 1×1，普通牛 1×2（按格子缩放，留一点缝）
+    const holder = new Node('model');
+    holder.addChild(n);
+    return holder;
+  }
+
+  // ---------------------------------------------------------------- 地面
+
+  private ground(): void {
+    const { w, h } = this.lv;
+    // 大草地
+    const meadow = flatMesh([{ p: [-60, -60, 60 + w, -60, 60 + w, 60 + h, -60, 60 + h], c: COL.meadow }], 0);
+    flatNode(this.root, 'meadow', meadow);
+    // 场地：两种绿的方格
+    const cells: { p: number[]; c: Color }[] = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) cells.push({ p: [x, y, x + 1, y, x + 1, y + 1, x, y + 1], c: (x + y) % 2 === 0 ? COL.cellA : COL.cellB });
+    }
+    flatNode(this.root, 'paddock', flatMesh(cells, 0.03));
+    // 环道：贴着场地一整圈，外角是圆的；边上颜色深一点
+    flatNode(this.root, 'road', flatMesh(this.roadQuads(), 0.015));
+    // 农舍：在环道右上角外面，门朝下（+Z）对着分岔
+    const doorX = w - 1.2;
+    this.door.set(doorX, 0, -ROAD - BRANCH);
+    this.fork.set(doorX, 0, -ROAD / 2);
+    const branch: { p: number[]; c: Color }[] = [
+      { p: [doorX - 0.75, -ROAD - BRANCH - 0.3, doorX + 0.75, -ROAD - BRANCH - 0.3, doorX + 0.75, -ROAD + 0.05, doorX - 0.75, -ROAD + 0.05], c: COL.road },
+    ];
+    flatNode(this.root, 'branch', flatMesh(branch, 0.016));
+    const hp = this.models.get('farmhouse');
+    const house = hp ? instantiate(hp) : this.placeholderHouse();
+    this.root.addChild(house);
+    // 模型里有个空节点 door 标着门口（tools/models/）；按它对齐，门口正好落在分岔的头上
+    const doorNode = house.getChildByName('door') ?? house.children[0]?.getChildByName('door') ?? null;
+    const dz = doorNode ? doorNode.position.z : HOUSE_D / 2;
+    house.setPosition(doorX, 0, this.door.z - dz);
+    setLayer(house, true);
+    this.house = house;
+  }
+
+  /** 环道：内沿是场地的矩形，外沿是圆角矩形；分三圈上色（两边深、中间浅） */
+  private roadQuads(): { p: number[]; c: Color }[] {
+    const { w, h } = this.lv;
+    const ring = (off: number): number[] => {
+      // 从左上角开始顺时针，每个角 6 段圆弧；off = 离场地边多远
+      const pts: number[] = [];
+      const corners: [number, number, number][] = [
+        [w, 0, -90],
+        [w, h, 0],
+        [0, h, 90],
+        [0, 0, 180],
+      ];
+      for (const [cx, cz, a0] of corners) {
+        for (let k = 0; k <= 6; k++) {
+          const a = ((a0 + (k / 6) * 90) * Math.PI) / 180;
+          pts.push(cx + Math.cos(a) * off, cz + Math.sin(a) * off);
+        }
+      }
+      return pts;
+    };
+    const bands: [number, number, Color][] = [
+      [0, 0.18, COL.roadEdge],
+      [0.18, ROAD - 0.18, COL.road],
+      [ROAD - 0.18, ROAD, COL.roadEdge],
+    ];
+    const out: { p: number[]; c: Color }[] = [];
+    for (const [a, b, c] of bands) {
+      const inner = ring(a);
+      const outer = ring(b);
+      const n = inner.length / 2;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        out.push({ p: [inner[i * 2], inner[i * 2 + 1], inner[j * 2], inner[j * 2 + 1], outer[j * 2], outer[j * 2 + 1], outer[i * 2], outer[i * 2 + 1]], c });
+      }
+    }
+    return out;
+  }
+
+  private placeholderHouse(): Node {
+    const n = new Node('farmhouse');
+    part(n, 'walls', BOX(), new Color(255, 244, 220, 255), new Vec3(0, 1.2, 0), new Vec3(HOUSE_W, 2.4, HOUSE_D));
+    part(n, 'roof', BOX(), new Color(214, 92, 60, 255), new Vec3(0, 2.75, 0), new Vec3(HOUSE_W + 0.4, 0.7, HOUSE_D + 0.4));
+    part(n, 'door', BOX(), new Color(60, 40, 30, 255), new Vec3(0, 0.7, HOUSE_D / 2), new Vec3(1.4, 1.4, 0.1), false);
+    return n;
+  }
+
+  /** 四周的景物：躲开场地、环道、分岔和农舍，摆在相机看得到的地方 */
+  private props(): void {
+    const { w, h } = this.lv;
+    const free = (x: number, z: number, r: number): boolean => {
+      if (x > -ROAD - r - 0.3 && x < w + ROAD + r + 0.3 && z > -ROAD - r - 0.3 && z < h + ROAD + r + 0.3) return false;
+      const hx = this.door.x;
+      const hz = this.door.z - HOUSE_D / 2;
+      if (Math.abs(x - hx) < HOUSE_W / 2 + r + 0.6 && Math.abs(z - hz) < HOUSE_D / 2 + r + 0.6) return false;
+      return true;
+    };
+    const place = (name: string, x: number, z: number, r: number, yaw = 0): void => {
+      if (!free(x, z, r)) return;
+      const p = this.models.get(name);
+      const n = p ? instantiate(p) : this.placeholderProp(name);
+      this.root.addChild(n);
+      n.setPosition(x, 0, z);
+      n.setRotationFromEuler(0, yaw, 0);
+      setLayer(n, true);
+    };
+    const R = this.rng;
+    // 左右两列树
+    for (let z = -3; z < h + 5; z += 2.4) {
+      place(R.randf() < 0.5 ? 'tree_round_a' : 'pine_a', -ROAD - 2.2 - R.randf() * 1.2, z + R.randf(), 1);
+      if (R.randf() < 0.4) place('bush', -ROAD - 1.2, z + 1.2, 0.5);
+      place(R.randf() < 0.5 ? 'tree_round_b' : 'pine_b', w + ROAD + 2.2 + R.randf() * 1.2, z + R.randf(), 1);
+    }
+    // 下面一排栅栏、上面左边一段
+    for (let x = -1; x < w + 1; x += 2.1) place('fence_2m', x + 1, h + ROAD + 1.2, 0.3);
+    for (let x = -1; x < w - 5; x += 2.1) place('fence_2m', x + 1, -ROAD - 1.4, 0.3);
+    // 草垛、水塘、石头、花
+    place('hay_square', this.door.x + HOUSE_W / 2 + 1.2, this.door.z - 1, 0.6, 15);
+    place('hay_square', this.door.x + HOUSE_W / 2 + 1.3, this.door.z + 0.1, 0.6, -10);
+    place('hay_round', -ROAD - 1.4, h + ROAD + 2.6, 0.6);
+    place('pond', -ROAD - 2.6, h + ROAD + 3.2, 1.6);
+    for (let k = 0; k < 14; k++) {
+      const left = R.randf() < 0.5;
+      const x = left ? -ROAD - 0.8 - R.randf() * 3 : w + ROAD + 0.8 + R.randf() * 3;
+      const z = -4 + R.randf() * (h + 9);
+      place(R.randf() < 0.3 ? (R.randf() < 0.5 ? 'rock_a' : 'rock_b') : R.randf() < 0.5 ? 'flowers_white' : 'flowers_pink', x, z, 0.2, R.randf() * 360);
+    }
+  }
+
+  private placeholderProp(name: string): Node {
+    const n = new Node(name);
+    if (name.startsWith('tree') || name === 'bush') {
+      part(n, 'trunk', CYL(), new Color(150, 96, 58, 255), new Vec3(0, 0.4, 0), new Vec3(0.25, 0.8, 0.25));
+      part(n, 'leaves', SPHERE(), new Color(110, 200, 70, 255), new Vec3(0, 1.3, 0), new Vec3(1.5, 1.3, 1.5));
+    } else if (name.startsWith('pine')) {
+      part(n, 'trunk', CYL(), new Color(150, 96, 58, 255), new Vec3(0, 0.3, 0), new Vec3(0.22, 0.6, 0.22));
+      part(n, 'cone1', CONE(), new Color(90, 186, 70, 255), new Vec3(0, 1.0, 0), new Vec3(1.4, 1.2, 1.4));
+      part(n, 'cone2', CONE(), new Color(104, 200, 80, 255), new Vec3(0, 1.7, 0), new Vec3(1.0, 1.0, 1.0));
+    } else if (name.startsWith('fence')) {
+      for (const x of [-0.95, 0, 0.95]) part(n, 'post', BOX(), new Color(176, 116, 64, 255), new Vec3(x, 0.35, 0), new Vec3(0.14, 0.7, 0.14));
+      for (const y of [0.28, 0.55]) part(n, 'rail', BOX(), new Color(196, 136, 80, 255), new Vec3(0, y, 0), new Vec3(2, 0.1, 0.08));
+    } else if (name.startsWith('hay')) {
+      part(n, 'hay', BOX(), new Color(246, 200, 70, 255), new Vec3(0, 0.3, 0), new Vec3(0.9, 0.6, 0.6));
+    } else if (name === 'pond') {
+      part(n, 'water', CYL(), new Color(90, 180, 240, 255), new Vec3(0, 0.02, 0), new Vec3(3, 0.04, 2), false);
+    } else if (name.startsWith('rock')) {
+      part(n, 'rock', SPHERE(), new Color(170, 176, 180, 255), new Vec3(0, 0.1, 0), new Vec3(0.5, 0.3, 0.4));
+    } else {
+      part(n, 'flower', SPHERE(), name.endsWith('pink') ? new Color(255, 160, 200, 255) : COL.white, new Vec3(0, 0.08, 0), new Vec3(0.16, 0.16, 0.16), false);
+    }
+    return n;
+  }
+
+  // ---------------------------------------------------------------- 相机
+
+  /** 相机朝向：斜着往下 TILT 度，看向 target */
+  private place(): void {
+    const t = new Vec3(this.target.x + this.pan.x, 0, this.target.z + this.pan.z);
+    const d = this.dist / this.zoom;
+    const a = (TILT * Math.PI) / 180;
+    this.camNode.setPosition(t.x, d * Math.sin(a), t.z + d * Math.cos(a));
+    this.camNode.lookAt(t);
+  }
+
+  /** 场地（连同环道、农舍顶）放进屏幕上、下界面之间，左右留一点边 */
+  private fit(): void {
+    const { w, h } = this.lv;
+    const pts = [
+      new Vec3(-ROAD, 0, -ROAD),
+      new Vec3(w + ROAD, 0, -ROAD),
+      new Vec3(-ROAD, 0, h + ROAD),
+      new Vec3(w + ROAD, 0, h + ROAD),
+      new Vec3(this.door.x, 3.2, this.door.z - HOUSE_D * 0.6),
+    ];
+    const vis = view.getVisibleSize();
+    const aspect = vis.width / vis.height;
+    const top = 1 - this.o.fitTop / vis.height;
+    const bottom = this.o.fitBottom / vis.height;
+    const margin = 0.03;
+    this.target.set(w / 2, 0, h / 2);
+    let lo = 4;
+    let hi = 200;
+    for (let it = 0; it < 26; it++) {
+      this.dist = (lo + hi) / 2;
+      // 先把框住的范围居中到允许的区域里
+      for (let c = 0; c < 4; c++) {
+        const b = this.bounds(pts, aspect);
+        const dx = (b.minX + b.maxX) / 2 - 0.5;
+        const dy = (b.minY + b.maxY) / 2 - (top + bottom) / 2;
+        this.target.x += dx * this.dist * 0.75 * aspect;
+        this.target.z -= (dy * this.dist * 0.75) / Math.sin((TILT * Math.PI) / 180);
+      }
+      const b = this.bounds(pts, aspect);
+      const fits = b.maxX - b.minX <= 1 - 2 * margin && b.maxY - b.minY <= top - bottom;
+      if (fits) hi = this.dist;
+      else lo = this.dist;
+    }
+    this.dist = hi;
+    this.place();
+  }
+
+  /** 这几个点在屏幕上占的范围（0–1，左下是 0） */
+  private bounds(pts: Vec3[], aspect: number): { minX: number; maxX: number; minY: number; maxY: number } {
+    const a = (TILT * Math.PI) / 180;
+    const t = new Vec3(this.target.x + this.pan.x, 0, this.target.z + this.pan.z);
+    const d = this.dist / this.zoom;
+    const c = new Vec3(t.x, d * Math.sin(a), t.z + d * Math.cos(a));
+    const f = new Vec3();
+    Vec3.subtract(f, t, c);
+    f.normalize();
+    const r = new Vec3();
+    Vec3.cross(r, f, Vec3.UNIT_Y);
+    r.normalize();
+    const u = new Vec3();
+    Vec3.cross(u, r, f);
+    const tanV = Math.tan((FOV * Math.PI) / 360);
+    const tanH = tanV * aspect;
+    let minX = 9;
+    let maxX = -9;
+    let minY = 9;
+    let maxY = -9;
+    const dp = new Vec3();
+    for (const p of pts) {
+      Vec3.subtract(dp, p, c);
+      const z = Vec3.dot(dp, f);
+      const x = (Vec3.dot(dp, r) / (z * tanH) + 1) / 2;
+      const y = (Vec3.dot(dp, u) / (z * tanV) + 1) / 2;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+    return { minX, maxX, minY, maxY };
+  }
+
+  /** 放大后平移不出场地太远 */
+  private clampPan(): void {
+    const k = 1 - 1 / this.zoom;
+    const mx = (this.lv.w / 2 + ROAD) * k + 0.5;
+    const mz = (this.lv.h / 2 + ROAD) * k + 0.5;
+    this.pan.x = Math.max(-mx, Math.min(mx, this.pan.x));
+    this.pan.z = Math.max(-mz, Math.min(mz, this.pan.z));
+  }
+
+  // ---------------------------------------------------------------- 手指
+
+  private onTouchStart(e: EventTouch): void {
+    for (const t of e.getAllTouches()) this.touches.set(t.getID(), t.getLocation());
+    if (this.touches.size === 1) this.dragged = false;
+    if (this.touches.size === 2) {
+      const [a, b] = [...this.touches.values()];
+      this.pinchFrom = Vec2.distance(a, b);
+      this.zoomFrom = this.zoom;
+      this.dragged = true;
+    }
+  }
+
+  private onTouchMove(e: EventTouch): void {
+    const all = e.getAllTouches();
+    if (all.length >= 2) {
+      const a = all[0].getLocation();
+      const b = all[1].getLocation();
+      const dist = Vec2.distance(a, b);
+      if (this.pinchFrom > 0) {
+        const before = this.zoom;
+        this.zoom = Math.max(1, Math.min(ZOOM_MAX, (this.zoomFrom * dist) / this.pinchFrom));
+        if (this.zoom > before + 0.02) this.o.onZoom?.();
+        this.clampPan();
+        this.place();
+      }
+      this.dragged = true;
+      return;
+    }
+    const t = e.touch;
+    if (!t) return;
+    const start = t.getStartLocation();
+    const now = t.getLocation();
+    if (Vec2.distance(start, now) > TAP_SLOP) this.dragged = true;
+    if (this.dragged && this.zoom > 1.02) {
+      // 屏幕上挪一像素，地面上挪多少：按当前距离和视角折算
+      const prev = t.getPreviousLocation();
+      const vis = view.getVisibleSizeInPixel();
+      const perPx = ((2 * Math.tan((FOV * Math.PI) / 360) * (this.dist / this.zoom)) / vis.height);
+      this.pan.x -= (now.x - prev.x) * perPx;
+      this.pan.z += ((now.y - prev.y) * perPx) / Math.sin((TILT * Math.PI) / 180);
+      this.clampPan();
+      this.place();
+    }
+  }
+
+  private onTouchEnd(e: EventTouch): void {
+    const t = e.touch;
+    const wasSingle = this.touches.size <= 1;
+    if (t) this.touches.delete(t.getID());
+    if (this.touches.size < 2) this.pinchFrom = 0;
+    if (!t || !wasSingle || this.dragged) return;
+    const i = this.pick(t.getLocation());
+    if (i >= 0) this.o.onTap(i);
+  }
+
+  /** 屏幕上这一点下面是哪只牛；先在牛身子的高度找，找不到再在地面找 */
+  private pick(p: Vec2): number {
+    const ray = this.cam.screenPointToRay(p.x, p.y);
+    const s = this.state();
+    for (const yy of [PICK_Y, 0.15]) {
+      if (Math.abs(ray.d.y) < 1e-4) continue;
+      const k = (yy - ray.o.y) / ray.d.y;
+      const x = Math.floor(ray.o.x + ray.d.x * k);
+      const z = Math.floor(ray.o.z + ray.d.z * k);
+      if (x < 0 || z < 0 || x >= s.w || z >= s.h) continue;
+      const v = s.grid[z * s.w + x];
+      if (v > 0) return v - 1;
+    }
+    return -1;
+  }
+
+  // ---------------------------------------------------------------- 位置换算
+
+  private center(v: { x: number; y: number; w: number; h: number }): Vec3 {
+    return new Vec3(v.x + v.w / 2, 0, v.y + v.h / 2);
+  }
+
+  /** 朝向 → 绕 Y 转多少度（模型头朝 -Z） */
+  private yaw(d: Dir): number {
+    return [0, -90, 180, 90][d];
+  }
+
+  private yawTo(dx: number, dz: number): number {
+    return (Math.atan2(-dx, -dz) * 180) / Math.PI;
+  }
+
+  /** 世界坐标 → 界面节点 parent 里的坐标（飞金币用） */
+  toUi(world: Vec3, parent: Node): Vec3 {
+    const out = new Vec3();
+    this.cam.convertToUINode(world, parent, out);
+    return out;
+  }
+
+  doorUi(parent: Node): Vec3 {
+    return this.toUi(new Vec3(this.door.x, 1.2, this.door.z), parent);
+  }
+
+  // ---------------------------------------------------------------- 按事件播动画
+
+  /** 按事件播动画，返回这批动画播完要多少秒 */
+  play(events: GameEvent[]): number {
+    let t = 0;
+    let end = 0;
+    let autos = 0;
+    for (const e of events) {
+      if (e.type === 'exit') {
+        const wait = e.auto ? t + 0.12 * ++autos : 0;
+        end = Math.max(end, this.exit(e.unit, wait, e.path));
+        if (!e.auto) t = 0.1;
+      } else if (e.type === 'bump') {
+        t = this.bump(e.unit, e.steps, e.hit);
+        end = Math.max(end, t + 0.3);
+      } else if (e.type === 'refuse') {
+        this.nudge(e.unit);
+      } else if (e.type === 'remove') {
+        end = Math.max(end, this.abduct(e.unit));
+      } else if (e.type === 'flip') {
+        for (const i of e.units) this.flip(i);
+        t = 0.32;
+        end = Math.max(end, 0.35);
+      }
+    }
+    return end;
+  }
+
+  private speed(): number {
+    return this.o.cellsPerSec;
+  }
+
+  /** 走起来：模型上下颠、左右晃 */
+  private walkBob(v: View, sec: number): void {
+    Tween.stopAllByTarget(v.body);
+    const steps = Math.max(1, Math.round(sec / 0.14));
+    tween(v.body)
+      .repeat(steps, tween(v.body).to(0.07, { position: new Vec3(0, 0.08, 0) }, { easing: 'quadOut' }).to(0.07, { position: new Vec3(0, 0, 0) }, { easing: 'quadIn' }))
+      .start();
+  }
+
+  /** 走出场地，上环道，挑近的方向跑到分岔，进农舍门。返回总时长 */
+  private exit(i: number, wait: number, path?: number[]): number {
+    const v = this.views[i];
+    v.gone = true;
+    this.clearDizzy(v);
+    if (this.hintView === v) this.clearHint();
+    Tween.stopAllByTarget(v.node);
+    let tw = tween(v.node).delay(wait);
+    let total = wait;
+    let at = v.node.position.clone();
+    if (path) {
+      // 小牛：沿找到的路一格格跳到最左边一列，再朝左跑出去
+      for (let k = 0; k < path.length; k += 2) {
+        const nx = path[k] + 0.5;
+        const nz = path[k + 1] + 0.5;
+        const yaw = this.yawTo(nx - at.x, nz - at.z);
+        const mid = new Vec3((at.x + nx) / 2, 0.35, (at.z + nz) / 2);
+        const to = new Vec3(nx, 0, nz);
+        tw = tw
+          .call(() => v.node.setRotationFromEuler(0, yaw, 0))
+          .to(this.o.hopSec * 0.5, { position: mid }, { easing: 'quadOut' })
+          .to(this.o.hopSec * 0.5, { position: to }, { easing: 'quadIn' });
+        total += this.o.hopSec;
+        at = to;
+      }
+      v.dir = 3;
+      tw = tw.call(() => v.node.setRotationFromEuler(0, 90, 0));
+    }
+    // 先直走到环道中线上
+    const { w, h } = this.lv;
+    const mid = ROAD / 2;
+    const out =
+      v.dir === 0 ? new Vec3(at.x, 0, -mid) : v.dir === 2 ? new Vec3(at.x, 0, h + mid) : v.dir === 1 ? new Vec3(w + mid, 0, at.z) : new Vec3(-mid, 0, at.z);
+    const pts = [out, ...this.loopTo(out), this.fork.clone(), new Vec3(this.door.x, 0, this.door.z - 0.6)];
+    let from = at;
+    const sp = this.speed();
+    for (const p of pts) {
+      const len = Vec3.distance(from, p);
+      if (len < 0.01) continue;
+      const yaw = this.yawTo(p.x - from.x, p.z - from.z);
+      tw = tw.call(() => v.node.setRotationFromEuler(0, yaw, 0)).to(len / sp, { position: p });
+      total += len / sp;
+      from = p;
+    }
+    const runFrom = wait + (path ? (path.length / 2) * this.o.hopSec : 0);
+    tween(v.node)
+      .delay(runFrom)
+      .call(() => {
+        this.walkBob(v, total - runFrom);
+        this.dust(v, total - runFrom);
+      })
+      .start();
+    tw.to(0.15, { scale: new Vec3(0.3, 0.3, 0.3) })
+      .call(() => {
+        this.bounceHouse();
+        this.o.onHome(i);
+        v.node.destroy();
+      })
+      .start();
+    return total + 0.15;
+  }
+
+  /** 环道中线上从 p 到分岔点，挑短的那个方向，返回依次经过的点（拐角处走圆弧） */
+  private loopTo(p: Vec3): Vec3[] {
+    const { w, h } = this.lv;
+    const m = ROAD / 2;
+    // 中线一圈的点（顺时针，从左上角圆弧结束处开始），每个角 4 段
+    const loop: Vec3[] = [];
+    const corners: [number, number, number][] = [
+      [w, 0, -90],
+      [w, h, 0],
+      [0, h, 90],
+      [0, 0, 180],
+    ];
+    for (const [cx, cz, a0] of corners) {
+      for (let k = 0; k <= 4; k++) {
+        const a = ((a0 + (k / 4) * 90) * Math.PI) / 180;
+        loop.push(new Vec3(cx + Math.cos(a) * m, 0, cz + Math.sin(a) * m));
+      }
+    }
+    // 周长上的位置
+    const n = loop.length;
+    const cum = [0];
+    for (let k = 1; k <= n; k++) cum.push(cum[k - 1] + Vec3.distance(loop[k - 1], loop[k % n]));
+    const perim = cum[n];
+    const at = (q: Vec3): number => {
+      let best = 0;
+      let bd = 1e9;
+      for (let k = 0; k < n; k++) {
+        const a = loop[k];
+        const b = loop[(k + 1) % n];
+        const ab = new Vec3();
+        Vec3.subtract(ab, b, a);
+        const l2 = Vec3.lengthSqr(ab);
+        const tt = l2 > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * ab.x + (q.z - a.z) * ab.z) / l2)) : 0;
+        const px = a.x + ab.x * tt;
+        const pz = a.z + ab.z * tt;
+        const dd = (px - q.x) ** 2 + (pz - q.z) ** 2;
+        if (dd < bd) {
+          bd = dd;
+          best = cum[k] + Math.sqrt(l2) * tt;
+        }
+      }
+      return best;
+    };
+    const s0 = at(p);
+    const s1 = at(this.fork);
+    const fwd = (s1 - s0 + perim) % perim;
+    const picked: [number, Vec3][] = [];
+    if (fwd <= perim - fwd) {
+      // 顺着走：周长位置在 s0 之后、到分岔之前的点
+      for (let k = 0; k < n; k++) {
+        const rel = (cum[k] - s0 + perim) % perim;
+        if (rel > 0.001 && rel < fwd) picked.push([rel, loop[k].clone()]);
+      }
+    } else {
+      // 倒着走
+      const back = perim - fwd;
+      for (let k = 0; k < n; k++) {
+        const rel = (s0 - cum[k] + perim) % perim;
+        if (rel > 0.001 && rel < back) picked.push([rel, loop[k].clone()]);
+      }
+    }
+    picked.sort((a, b) => a[0] - b[0]);
+    return picked.map(([, q]) => q);
+  }
+
+  private bounceHouse(): void {
+    const hNode = this.house;
+    if (!hNode) return;
+    Tween.stopAllByTarget(hNode);
+    hNode.setScale(1, 1, 1);
+    tween(hNode)
+      .to(0.08, { scale: new Vec3(1.05, 0.94, 1.05) })
+      .to(0.16, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+      .start();
+  }
+
+  /** 跑起来脚后扬土 */
+  private dust(v: View, sec: number): void {
+    const n = Math.max(2, Math.floor(sec / 0.1));
+    tween(this.fxRoot)
+      .repeat(
+        n,
+        tween(this.fxRoot)
+          .delay(0.1)
+          .call(() => {
+            if (!v.node.isValid) return;
+            const p = v.node.position;
+            const puff = part(this.fxRoot, 'dust', SPHERE(), COL.dust, new Vec3(p.x + (Math.random() - 0.5) * 0.3, 0.1, p.z + (Math.random() - 0.5) * 0.3), new Vec3(0.18, 0.18, 0.18), false);
+            tween(puff)
+              .to(0.4, { scale: new Vec3(0.5, 0.4, 0.5), position: new Vec3(puff.position.x, 0.35, puff.position.z) }, { easing: 'quadOut' })
+              .to(0.15, { scale: new Vec3(0.01, 0.01, 0.01) })
+              .call(() => puff.destroy())
+              .start();
+          }),
+      )
+      .start();
+  }
+
+  /** 往前走 steps 格撞上 hit。返回走到撞上要多少秒 */
+  private bump(i: number, steps: number, hit: number): number {
+    const v = this.views[i];
+    v.x += DX[v.dir] * steps;
+    v.y += DY[v.dir] * steps;
+    const to = this.center(v);
+    const fx = DX[v.dir];
+    const fz = DY[v.dir];
+    const dur = Math.max(0.06, steps / this.speed());
+    const lunge = 0.16;
+    v.moving++;
+    Tween.stopAllByTarget(v.node);
+    if (steps > 0) this.walkBob(v, dur);
+    tween(v.node)
+      .to(dur, { position: new Vec3(to.x + fx * lunge, 0, to.z + fz * lunge) }, { easing: steps > 0 ? 'quadIn' : 'quadOut' })
+      .call(() => {
+        // 撞的那只：压扁回弹、撞点冒星星、头上一圈小星星；被撞的那只：歪一下
+        Tween.stopAllByTarget(v.body);
+        v.body.setPosition(0, 0, 0);
+        tween(v.body)
+          .to(0.06, { scale: new Vec3(1.12, 0.82, 0.9) })
+          .to(0.16, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+          .start();
+        const along = v.kind === 1 ? 0.5 : 1;
+        this.sparks(new Vec3(to.x + fx * along, 0.5, to.z + fz * along));
+        this.spin(v);
+        const hv = this.views[hit];
+        if (hv && !hv.gone && hv.moving === 0) this.wobble(hv, fx, fz);
+        this.o.onBump();
+      })
+      .to(0.12, { position: to }, { easing: 'backOut' })
+      .call(() => v.moving--)
+      .start();
+    return dur;
+  }
+
+  /** 被撞的那只：朝撞来的方向歪 10°、反向歪回、回正，共 0.4 秒（参考游戏 pigControl.modelHuang） */
+  private wobble(v: View, fx: number, fz: number): void {
+    // 绕水平轴转：轴 = 撞的方向转 90°，换到被撞那只自己的坐标里（模型挂在转过朝向的节点下）
+    const inv = new Quat();
+    Quat.invert(inv, v.node.rotation);
+    const axis = new Vec3();
+    Vec3.transformQuat(axis, new Vec3(fz, 0, -fx), inv);
+    const q = (deg: number): Quat => {
+      const out = new Quat();
+      Quat.fromAxisAngle(out, axis, (deg * Math.PI) / 180);
+      return out;
+    };
+    tween(v.body).to(0.1, { rotation: q(10) }).to(0.2, { rotation: q(-10) }).to(0.1, { rotation: q(0) }).start();
+  }
+
+  private sparks(at: Vec3): void {
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const s = part(this.fxRoot, 'spark', SPHERE(), COL.star, at.clone(), new Vec3(0.12, 0.12, 0.12), false);
+      tween(s)
+        .to(0.3, { position: new Vec3(at.x + Math.cos(a) * 0.55, at.y + 0.25 + Math.random() * 0.25, at.z + Math.sin(a) * 0.55), scale: new Vec3(0.18, 0.18, 0.18) }, { easing: 'quadOut' })
+        .to(0.18, { scale: new Vec3(0.01, 0.01, 0.01) })
+        .call(() => s.destroy())
+        .start();
+    }
+  }
+
+  /** 撞晕了：头上一圈小星星转两秒 */
+  private spin(v: View): void {
+    this.clearDizzy(v);
+    const ring = new Node('dizzy');
+    v.node.addChild(ring);
+    ring.setPosition(0, 1.05, v.kind === 1 ? -0.3 : -0.6);
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      part(ring, 'star', SPHERE(), COL.star, new Vec3(Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32), new Vec3(0.11, 0.11, 0.11), false);
+    }
+    tween(ring).by(0.8, { eulerAngles: new Vec3(0, 360, 0) }).repeatForever().start();
+    tween(this.fxRoot)
+      .delay(2)
+      .call(() => {
+        if (v.dizzy === ring) this.clearDizzy(v);
+      })
+      .start();
+    v.dizzy = ring;
+  }
+
+  private clearDizzy(v: View): void {
+    if (v.dizzy?.isValid) {
+      Tween.stopAllByTarget(v.dizzy);
+      v.dizzy.destroy();
+    }
+    v.dizzy = null;
+  }
+
+  /** 点了小牛：晃一下 */
+  private nudge(i: number): void {
+    const v = this.views[i];
+    if (v.gone || v.moving > 0) return;
+    tween(v.body)
+      .to(0.06, { eulerAngles: new Vec3(0, 12, 0) })
+      .to(0.12, { eulerAngles: new Vec3(0, -12, 0) })
+      .to(0.06, { eulerAngles: new Vec3(0, 0, 0) })
+      .start();
+  }
+
+  /** 原地掉头：小跳一下转半圈 */
+  private flip(i: number): void {
+    const v = this.views[i];
+    v.dir = ((v.dir + 2) % 4) as Dir;
+    const yaw = this.yaw(v.dir);
+    const p = v.node.position.clone();
+    tween(v.node)
+      .to(0.14, { position: new Vec3(p.x, 0.3, p.z) }, { easing: 'quadOut' })
+      .to(0.14, { position: p }, { easing: 'quadIn' })
+      .start();
+    tween(v.node)
+      .by(0.28, { eulerAngles: new Vec3(0, 180, 0) })
+      .call(() => v.node.setRotationFromEuler(0, yaw, 0))
+      .start();
+  }
+
+  /** 道具「移除」：飞碟飞来、把牛吸上去、飞走（参考游戏 GameManager.showUFO）。返回总时长 */
+  private abduct(i: number): number {
+    const v = this.views[i];
+    v.gone = true;
+    this.clearDizzy(v);
+    Tween.stopAllByTarget(v.node);
+    const p = v.node.position.clone();
+    const ufoP = this.models.get('ufo');
+    const ufo = ufoP ? instantiate(ufoP) : this.placeholderUfo();
+    this.fxRoot.addChild(ufo);
+    setLayer(ufo, false);
+    // 飞碟模型的原点在地上，光柱从 0 到 0.94、碟身在 0.95 以上；放大 1.4 倍悬在 0.6，光柱正好罩住牛
+    ufo.setScale(1.4, 1.4, 1.4);
+    const hover = new Vec3(p.x, 0.6, p.z);
+    const from = new Vec3(p.x + 8, 6, p.z - 8);
+    ufo.setPosition(from);
+    const beam = ufo.getChildByName('beam');
+    if (beam) beam.active = false;
+    tween(ufo)
+      .to(0.45, { position: hover }, { easing: 'quadOut' })
+      .call(() => {
+        if (beam) beam.active = true;
+      })
+      .delay(0.9)
+      .call(() => {
+        if (beam) beam.active = false;
+      })
+      .to(0.45, { position: new Vec3(p.x - 8, 7, p.z - 10) }, { easing: 'quadIn' })
+      .call(() => ufo.destroy())
+      .start();
+    tween(v.node)
+      .delay(0.5)
+      .to(0.8, { position: new Vec3(p.x, 1.9, p.z), scale: new Vec3(0.2, 0.2, 0.2) }, { easing: 'quadIn' })
+      .call(() => v.node.destroy())
+      .start();
+    return 1.8;
+  }
+
+  private placeholderUfo(): Node {
+    const n = new Node('ufo');
+    part(n, 'disc', SPHERE(), new Color(180, 200, 220, 255), new Vec3(0, 0, 0), new Vec3(1.4, 0.3, 1.4), false);
+    part(n, 'dome', SPHERE(), new Color(140, 220, 255, 255), new Vec3(0, 0.18, 0), new Vec3(0.6, 0.45, 0.6), false);
+    const beam = part(n, 'beam', CONE(), new Color(255, 246, 170, 255), new Vec3(0, -1.5, 0), new Vec3(1.2, 3, 1.2), false);
+    beam.setRotationFromEuler(180, 0, 0);
+    return n;
+  }
+
+  // ---------------------------------------------------------------- 提示
+
+  /** 闲着时提示这一只：往前探两下、停两秒，反复（参考游戏 pigControl.canMoveTip）。模型挂在转过朝向的节点下，往前就是 -Z */
+  hint(i: number): void {
+    this.clearHint();
+    const v = this.views[i];
+    if (!v || v.gone) return;
+    const fwd = new Vec3(0, 0, -0.14);
+    const home = new Vec3(0, 0, 0);
+    this.hintTween = tween(v.body)
+      .repeatForever(tween(v.body).to(0.1, { position: fwd }).to(0.1, { position: home }).to(0.1, { position: fwd }).to(0.1, { position: home }).delay(2))
+      .start();
+    this.hintView = v;
+  }
+
+  clearHint(): void {
+    this.hintTween?.stop();
+    this.hintTween = null;
+    if (this.hintView?.body.isValid && this.hintView.moving === 0) this.hintView.body.setPosition(0, 0, 0);
+    this.hintView = null;
+  }
+
+  /** 这一只在界面上的位置（新手引导的手指头指它） */
+  unitUi(i: number, parent: Node): Vec3 | null {
+    const v = this.views[i];
+    if (!v || v.gone) return null;
+    const p = v.node.worldPosition;
+    return this.toUi(new Vec3(p.x, 0.5, p.z), parent);
+  }
+
+  /** 场地中心在界面上的位置（双指引导放这里） */
+  boardUi(parent: Node): Vec3 {
+    return this.toUi(new Vec3(this.lv.w / 2, 0, this.lv.h / 2), parent);
+  }
+}
