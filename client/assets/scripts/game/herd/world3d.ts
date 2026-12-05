@@ -794,7 +794,8 @@ export class World3D {
     const aspect = vis.width / vis.height;
     const top = 1 - this.o.fitTop / vis.height;
     const bottom = this.o.fitBottom / vis.height;
-    const margin = 0.012;
+    // 两边各留 4% 给场景（和设计图一样露出两侧的树丛）；整景在 Blender 里按同一台相机构图（tools/models/game_camera.py），改这里那边一起改
+    const margin = 0.04;
     this.target.set(w / 2, 0, h / 2);
     let lo = 4;
     let hi = 200;
