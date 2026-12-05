@@ -5,6 +5,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
+from game_camera import game_camera
 from geometry import linear_color, material
 from studio import sun
 
@@ -65,9 +66,10 @@ def daylight_camera(width, height):
     camera.lens = camera.sensor_height / (2 * tan(radians(15)))
     obj = bpy.data.objects.new("Game camera", camera)
     scene.collection.objects.link(obj)
-    offset = Vector(((width - 12) / 2, 19 - height, 0))
-    obj.location = Vector((6, -37.262, 59.127)) + offset
-    target = Vector((6, -10.937, 0)) + offset
+    # 和游戏里同一台相机（game_camera.py 复刻 world3d.ts 的取景）
+    eye, look = game_camera(width, height)
+    obj.location = Vector(eye)
+    target = Vector(look)
     obj.rotation_euler = (target - obj.location).to_track_quat("-Z", "Y").to_euler()
     scene.camera = obj
     return scene

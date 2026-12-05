@@ -1,0 +1,111 @@
+"""游戏相机的复刻（client/assets/scripts/game/herd/world3d.ts 的 fit / bounds / place），纯 Python。
+整景按这台相机构图、出预览；改了游戏里的取景（TILT、FOV、MARGIN、顶栏底栏高度），这里一起改。
+返回 Blender 坐标（Z 朝上，+Y 是屏幕上方）：相机位置、看向的点。"""
+from math import cos, radians, sin, tan
+
+ROAD = 1.35
+TILT = 66
+FOV = 30
+MARGIN = 0.04
+TOP_BAR, BOTTOM_BAR = 170, 260
+# 测试机 1080 x 2340，按宽 750 适配：可见区域 750 x 1625；没有刘海和底部横条的内缩
+VIS_W, VIS_H = 750, 1625
+SAFE_TOP = SAFE_BOTTOM = 0
+
+
+def _sub(a, b):
+    return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+
+
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def _norm(a):
+    n = _dot(a, a) ** .5
+    return [a[0] / n, a[1] / n, a[2] / n]
+
+
+def _camera(t, d):
+    a = radians(TILT)
+    return [t[0], d * sin(a), t[2] + d * cos(a)]
+
+
+def _bounds(pts, t, d, aspect):
+    c = _camera(t, d)
+    f = _norm(_sub(t, c))
+    r = _norm(_cross(f, [0, 1, 0]))
+    u = _cross(r, f)
+    tv = tan(radians(FOV) / 2)
+    th = tv * aspect
+    xs, ys = [], []
+    for p in pts:
+        dp = _sub(p, c)
+        z = _dot(dp, f)
+        xs.append((_dot(dp, r) / (z * th) + 1) / 2)
+        ys.append((_dot(dp, u) / (z * tv) + 1) / 2)
+    return min(xs), max(xs), min(ys), max(ys)
+
+
+def game_camera(w, h, margin=MARGIN):
+    """(相机位置, 看向的点)，Blender 坐标"""
+    pts = [[-ROAD, 0, -ROAD], [w + ROAD, 0, -ROAD], [-ROAD, 0, h + ROAD], [w + ROAD, 0, h + ROAD]]
+    aspect = VIS_W / VIS_H
+    top = 1 - (TOP_BAR + SAFE_TOP) / VIS_H
+    bottom = (BOTTOM_BAR + SAFE_BOTTOM) / VIS_H
+    t = [w / 2, 0, h / 2]
+    lo, hi = 4, 200
+    d = hi
+    for _ in range(26):
+        d = (lo + hi) / 2
+        for _ in range(4):
+            x0, x1, y0, y1 = _bounds(pts, t, d, aspect)
+            dx = (x0 + x1) / 2 - .5
+            dy = (y0 + y1) / 2 - (top + bottom) / 2
+            t[0] += dx * d * .75 * aspect
+            t[2] -= dy * d * .75 / sin(radians(TILT))
+        x0, x1, y0, y1 = _bounds(pts, t, d, aspect)
+        if x1 - x0 <= 1 - 2 * margin and y1 - y0 <= top - bottom:
+            hi = d
+        else:
+            lo = d
+    c = _camera(t, hi)
+    return (c[0], -c[2], c[1]), (t[0], -t[2], 0.0)
+
+
+if __name__ == "__main__":
+    for size in [(6, 8), (12, 19), (14, 21)]:
+        for m in (0.012, MARGIN):
+            c, t = game_camera(*size, m)
+            print(size, m, "camera", tuple(round(v, 3) for v in c), "target", tuple(round(v, 3) for v in t))
+
+
+def footprint(w, h, margin=MARGIN):
+    """相机在地面（Z=0）上看得到的梯形：(下沿 Y, 上沿 Y, 下沿半宽, 上沿半宽, 中心 X)。屏幕 1080 x 2340"""
+    import numpy as np
+    c, t = game_camera(w, h, margin)
+    C, T = np.array(c), np.array(t)
+    f = (T - C) / np.linalg.norm(T - C)
+    r = np.cross(f, [0, 0, 1.0])
+    r /= np.linalg.norm(r)
+    u = np.cross(r, f)
+    tv = tan(radians(FOV) / 2)
+    th = tv * VIS_W / VIS_H
+
+    def ground(sx, sy):
+        ray = f + sx * th * r + sy * tv * u
+        return C + ray * (-C[2] / ray[2])
+    bl, br, tl, tr = ground(-1, -1), ground(1, -1), ground(-1, 1), ground(1, 1)
+    return bl[1], tl[1], (br[0] - bl[0]) / 2, (tr[0] - tl[0]) / 2, c[0]
+
+
+def visible_x(w, h, y, margin=MARGIN):
+    """地面上 Y 这一行，屏幕左右边落在哪（近似：梯形按 Y 线性插值）"""
+    y0, y1, h0, h1, cx = footprint(w, h, margin)
+    k = (y - y0) / (y1 - y0)
+    half = h0 + (h1 - h0) * k
+    return cx - half, cx + half

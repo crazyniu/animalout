@@ -8,6 +8,7 @@ import OpenImageIO as oiio
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
+from game_camera import footprint
 from meadow_layout import HOUSE_SCALE, house_origin, pads, pond_circles
 
 
@@ -126,9 +127,10 @@ def decorate(canvas,xx,yy,w,h,objects,fences):
         brush.circle(x+PIXEL,y-PIXEL,r,rgb("B78B54"),.48)
         brush.circle(x,y,r,rgb(color))
     # Only use visible meadow. Exclude the full crown footprint at flower scale.
-    ymin,ymax = -h-8.8972,10.6181
-    half = 7.1511+(yy-ymin)/(ymax-ymin)*(9.0884-7.1511)
-    allowed = lawn & (np.abs(xx-w/2)<half-.07) & (yy>ymin+.08) & (yy<ymax-.08)
+    # 花只撒在相机看得到的那块梯形里（game_camera.py）
+    ymin,ymax,h0,h1,cx = footprint(w,h)
+    half = h0+(yy-ymin)/(ymax-ymin)*(h1-h0)
+    allowed = lawn & (np.abs(xx-cx)<half-.07) & (yy>ymin+.08) & (yy<ymax-.08)
     for name,x,y,z,size,angle in objects:
         radius = ({"tree_round_a":1.17,"tree_round_b":.90,"tree_round_c":.89,
                    "pine_a":.95,"pine_b":.808,"bush":.55,"bush_flowering":.55,
