@@ -12,7 +12,8 @@ from studio import Library, aim, camera_direction, daylight, render, setup
 
 def contact_sheet():
     tile, space, label = 342, 12, 40
-    col_count, row_count=4,5
+    col_count=4
+    row_count=(len(ASSETS)+col_count-1)//col_count
     width=col_count*(tile+space)+space
     height=row_count*(tile+label+space)+space
     bpy.ops.wm.read_factory_settings(use_empty=True)

@@ -21,6 +21,8 @@ def export(name, builder):
     high = Vector([max(v[i] for v in coords) for i in range(3)])
     extent = high-low
     shift = Vector((-(low.x+high.x)/2,-(low.y+high.y)/2,-low.z))
+    if name == "farmhouse":
+        shift = Vector((0,0,0))
     if root.type == "MESH":
         root.data.transform(Matrix.Translation(shift))
     for child in root.children:
@@ -57,7 +59,7 @@ rows = [export(name, builder) for name,builder in ASSETS.items()]
     "| 资源 | GLB 三角面 | 占地 X × Y | 高度 Z | Blender 朝向 | 节点 |\n"
     "| --- | ---: | --- | ---: | --- | --- |\n" + "\n".join(rows) +
     "\n\n牛的头部原点在颈部，尾巴原点在尾根。农舍的 `door` 在门槛中点，"
-    "开口宽 1.43 格。飞碟的 `beam` 可独立显隐，锥底接地。\n\n"
+    "开口宽 1.55 格。飞碟的 `beam` 可独立显隐，锥底接地。\n\n"
     "用 Blender 5.2 运行 `tools/models/build_all.sh` 重建 GLB、单件预览、总览和样景。"
     "可用环境变量 `BLENDER_BIN` 指定可执行文件。"
     "样景按美术需求放置 12 × 15 格和 55 头牛，使用导出的 GLB 实例。\n",

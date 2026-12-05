@@ -1,12 +1,11 @@
 """Unique lightmap UVs and Cycles texture baking for the static meadow."""
-from math import radians, tan
-import subprocess
+from math import cos, radians, sin, sqrt, tan
 
 import bpy
 import numpy as np
 from mathutils import Vector
 
-from geometry import material
+from geometry import linear_color, material
 from studio import sun
 
 
@@ -20,10 +19,16 @@ def select(objects):
     bpy.context.view_layer.objects.active = objects[0]
 
 
+def sun_vector():
+    a = radians(52)
+    return Vector((-cos(a)/sqrt(2),cos(a)/sqrt(2),sin(a)))
+
+
 def daylight_camera(width, height):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 64
+    scene.cycles.samples = 256
+    scene.cycles.use_adaptive_sampling = False
     scene.cycles.max_bounces = 3
     scene.cycles.diffuse_bounces = 2
     scene.cycles.use_denoising = True
@@ -45,13 +50,15 @@ def daylight_camera(width, height):
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGB"
     scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = 0
     scene.render.dither_intensity = .4
     sky = bpy.data.worlds.new("Open sky")
     sky.use_nodes = True
-    sky.node_tree.nodes["Background"].inputs["Color"].default_value = (.89, .95, 1, 1)
-    sky.node_tree.nodes["Background"].inputs["Strength"].default_value = .55
+    sky.node_tree.nodes["Background"].inputs["Color"].default_value = (.80, .89, 1, 1)
+    sky.node_tree.nodes["Background"].inputs["Strength"].default_value = .60
     scene.world = sky
-    sun("Morning sun", (-4.6, 3.4, 12), 1.84, (1, .965, .87), 7.5)
+    sun("Morning sun", sun_vector(), 1.75, linear_color("FFF4E0"), 5)
     camera = bpy.data.cameras.new("Portrait 30 degrees")
     camera.type = "PERSP"
     camera.sensor_fit = "VERTICAL"
@@ -66,64 +73,63 @@ def daylight_camera(width, height):
     return scene
 
 
-def unwrap_template(obj, ratio, tile_pixels):
+def unwrap(obj,width,height):
+    if obj.data.uv_layers.active:
+        return
     select([obj])
-    if ratio < 1:
-        mod = obj.modifiers.new("Distance detail", "DECIMATE")
-        mod.ratio = ratio
-        bpy.ops.object.modifier_apply(modifier=mod.name)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=radians(67), island_margin=1.6/tile_pixels,
-                             margin_method="FRACTION", scale_to_bounds=True)
+    # Each prototype is packed at its actual pixel allocation. Crown
+    # hemispheres already have their own continuous, widely separated charts.
+    margin = 6.5/min(width,height)
+    bpy.ops.uv.smart_project(angle_limit=radians(67),island_margin=margin,
+                             margin_method="FRACTION",scale_to_bounds=True)
     bpy.ops.object.mode_set(mode="OBJECT")
     obj.data.uv_layers.active.name = "BakeUV"
 
 
-def atlas_squares(tiles, atlas_size):
-    """Pack each instance's unwrapped chart into its own square, with a gutter."""
-    order = sorted(range(len(tiles)), key=lambda i: -tiles[i])
+def map_chart(obj,rect,sheet):
+    x,y,w,h = rect
+    unwrap(obj,w,h)
+    uv = obj.data.uv_layers.active.uv
+    coords = np.empty(len(uv)*2,dtype=np.float32)
+    uv.foreach_get("vector",coords)
+    coords = coords.reshape(-1,2)
+    coords *= (w,h)
+    coords += (x,y)
+    coords /= sheet
+    uv.foreach_set("vector",coords.ravel())
 
-    def arrange(scale):
-        shelves, squares = [], {}
+
+def layout(instances):
+    order = sorted(range(len(instances)),key=lambda i:-instances[i][1])
+    def pack(scale):
+        shelves,boxes = [],{}
         for i in order:
-            size = max(12, int(tiles[i] * scale)) + 4
+            inner = int(instances[i][1]*scale)
+            n = inner+18
             for shelf in shelves:
-                x, y, height = shelf
-                if size <= height and x + size <= atlas_size:
-                    shelf[0] += size
+                x,y,h = shelf
+                if n<=h and x+n<=ATLAS:
+                    shelf[0] += n
                     break
             else:
-                x = 0
-                y = sum(shelf[2] for shelf in shelves)
-                if y + size > atlas_size or size > atlas_size:
+                x,y = 0,sum(s[2] for s in shelves)
+                if y+n>ATLAS:
                     return None
-                shelves.append([size, y, size])
-            squares[i] = (x + 2, y + 2, size - 4)
-        return squares
-
-    low, high = .05, 4.
+                shelves.append([n,y,n])
+            boxes[i] = (x+9,y+9,inner,inner)
+        return boxes
+    lo,hi = .1,4.
     for _ in range(16):
-        mid = (low + high) / 2
-        if arrange(mid) is None:
-            high = mid
+        mid = (lo+hi)/2
+        if pack(mid):
+            lo=mid
         else:
-            low = mid
-    return arrange(low)
-
-
-def layout(instances, atlas_size=ATLAS):
-    squares = atlas_squares([size for _, size in instances], atlas_size)
-    for i, (obj, _) in enumerate(instances):
-        x, y, size = squares[i]
-        uv = obj.data.uv_layers.active.uv
-        coords = np.empty(len(uv) * 2, dtype=np.float32)
-        uv.foreach_get("vector", coords)
-        coords = coords.reshape(-1, 2)
-        coords *= size
-        coords += (x, y)
-        coords /= atlas_size
-        uv.foreach_set("vector", coords.ravel())
+            hi=mid
+    boxes = pack(lo)
+    for i,(obj,_) in enumerate(instances):
+        map_chart(obj,boxes[i],(ATLAS,ATLAS))
 
 
 def join_meshes(objects, name):
@@ -135,7 +141,10 @@ def join_meshes(objects, name):
     return obj
 
 
-def bake(objects, name, directory, size=ATLAS, supersample=1):
+def bake(objects,name,directory,size,samples):
+    scene = bpy.context.scene
+    scene.cycles.samples = samples
+    print(f"Baking {name} at {size} with {samples} samples",flush=True)
     # Bake the group in one Cycles pass. Originals retain their hinge/base
     # transforms and their individual atlas charts for runtime animation.
     bpy.context.view_layer.update()
@@ -151,7 +160,7 @@ def bake(objects, name, directory, size=ATLAS, supersample=1):
         original.hide_render = True
     obj = join_meshes(copies, "Lightmap receiver") if len(copies)>1 else copies[0]
     select([obj])
-    target = bpy.data.images.new(name + "_target",size*supersample,size*supersample,alpha=False)
+    target = bpy.data.images.new(name+"_target",*size,alpha=False,float_buffer=True)
     for mat in obj.data.materials:
         tree = mat.node_tree
         node = tree.nodes.new("ShaderNodeTexImage")
@@ -159,27 +168,29 @@ def bake(objects, name, directory, size=ATLAS, supersample=1):
         tree.nodes.active = node
     # Include local sky occlusion, penumbrae and diffuse bounce; specular
     # highlights are painted on the matte toys where they belong.
-    bpy.ops.object.bake(type="COMBINED",pass_filter={"DIRECT","INDIRECT","DIFFUSE"},
-                        margin=3*supersample,margin_type="EXTEND")
+    bpy.ops.object.bake(type="DIFFUSE",pass_filter={"DIRECT","INDIRECT","COLOR"},
+                        margin=8,margin_type="EXTEND")
     bpy.data.objects.remove(obj,do_unlink=True)
     for original in objects:
         original.hide_render = False
-    raw = directory / (name + "_rgb.png")
-    target.filepath_raw = str(raw)
-    target.file_format = "PNG"
-    target.save()
-    indexed = directory / (name + ".png")
-    palette = (f"scale={size}:{size}:flags=lanczos,split[a][b];[a]palettegen=reserve_transparent=0[p];"
-               "[b][p]paletteuse=dither=sierra2_4a")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vf", palette,
-                    "-frames:v", "1", str(indexed)], check=True)
-    image = bpy.data.images.load(str(indexed))
+    path = directory/(name+".jpg")
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = 92
+    target.save_render(str(path),scene=scene)
+    scene.render.image_settings.file_format = "PNG"
+    for mat in list(bpy.data.materials):
+        if mat.use_nodes:
+            for node in list(mat.node_tree.nodes):
+                if node.type=="TEX_IMAGE" and node.image==target:
+                    mat.node_tree.nodes.remove(node)
+    bpy.data.images.remove(target)
+    image = bpy.data.images.load(str(path))
     image.pack()
     return image
 
 
 def apply_unlit(objects, image):
-    mat = bpy.data.materials.new(image.name.removesuffix(".png"))
+    mat = bpy.data.materials.new(image.name.removesuffix(".jpg"))
     mat.use_nodes = True
     tree = mat.node_tree
     tree.nodes.remove(tree.nodes["Principled BSDF"])
@@ -189,6 +200,8 @@ def apply_unlit(objects, image):
     # KHR_materials_unlit with this same image as baseColorTexture.
     tree.links.new(tex.outputs["Color"], tree.nodes["Material Output"].inputs["Surface"])
     for obj in objects:
+        for attr in list(obj.data.color_attributes):
+            obj.data.color_attributes.remove(attr)
         obj.data.materials.clear()
         obj.data.materials.append(mat)
         for face in obj.data.polygons:
@@ -200,6 +213,11 @@ def cow_collection(name, models):
     bpy.ops.import_scene.gltf(filepath=str(models / (name + ".glb")))
     coll = bpy.data.collections.new(name + " comparison")
     for obj in set(bpy.data.objects) - before:
+        for slot in obj.material_slots:
+            bsdf = slot.material.node_tree.nodes.get("Principled BSDF")
+            if bsdf:
+                bsdf.inputs["Roughness"].default_value = 1
+                bsdf.inputs["Specular IOR Level"].default_value = 0
         for previous in list(obj.users_collection):
             previous.objects.unlink(obj)
         coll.objects.link(obj)
@@ -212,7 +230,13 @@ def herd_render(scene, level, models, bare, output, ground, scenery):
         obj.hide_render = True
     ground.is_shadow_catcher = True
     ground.data.materials.clear()
-    ground.data.materials.append(material("paddock_a"))
+    from geometry import PALETTE
+    PALETTE["Meadow bounce"] = "97CC3D"
+    bounce = material("Meadow bounce")
+    bsdf = bounce.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 1
+    bsdf.inputs["Specular IOR Level"].default_value = 0
+    ground.data.materials.append(bounce)
     scene.render.film_transparent = True
     groups = {}
     for x, y, direction, kind, skin in level["units"]:
