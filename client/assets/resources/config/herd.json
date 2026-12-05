@@ -1,0 +1,20 @@
+{
+  "_comment": "出圈玩法的数值（core/herd/config.ts）。levels = 做好的关卡文件数，打完从 loopFrom 起循环；props = 新档每种道具送几个。速度、提示、叫声间隔、移除只数照参考游戏（docs/14）",
+  "levels": 5,
+  "loopFrom": 2,
+  "coinPerExit": 1,
+  "props": {
+    "remove": 1,
+    "shuffle": 1,
+    "flip": 1
+  },
+  "shuffleMax": 5,
+  "hintIdle": 11,
+  "removeCount": 2,
+  "mooEvery": [
+    6,
+    10
+  ],
+  "cellsPerSec": 13.3,
+  "hopSec": 0.12
+}

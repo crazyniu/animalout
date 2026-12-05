@@ -1,0 +1,238 @@
+// 求解器：能直接走出去的先全放走；一只都出不去时，往后搜几步「撞一下换位置」，直到又有能出去的。
+// 关卡生成用它保证「不用道具能清空」，提示也用它。搜不到不等于无解（只搜有限几步）。
+import { CALF, DX, DY, GameState } from './rules';
+
+export interface SolveOptions {
+  /** 卡住时最多连撞几次去找出路 */
+  depth: number;
+  /** 一次卡住最多看多少个局面 */
+  cap: number;
+}
+
+export const SOLVE_DEFAULT: SolveOptions = { depth: 4, cap: 20000 };
+
+/** 求解用的紧凑局面：只有位置会变 */
+class Lean {
+  n = 0;
+  w = 0;
+  h = 0;
+  ux = new Int16Array(0);
+  uy = new Int16Array(0);
+  uw = new Int8Array(0);
+  uh = new Int8Array(0);
+  ud = new Int8Array(0);
+  /** 小牛：点不动，有出路时自己走 */
+  auto = new Uint8Array(0);
+  /** 离场的 x 记成 -1 */
+  grid = new Int16Array(0);
+  left = 0;
+
+  static from(s: GameState): Lean {
+    const q = new Lean();
+    q.n = s.units.length;
+    q.w = s.w;
+    q.h = s.h;
+    q.ux = new Int16Array(q.n).fill(-1);
+    q.uy = new Int16Array(q.n);
+    q.uw = new Int8Array(q.n);
+    q.uh = new Int8Array(q.n);
+    q.ud = new Int8Array(q.n);
+    q.auto = new Uint8Array(q.n);
+    for (let i = 0; i < q.n; i++) {
+      const u = s.units[i];
+      if (!u) continue;
+      q.ux[i] = u.x;
+      q.uy[i] = u.y;
+      q.uw[i] = u.w;
+      q.uh[i] = u.h;
+      q.ud[i] = u.dir;
+      q.auto[i] = u.kind === CALF ? 1 : 0;
+    }
+    q.grid = s.grid.slice();
+    q.left = s.left;
+    return q;
+  }
+
+  /** 换一份位置，体型和朝向共用 */
+  fork(): Lean {
+    const q = new Lean();
+    q.n = this.n;
+    q.w = this.w;
+    q.h = this.h;
+    q.ux = this.ux.slice();
+    q.uy = this.uy.slice();
+    q.uw = this.uw;
+    q.uh = this.uh;
+    q.ud = this.ud;
+    q.auto = this.auto;
+    q.grid = this.grid.slice();
+    q.left = this.left;
+    return q;
+  }
+
+  paint(i: number, v: number): void {
+    for (let y = this.uy[i]; y < this.uy[i] + this.uh[i]; y++) {
+      for (let x = this.ux[i]; x < this.ux[i] + this.uw[i]; x++) this.grid[y * this.w + x] = v;
+    }
+  }
+
+  /** 能走几格；能走出场地返回 -1 */
+  reach(i: number): number {
+    const dx = DX[this.ud[i]];
+    const dy = DY[this.ud[i]];
+    const x0 = this.ux[i];
+    const y0 = this.uy[i];
+    let steps = 0;
+    for (;;) {
+      if (dx !== 0) {
+        const x = dx > 0 ? x0 + this.uw[i] + steps : x0 - 1 - steps;
+        if (x < 0 || x >= this.w) return -1;
+        for (let y = y0; y < y0 + this.uh[i]; y++) if (this.grid[y * this.w + x] !== 0) return steps;
+      } else {
+        const y = dy > 0 ? y0 + this.uh[i] + steps : y0 - 1 - steps;
+        if (y < 0 || y >= this.h) return -1;
+        for (let x = x0; x < x0 + this.uw[i]; x++) if (this.grid[y * this.w + x] !== 0) return steps;
+      }
+      steps++;
+    }
+  }
+
+  /** 小牛有没有出路：只走空格子能不能到它那一行最左边一列（规则见 rules.ts 的 calfPath） */
+  canLeave(i: number): boolean {
+    const w = this.w;
+    const x0 = this.ux[i];
+    const y0 = this.uy[i];
+    if (x0 === 0) return true;
+    const goal = y0 * w;
+    if (this.grid[goal] !== 0) return false;
+    const seen = new Uint8Array(w * this.h);
+    const queue = [y0 * w + x0];
+    seen[queue[0]] = 1;
+    for (let head = 0; head < queue.length; head++) {
+      const c = queue[head];
+      if (c === goal) return true;
+      const x = c % w;
+      const y = (c - x) / w;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX[d];
+        const ny = y + DY[d];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= this.h) continue;
+        const n = ny * w + nx;
+        if (seen[n] || this.grid[n] !== 0) continue;
+        seen[n] = 1;
+        queue.push(n);
+      }
+    }
+    return false;
+  }
+
+  /** 这只现在走得掉吗 */
+  free(i: number): boolean {
+    return this.auto[i] ? this.canLeave(i) : this.reach(i) === -1;
+  }
+
+  remove(i: number): void {
+    this.paint(i, 0);
+    this.ux[i] = -1;
+    this.left--;
+  }
+
+  move(i: number, steps: number): void {
+    this.paint(i, 0);
+    this.ux[i] += DX[this.ud[i]] * steps;
+    this.uy[i] += DY[this.ud[i]] * steps;
+    this.paint(i, i + 1);
+  }
+
+  key(): string {
+    return String.fromCharCode(...this.ux.map((v) => v + 1)) + String.fromCharCode(...this.uy);
+  }
+}
+
+/** 把能直接出去的全放走，记进 steps（小牛是自己走的，不记）；返回放走了几只 */
+function drain(q: Lean, steps: number[]): number {
+  let n = 0;
+  for (let again = true; again; ) {
+    again = false;
+    for (let i = 0; i < q.n; i++) {
+      if (q.ux[i] < 0 || !q.free(i)) continue;
+      q.remove(i);
+      if (!q.auto[i]) steps.push(i);
+      n++;
+      again = true;
+    }
+  }
+  return n;
+}
+
+/** 卡住时找一串碰撞，撞完至少有一只能出去。找不到返回 null */
+function unstick(q: Lean, opt: SolveOptions): { taps: number[]; state: Lean } | null {
+  interface Node {
+    state: Lean;
+    parent: number;
+    tap: number;
+    depth: number;
+  }
+  const nodes: Node[] = [{ state: q, parent: -1, tap: -1, depth: 0 }];
+  const seen = new Set<string>([q.key()]);
+  for (let head = 0; head < nodes.length && nodes.length < opt.cap; head++) {
+    const cur = nodes[head];
+    if (cur.depth >= opt.depth) continue;
+    for (let i = 0; i < q.n; i++) {
+      if (cur.state.ux[i] < 0 || cur.state.auto[i]) continue;
+      const r = cur.state.reach(i);
+      if (r <= 0) continue;
+      const next = cur.state.fork();
+      next.move(i, r);
+      const k = next.key();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      nodes.push({ state: next, parent: head, tap: i, depth: cur.depth + 1 });
+      for (let j = 0; j < q.n; j++) {
+        if (next.ux[j] < 0 || !next.free(j)) continue;
+        const taps: number[] = [];
+        for (let p = nodes.length - 1; p > 0; p = nodes[p].parent) taps.push(nodes[p].tap);
+        return { taps: taps.reverse(), state: next };
+      }
+    }
+  }
+  return null;
+}
+
+export interface Solution {
+  /** 按顺序点的动物下标 */
+  steps: number[];
+  /** 其中有几次是碰撞 */
+  bumps: number;
+  /** 没清完时还剩几只；清完是 0 */
+  left: number;
+  /** 没清完时剩下的是哪几只 */
+  stuck: number[];
+}
+
+/** 从当前局面求一条解。left > 0 表示这个求解器没清完 */
+export function solve(s: GameState, opt: SolveOptions = SOLVE_DEFAULT): Solution {
+  let q = Lean.from(s);
+  const steps: number[] = [];
+  let bumps = 0;
+  for (;;) {
+    drain(q, steps);
+    if (q.left === 0) break;
+    const way = unstick(q, opt);
+    if (!way) break;
+    steps.push(...way.taps);
+    bumps += way.taps.length;
+    q = way.state;
+  }
+  const stuck: number[] = [];
+  for (let i = 0; i < q.n; i++) if (q.ux[i] >= 0) stuck.push(i);
+  return { steps, bumps, left: q.left, stuck };
+}
+
+/** 提示：下一步该点谁。能出去的先点；都出不去就给一步有用的碰撞；没招返回 -1 */
+export function hint(s: GameState, opt: SolveOptions = SOLVE_DEFAULT): number {
+  const q = Lean.from(s);
+  for (let i = 0; i < q.n; i++) if (q.ux[i] >= 0 && !q.auto[i] && q.reach(i) === -1) return i;
+  const way = unstick(q, opt);
+  return way ? way.taps[0] : -1;
+}

@@ -33,7 +33,7 @@ import { DEBUG } from 'cc/env';
 import { AdResult, Capability, IapItem, InterstitialResult, PlatformBase, PurchaseResult, VibrateKind } from './platformBase';
 import { adUnits, loadPlatformConfig, PlatformConfig } from './platformConfig';
 
-const PREFIX = 'mygame.'; // 存档键前缀 = game.json 的 codeName + '.'（./run.sh check 会查两边一致）
+const PREFIX = 'animalout.'; // 存档键前缀 = game.json 的 codeName + '.'（./run.sh check 会查两边一致）
 
 const EV = {
   init: 'game.init',

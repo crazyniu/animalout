@@ -1,0 +1,159 @@
+// 出圈玩法（core/herd）的规则、求解器和关卡。
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { decode, generate, GenParams, LevelFile } from '../assets/scripts/core/herd/level';
+import { calfPath, Dir, exitable, footprint, GameState, HerdLevel, Status, tap, Unit, useFlip, useRemove, useShuffle } from '../assets/scripts/core/herd/rules';
+import { hint, solve } from '../assets/scripts/core/herd/solver';
+import { CONFIG } from './helpers';
+
+const unit = (x: number, y: number, dir: Dir, kind = 0): Unit => ({ x, y, ...footprint(kind, dir), dir, kind, skin: 0 });
+const board = (w: number, h: number, ...units: Unit[]): GameState => GameState.from({ id: 0, w, h, units, solution: [] } as HerdLevel);
+
+describe('规则', () => {
+  it('前面没东西挡：走出场地，离场后下标不变', () => {
+    const s = board(6, 6, unit(2, 2, 0), unit(4, 2, 2));
+    assert.deepEqual(tap(s, 0), [{ type: 'exit', unit: 0, steps: 2 }]);
+    assert.equal(s.units[0], null);
+    assert.equal(s.left, 1);
+    assert.deepEqual(tap(s, 0), []);
+  });
+
+  it('前面有东西挡：走到挨着它为止，停在新位置', () => {
+    // 0 朝右，隔两格是竖着的 1
+    const s = board(8, 6, unit(0, 2, 1), unit(4, 1, 0));
+    assert.deepEqual(tap(s, 0), [{ type: 'bump', unit: 0, steps: 2, hit: 1 }]);
+    assert.equal(s.units[0]!.x, 2);
+    assert.equal(s.bumps, 1);
+    // 已经挨着了再点：原地撞一下
+    assert.deepEqual(tap(s, 0), [{ type: 'bump', unit: 0, steps: 0, hit: 1 }]);
+  });
+
+  it('撞完换了位置，原来被它挡住的能走了', () => {
+    // 1 朝下，被横着的 0 挡住；0 往右走两格后撞上 2，让开了 1 的路
+    const s = board(8, 6, unit(1, 3, 1), unit(1, 0, 2), unit(5, 3, 0));
+    assert.deepEqual(exitable(s), [2]);
+    tap(s, 0);
+    assert.deepEqual(exitable(s), [1, 2]);
+  });
+
+  it('大体型占两条道：两条道都空才能走', () => {
+    const s = board(8, 8, unit(2, 4, 0, 3), unit(3, 1, 1));
+    assert.equal(tap(s, 0)[0].type, 'bump');
+    assert.equal(s.units[0]!.y, 2);
+  });
+
+  it('全部离场就赢；一只都动不了就卡住', () => {
+    const win = board(4, 4, unit(1, 1, 0));
+    assert.deepEqual(tap(win, 0), [{ type: 'exit', unit: 0, steps: 1 }, { type: 'win' }]);
+    assert.equal(win.status, Status.WON);
+    // 两只脸对脸、挨着：谁也动不了
+    const stuck = board(6, 3, unit(1, 1, 1), unit(3, 1, 3));
+    assert.equal(stuck.status, Status.STUCK);
+  });
+
+  it('小牛点不动；空格子连到它那一行最左边时自己走，一只走了带走下一只', () => {
+    // 一行：1–2 是朝左的普通牛，3、5 是小牛
+    const s = board(6, 1, unit(3, 0, 3, 1), unit(5, 0, 3, 1), unit(1, 0, 3));
+    assert.deepEqual(tap(s, 0), [{ type: 'refuse', unit: 0 }]);
+    assert.deepEqual(tap(s, 2), [
+      { type: 'exit', unit: 2, steps: 1 },
+      { type: 'exit', unit: 0, steps: 0, auto: true, path: [2, 0, 1, 0, 0, 0] },
+      { type: 'exit', unit: 1, steps: 0, auto: true, path: [4, 0, 3, 0, 2, 0, 1, 0, 0, 0] },
+      { type: 'win' },
+    ]);
+  });
+
+  it('小牛的路可以绕：只走空格子，终点是它那一行最左边一格；那一格被占着就没有路', () => {
+    // 小牛在 (3, 0)，正左边被 1–2 的牛挡着，从下面一行绕过去
+    const s = board(4, 2, unit(3, 0, 0, 1), unit(1, 0, 3));
+    assert.deepEqual(calfPath(s, 0), [3, 1, 2, 1, 1, 1, 0, 1, 0, 0]);
+    // 最左边一格被占着：下面一行空着也没用，一只都动不了就卡住
+    const t = board(3, 2, unit(2, 0, 3, 1), unit(0, 0, 1));
+    assert.equal(calfPath(t, 0), null);
+    assert.equal(t.status, Status.STUCK);
+  });
+
+  it('道具：移除、翻转、洗牌', () => {
+    const s = board(6, 3, unit(1, 1, 1), unit(3, 1, 3));
+    assert.deepEqual(useFlip(s, 0), [{ type: 'flip', units: [0] }]);
+    assert.equal(s.status, Status.PLAYING);
+    assert.equal(tap(s, 0)[0].type, 'exit');
+    assert.deepEqual(useRemove(s, 1), [{ type: 'remove', unit: 1 }, { type: 'win' }]);
+
+    const t = board(6, 3, unit(1, 1, 1), unit(3, 1, 3));
+    // 两只掉头后都能直接出去；最多 1 只时只掉第一只
+    assert.deepEqual(useShuffle(t, 1), [{ type: 'flip', units: [0] }]);
+    assert.equal(t.units[0]!.dir, 3);
+    assert.equal(t.units[1]!.dir, 3);
+  });
+});
+
+describe('求解器', () => {
+  it('要撞一下才解得开的局面：解里有碰撞，照着点能清空', () => {
+    // 0、1、2 互相挡成一圈，谁也出不去；撞一下换了位置才解得开
+    const s = board(8, 7, unit(1, 3, 1), unit(4, 2, 0), unit(3, 1, 3), unit(1, 0, 2));
+    assert.equal(solve(s, { depth: 0, cap: 1 }).left, 4);
+    const sol = solve(s);
+    assert.equal(sol.left, 0);
+    assert.equal(sol.bumps, 1);
+    const play = s.clone();
+    for (const i of sol.steps) tap(play, i);
+    assert.equal(play.status, Status.WON);
+    assert.equal(play.bumps, sol.bumps);
+  });
+
+  it('提示先给能直接出去的；没招返回 -1', () => {
+    assert.equal(hint(board(6, 6, unit(2, 2, 0), unit(2, 0, 1))), 1);
+    assert.equal(hint(board(6, 3, unit(1, 1, 1), unit(3, 1, 3))), -1);
+  });
+});
+
+describe('关卡', () => {
+  const files = readdirSync(join(CONFIG, 'levels')).filter((f) => /^level_\d{4}\.json$/.test(f)).sort();
+  const load = (f: string): HerdLevel => decode(JSON.parse(readFileSync(join(CONFIG, 'levels', f), 'utf8')) as LevelFile);
+
+  it('进包的关卡：不重叠、不出界、按参考解点完清空', () => {
+    assert.ok(files.length > 0);
+    for (const f of files) {
+      const lv = load(f);
+      const seen = new Set<number>();
+      for (const u of lv.units) {
+        assert.ok(u.x >= 0 && u.y >= 0 && u.x + u.w <= lv.w && u.y + u.h <= lv.h, `${f} 出界`);
+        for (let y = u.y; y < u.y + u.h; y++) {
+          for (let x = u.x; x < u.x + u.w; x++) {
+            assert.ok(!seen.has(y * lv.w + x), `${f} 重叠`);
+            seen.add(y * lv.w + x);
+          }
+        }
+      }
+      const s = GameState.from(lv);
+      for (const i of lv.solution) tap(s, i);
+      assert.equal(s.status, Status.WON, f);
+    }
+  });
+
+  it('第 1 关是教学：不用撞就能清空', () => {
+    const lv = load(files[0]);
+    assert.equal(solve(GameState.from(lv), { depth: 0, cap: 1 }).left, 0);
+  });
+
+  it('同一个种子生成的关一样；生成出来的没有脸对脸', () => {
+    const p: GenParams = { w: 12, h: 19, padX: 0, padY: 2, count: 60, mix: [8, 1, 1, 0], skins: [1] };
+    const a = generate(p, 1, 7)!;
+    const b = generate(p, 1, 7)!;
+    assert.deepEqual(a, b);
+    const open = exitable(GameState.from(a));
+    assert.ok(open.every((i) => a.units[i].kind !== 1), '开局没有能自己走掉的小牛');
+    for (const u of a.units) {
+      for (const v of a.units) {
+        if (u === v || (u.dir + 2) % 4 !== v.dir) continue;
+        const sameLane = u.dir % 2 === 1 ? u.y < v.y + v.h && v.y < u.y + u.h : u.x < v.x + v.w && v.x < u.x + u.w;
+        if (!sameLane) continue;
+        const facing = u.dir === 1 ? u.x < v.x : u.dir === 3 ? u.x > v.x : u.dir === 2 ? u.y < v.y : u.y > v.y;
+        assert.ok(!facing, '脸对脸');
+      }
+    }
+  });
+});

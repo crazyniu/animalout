@@ -1,0 +1,11 @@
+{
+  "_comment": "出圈玩法前 5 关（先只做这几关，后面的按玩家进度再加）的规模（./run.sh level-gen 用）。count 是只数；mix 是体型比重 [普通, 小, 长, 大]；skins 是花色比重；open、bumps 是挑候选的目标（开局能直接走几只、参考解撞几次）。只数的走势照参考游戏：第 1 关 6 只，第 2 关起几十只，之后 90–120 只上下",
+  "candidates": 24,
+  "levels": [
+    { "id": 1, "w": 6, "h": 8, "padX": 1, "padY": 1, "count": 6, "mix": [1,0,0,0], "skins": [1], "open": 3, "bumps": 0 },
+    { "id": 2, "w": 12, "h": 19, "padX": 0, "padY": 2, "count": 61, "mix": [1,0,0,0], "skins": [4,1], "open": 14, "bumps": 4 },
+    { "id": 3, "w": 12, "h": 19, "padX": 0, "padY": 2, "count": 76, "mix": [1,0,0,0], "skins": [2,1], "open": 12, "bumps": 6 },
+    { "id": 4, "w": 12, "h": 19, "padX": 0, "padY": 1, "count": 88, "mix": [1,0,0,0], "skins": [3,0,2], "open": 15, "bumps": 6 },
+    { "id": 5, "w": 14, "h": 21, "padX": 0, "padY": 2, "count": 93, "mix": [7,1,0,0], "skins": [1], "open": 16, "bumps": 8 }
+  ]
+}

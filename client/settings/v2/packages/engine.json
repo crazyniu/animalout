@@ -192,6 +192,7 @@
         },
         "includeModules": [
           "2d",
+          "3d",
           "affine-transform",
           "animation",
           "audio",
@@ -201,6 +202,7 @@
           "gfx-webgl2",
           "graphics",
           "mask",
+          "primitive",
           "profiler",
           "tween",
           "ui",

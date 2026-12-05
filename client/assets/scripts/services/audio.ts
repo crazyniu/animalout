@@ -36,13 +36,14 @@ const MAP: Record<string, string> = {
   swell: 'swell',
   undo: 'undo',
   hint: 'hint',
+  hoof: 'hoof',
 };
 
 /**
  * 有几个音高略不同的版本、播放时随机挑一个的音效（文件名 名字_0 … 名字_N-1；client/tools/audio/prepare.py）：
  * 点中、落位、消除这类高频音。连着响的时候不单调
  */
-const VARIANTS: Record<string, number> = { bo: 3, bowl: 3, splash: 3, pop: 3 };
+const VARIANTS: Record<string, number> = { bo: 3, bowl: 3, splash: 3, pop: 3, moo: 3, bump: 2 };
 /** 连击命中音的个数：hit_0 … hit_10，沿五声音阶逐级升调，到顶后停在最高的一个 */
 const HITS = 11;
 

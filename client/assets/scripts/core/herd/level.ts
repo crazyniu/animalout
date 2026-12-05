@@ -1,0 +1,176 @@
+// 关卡生成：按规模随机摆满，再用求解器验一遍「不用道具能清空」，清不完就改掉卡住的那几只再验。
+// 生成是离线做的（tools/level/gen.ts），结果写成关卡文件，带参考解；游戏里只读文件。
+import { Rng } from '../rng/rng';
+import { CALF, Dir, exitable, footprint, GameState, HerdLevel, Unit } from './rules';
+import { solve, SolveOptions, SOLVE_DEFAULT } from './solver';
+
+export interface GenParams {
+  /** 场地格数 */
+  w: number;
+  h: number;
+  /** 四边各留几格不摆 */
+  padX: number;
+  padY: number;
+  /** 要摆几只 */
+  count: number;
+  /** 四种体型的比重：普通、小、长、大 */
+  mix: readonly number[];
+  /** 各花色的比重 */
+  skins: readonly number[];
+}
+
+export interface Measure {
+  /** 开局能直接走出去的 */
+  open: number;
+  /** 参考解里撞了几次 */
+  bumps: number;
+  /** 只靠直接走出去（不撞）会剩下几只 */
+  locked: number;
+}
+
+function weighted(rng: Rng, weights: readonly number[]): number {
+  let sum = 0;
+  for (const v of weights) sum += v;
+  let r = rng.randf() * sum;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r < 0) return i;
+  }
+  return weights.length - 1;
+}
+
+/** 两只在同一条道上脸对脸：谁也出不去，只能靠道具，生成时不许出现 */
+function faceToFace(a: Unit, b: Unit): boolean {
+  if ((a.dir + 2) % 4 !== b.dir) return false;
+  if (a.dir === 1 || a.dir === 3) {
+    if (a.y >= b.y + b.h || b.y >= a.y + a.h) return false;
+    const right = a.dir === 1 ? a : b;
+    const left = a.dir === 1 ? b : a;
+    return right.x < left.x;
+  }
+  if (a.x >= b.x + b.w || b.x >= a.x + a.w) return false;
+  const down = a.dir === 2 ? a : b;
+  const up = a.dir === 2 ? b : a;
+  return down.y < up.y;
+}
+
+class Layout {
+  units: Unit[] = [];
+  private grid: Uint8Array;
+  constructor(private p: GenParams) {
+    this.grid = new Uint8Array(p.w * p.h);
+  }
+
+  fits(u: Unit, skip = -1): boolean {
+    const p = this.p;
+    if (u.x < p.padX || u.y < p.padY || u.x + u.w > p.w - p.padX || u.y + u.h > p.h - p.padY) return false;
+    for (let y = u.y; y < u.y + u.h; y++) for (let x = u.x; x < u.x + u.w; x++) if (this.grid[y * p.w + x]) return false;
+    for (let i = 0; i < this.units.length; i++) if (i !== skip && faceToFace(u, this.units[i])) return false;
+    return true;
+  }
+
+  private paint(u: Unit, v: number): void {
+    for (let y = u.y; y < u.y + u.h; y++) for (let x = u.x; x < u.x + u.w; x++) this.grid[y * this.p.w + x] = v;
+  }
+
+  add(u: Unit): void {
+    this.units.push(u);
+    this.paint(u, 1);
+  }
+
+  removeAt(i: number): void {
+    this.paint(this.units[i], 0);
+    this.units.splice(i, 1);
+  }
+
+  /** 在 (x, y) 试着摆一只：体型按比重抽，朝向随机 */
+  tryPlace(rng: Rng, x: number, y: number): boolean {
+    const kind = weighted(rng, this.p.mix);
+    const first = rng.rangeI(0, 3);
+    for (let k = 0; k < 4; k++) {
+      const dir = ((first + k) % 4) as Dir;
+      const u: Unit = { x, y, ...footprint(kind, dir), dir, kind, skin: weighted(rng, this.p.skins) };
+      if (!this.fits(u)) continue;
+      this.add(u);
+      return true;
+    }
+    return false;
+  }
+
+  /** 原地掉头，会造成脸对脸就不掉 */
+  flip(i: number): boolean {
+    const u = this.units[i];
+    const v: Unit = { ...u, dir: ((u.dir + 2) % 4) as Dir };
+    for (let j = 0; j < this.units.length; j++) if (j !== i && faceToFace(v, this.units[j])) return false;
+    this.units[i] = v;
+    return true;
+  }
+}
+
+/** 摆一关。摆不出能清空的返回 null（调用方换种子） */
+export function generate(p: GenParams, id: number, seed: number, opt: SolveOptions = SOLVE_DEFAULT): HerdLevel | null {
+  const rng = new Rng(seed);
+  const lay = new Layout(p);
+  const cells: number[] = [];
+  for (let y = p.padY; y < p.h - p.padY; y++) for (let x = p.padX; x < p.w - p.padX; x++) cells.push(y * p.w + x);
+  // 先随机撒，撒不满再逐格补
+  for (let t = 0; t < p.count * 30 && lay.units.length < p.count; t++) {
+    const c = rng.pick(cells);
+    lay.tryPlace(rng, c % p.w, Math.floor(c / p.w));
+  }
+  rng.shuffle(cells);
+  for (const c of cells) {
+    if (lay.units.length >= p.count) break;
+    lay.tryPlace(rng, c % p.w, Math.floor(c / p.w));
+  }
+  if (lay.units.length < p.count) return null;
+
+  // 清不完：卡住的里面挑一只掉头（掉不了就挪走重摆），再验
+  for (let round = 0; round < 80; round++) {
+    const lv: HerdLevel = { id, w: p.w, h: p.h, units: lay.units.map((u) => ({ ...u })), solution: [] };
+    const start = GameState.from(lv);
+    // 开局就能自己走掉的小牛不要：还没点它就跑了
+    let fix = exitable(start).filter((k) => lv.units[k].kind === CALF);
+    if (fix.length === 0) {
+      const sol = solve(start, opt);
+      if (sol.left === 0) {
+        lv.solution = sol.steps;
+        return lv;
+      }
+      fix = sol.stuck;
+    }
+    const i = rng.pick(fix);
+    if (rng.randf() < 0.7 && lay.flip(i)) continue;
+    lay.removeAt(i);
+    for (let t = 0; t < 200 && lay.units.length < p.count; t++) {
+      const c = rng.pick(cells);
+      lay.tryPlace(rng, c % p.w, Math.floor(c / p.w));
+    }
+    if (lay.units.length < p.count) return null;
+  }
+  return null;
+}
+
+/** 量一关：开局能走几只、参考解撞几次、不撞会剩几只 */
+export function measure(lv: HerdLevel, opt: SolveOptions = SOLVE_DEFAULT): Measure {
+  const s = GameState.from(lv);
+  return { open: exitable(s).filter((i) => lv.units[i].kind !== CALF).length, bumps: solve(s, opt).bumps, locked: solve(s, { depth: 0, cap: 1 }).left };
+}
+
+/** 关卡文件里的写法：每只一行 [x, y, 朝向, 体型, 花色]，占地由体型和朝向算 */
+export interface LevelFile {
+  id: number;
+  w: number;
+  h: number;
+  units: number[][];
+  solution: number[];
+}
+
+export function encode(lv: HerdLevel): LevelFile {
+  return { id: lv.id, w: lv.w, h: lv.h, units: lv.units.map((u) => [u.x, u.y, u.dir, u.kind, u.skin]), solution: lv.solution };
+}
+
+export function decode(f: LevelFile): HerdLevel {
+  const units = f.units.map(([x, y, dir, kind, skin]) => ({ x, y, ...footprint(kind, dir as Dir), dir: dir as Dir, kind, skin }));
+  return { id: f.id, w: f.w, h: f.h, units, solution: f.solution };
+}

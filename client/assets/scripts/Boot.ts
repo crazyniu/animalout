@@ -1,11 +1,11 @@
 // 启动：画布与相机 → 加载页（上面盖着工作室启动画面，studio/）→ 资源包（微信版从网上下）→ 平台、配置、存档 → 文案、字体、界面图 → 界面外壳 → 主页。
 // 加载页见 docs/09：每一步按量占一段进度；哪步下载失败就停在那步，点「重试」从那步接着来。
 // 唯一挂在场景里的脚本，界面全部由代码生成（docs/09）。
+import { HerdPage } from './game/herd/herdPage';
+import { HerdHomePage } from './pages/herdHome';
 import { _decorator, Camera, Canvas, Color, Component, Game, Label, Layers, Node, ResolutionPolicy, UITransform, Widget, game, profiler, tween, view } from 'cc';
 import { DEBUG } from 'cc/env';
-import { GamePage } from './game/gameView';
 import { ResultPage } from './game/result';
-import { HomePage } from './pages/home';
 import { AdTestPage } from './pages/adtest';
 import { LabPage } from './devtools/labPage';
 import * as TestMode from './devtools/testMode';
@@ -260,8 +260,9 @@ export class Boot extends Component {
     });
     // 调试平台：广告弹模拟广告页（docs/01）；机器人代打时照样弹（看得到广告节奏），模拟页自己关（ui/mockAd.ts）
     if (App.platform instanceof PlatformDebug) App.platform.view = mockAdView(() => ui.toasts);
-    ui.register('home', () => new HomePage());
-    ui.register('game', () => new GamePage());
+    // 主页和局内是出圈玩法自己的（不用底座的版式）；底座的 pages/home.ts、game/gameView.ts 先留着没删
+    ui.register('home', () => new HerdHomePage());
+    ui.register('game', () => new HerdPage());
     ui.register('result', () => new ResultPage());
     ui.register('lock', () => new LockPage());
     ui.register('shop', () => new ShopPage());

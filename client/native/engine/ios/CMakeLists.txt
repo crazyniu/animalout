@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.8)
 
 set(CMAKE_SYSTEM_NAME iOS)
-set(APP_NAME "MyGame"  CACHE STRING "Project Name")
+set(APP_NAME "AnimalOut"  CACHE STRING "Project Name")
 
 project(${APP_NAME} CXX)
 
@@ -38,7 +38,7 @@ function(game_copy_into_app src rel)
     add_custom_command(TARGET ${EXECUTABLE_NAME} POST_BUILD
         COMMAND /bin/sh "${CC_PROJECT_DIR}/copy-into-app.sh" "$<TARGET_BUNDLE_DIR:${EXECUTABLE_NAME}>" "${src}" "${rel}")
 endfunction()
-set(GAME_LPROJ Base en zh-Hans zh-Hant ja ko de fr es pt-BR it ru tr)
+set(GAME_LPROJ Base en zh-Hans zh-Hant ja ko de fr es pt-BR it ru tr id bn vi th hi ar)
 foreach(d ${GAME_LPROJ})
     game_copy_into_app("${CC_PROJECT_DIR}/${d}.lproj/InfoPlist.strings" "${d}.lproj/InfoPlist.strings")
 endforeach()
