@@ -186,9 +186,9 @@ export class HerdPage extends Page {
           .call(() => this.tick()),
       )
       .start();
-    tween(this.root)
+    tween(stage)
       .repeatForever(
-        tween(this.root)
+        tween(stage)
           .delay(0.1)
           .call(() => this.tickCombo(0.1)),
       )

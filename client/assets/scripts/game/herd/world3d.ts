@@ -98,6 +98,15 @@ interface View {
 
 // ---------------------------------------------------------------- 材质、网格
 
+/** 地面（草地、场地、环道）：不受光照，颜色按色板原样出；两面都画 */
+let groundMat: Material | null = null;
+function groundMaterial(): Material {
+  if (groundMat) return groundMat;
+  groundMat = new Material();
+  groundMat.initialize({ effectName: 'builtin-unlit', defines: { USE_VERTEX_COLOR: true }, states: { rasterizerState: { cullMode: 0 } } });
+  return groundMat;
+}
+
 const mats = new Map<string, Material>();
 function mat(c: Color, vertexColor = false): Material {
   const key = `${c.toHEX()}${vertexColor ? 'v' : ''}`;
@@ -164,7 +173,7 @@ function flatNode(parent: Node, name: string, mesh: Mesh): Node {
   parent.addChild(n);
   const mr = n.addComponent(MeshRenderer);
   mr.mesh = mesh;
-  mr.material = mat(COL.white, true);
+  mr.material = groundMaterial();
   mr.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF;
   return n;
 }
@@ -246,6 +255,7 @@ export class World3D {
   private camNode: Node;
   private cam: Camera;
   private uiCam: Camera | null = null;
+  private uiCamPriority = 0;
   private units: Node;
   private fxRoot: Node;
   private views: View[] = [];
@@ -284,12 +294,17 @@ export class World3D {
     this.cam.fov = FOV;
     this.cam.near = 0.5;
     this.cam.far = 400;
-    this.cam.priority = -1;
+    // 先画 3D、再画界面：3D 相机优先级 0，界面相机临时调到 100（优先级小的先画；负数不保险）
+    this.cam.priority = 0;
     this.cam.visibility = Layers.Enum.DEFAULT;
     this.cam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
     this.cam.clearColor = COL.sky;
     this.uiCam = scene.getChildByName('Canvas')?.getChildByName('UICamera')?.getComponent(Camera) ?? null;
-    if (this.uiCam) this.uiCam.clearFlags = Camera.ClearFlag.DEPTH_ONLY;
+    if (this.uiCam) {
+      this.uiCamPriority = this.uiCam.priority;
+      this.uiCam.priority = 100;
+      this.uiCam.clearFlags = Camera.ClearFlag.DEPTH_ONLY;
+    }
 
     // 太阳从屏幕左上照下来（屏幕上方是 -Z），影子落在右下
     const sun = new Node('sun');
@@ -297,6 +312,8 @@ export class World3D {
     sun.lookAt(new Vec3(0.55, -1, 0.7));
     const light = sun.addComponent(DirectionalLight);
     light.color = new Color(255, 246, 228, 255);
+    // 平面影子也要主光开着投影
+    light.shadowEnabled = true;
     const g = scene.globals;
     g.ambient.skyColor = new Vec4(0.84, 0.92, 1, 1);
     g.ambient.groundAlbedo = new Vec4(0.6, 0.82, 0.44, 1);
@@ -326,7 +343,10 @@ export class World3D {
     this.clearHint();
     this.catcher.destroy();
     this.root.destroy();
-    if (this.uiCam?.isValid) this.uiCam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
+    if (this.uiCam?.isValid) {
+      this.uiCam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
+      this.uiCam.priority = this.uiCamPriority;
+    }
   }
 
   /** 读模型、搭场景、摆牛 */
