@@ -519,7 +519,7 @@
   "HERD_SHUFFLE_NONE": "No cow can turn and leave right now",
   "HERD_NO_PROP": "You are out of this item",
   "HERD_STUCK": "No moves left. Use an item or restart",
-  "HERD_CALF": "Calves leave on their own when the way is clear",
+  "HERD_CALF": "Calves walk out on their own",
   "HERD_WIN": "Level Complete",
   "HERD_RESTART": "Restart",
   "HERD_RESUME": "Resume",
@@ -815,8 +815,8 @@
   "HERD_OFF": "關",
   "HERD_NEXT": "下一關",
   "HERD_PLAY": "開始",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "即將推出",
+  "HERD_SETTINGS": "設定"
  },
  "ja": {
   "ADS_LEFT": "残り %d 回",
@@ -1088,8 +1088,8 @@
   "HERD_OFF": "オフ",
   "HERD_NEXT": "次へ",
   "HERD_PLAY": "スタート",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "近日公開",
+  "HERD_SETTINGS": "設定"
  },
  "ko": {
   "ADS_LEFT": "%d회 남음",
@@ -1361,8 +1361,8 @@
   "HERD_OFF": "끄기",
   "HERD_NEXT": "다음",
   "HERD_PLAY": "시작",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "곧 공개",
+  "HERD_SETTINGS": "설정"
  },
  "de": {
   "ADS_LEFT": "Noch %d",
@@ -1634,8 +1634,8 @@
   "HERD_OFF": "Aus",
   "HERD_NEXT": "Weiter",
   "HERD_PLAY": "Spielen",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "Demnächst",
+  "HERD_SETTINGS": "Optionen"
  },
  "fr": {
   "ADS_LEFT": "Reste %d",
@@ -1907,8 +1907,8 @@
   "HERD_OFF": "Non",
   "HERD_NEXT": "Suivant",
   "HERD_PLAY": "Jouer",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "Bientôt disponible",
+  "HERD_SETTINGS": "Réglages"
  },
  "es": {
   "ADS_LEFT": "Quedan %d",
@@ -2180,8 +2180,8 @@
   "HERD_OFF": "No",
   "HERD_NEXT": "Siguiente",
   "HERD_PLAY": "Jugar",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "Próximamente",
+  "HERD_SETTINGS": "Ajustes"
  },
  "pt": {
   "ADS_LEFT": "Restam %d",
@@ -2453,8 +2453,8 @@
   "HERD_OFF": "Não",
   "HERD_NEXT": "Avançar",
   "HERD_PLAY": "Jogar",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "Em breve",
+  "HERD_SETTINGS": "Ajustes"
  },
  "it": {
   "ADS_LEFT": "Ne restano %d",
@@ -2726,8 +2726,8 @@
   "HERD_OFF": "No",
   "HERD_NEXT": "Avanti",
   "HERD_PLAY": "Gioca",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "In arrivo",
+  "HERD_SETTINGS": "Impostazioni"
  },
  "ru": {
   "ADS_LEFT": "Осталось %d",
@@ -2999,8 +2999,8 @@
   "HERD_OFF": "Выкл.",
   "HERD_NEXT": "Дальше",
   "HERD_PLAY": "Играть",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "Скоро",
+  "HERD_SETTINGS": "Настройки"
  },
  "tr": {
   "ADS_LEFT": "%d hak kaldı",
@@ -3272,8 +3272,8 @@
   "HERD_OFF": "Kapalı",
   "HERD_NEXT": "İleri",
   "HERD_PLAY": "Oyna",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "Çok yakında",
+  "HERD_SETTINGS": "Ayarlar"
  },
  "id": {
   "ADS_LEFT": "Sisa %d",
@@ -3545,8 +3545,8 @@
   "HERD_OFF": "Nonaktif",
   "HERD_NEXT": "Lanjut",
   "HERD_PLAY": "Main",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "Segera hadir",
+  "HERD_SETTINGS": "Pengaturan"
  },
  "bn": {
   "ADS_LEFT": "আর %d বার",
@@ -3818,8 +3818,8 @@
   "HERD_OFF": "বন্ধ",
   "HERD_NEXT": "পরেরটা",
   "HERD_PLAY": "খেলো",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "শিগগিরই আসছে",
+  "HERD_SETTINGS": "সেটিংস"
  },
  "vi": {
   "ADS_LEFT": "Còn %d",
@@ -4091,8 +4091,8 @@
   "HERD_OFF": "Tắt",
   "HERD_NEXT": "Màn sau",
   "HERD_PLAY": "Chơi",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "Sắp ra mắt",
+  "HERD_SETTINGS": "Cài đặt"
  },
  "th": {
   "ADS_LEFT": "เหลือ %d",
@@ -4364,8 +4364,8 @@
   "HERD_OFF": "ปิด",
   "HERD_NEXT": "ด่าน​ต่อ​ไป",
   "HERD_PLAY": "เล่น",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "เร็ว ๆ นี้",
+  "HERD_SETTINGS": "ตั้ง​ค่า"
  },
  "hi": {
   "ADS_LEFT": "%d बाकी",
@@ -4637,8 +4637,8 @@
   "HERD_OFF": "बंद",
   "HERD_NEXT": "अगला",
   "HERD_PLAY": "खेलें",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "जल्द ही",
+  "HERD_SETTINGS": "सेटिंग्स"
  },
  "ar": {
   "ADS_LEFT": "باقي %d",
@@ -4910,7 +4910,7 @@
   "HERD_OFF": "إيقاف",
   "HERD_NEXT": "التالي",
   "HERD_PLAY": "العب",
-  "HERD_SOON": "",
-  "HERD_SETTINGS": ""
+  "HERD_SOON": "قريبًا",
+  "HERD_SETTINGS": "الإعدادات"
  }
 }
