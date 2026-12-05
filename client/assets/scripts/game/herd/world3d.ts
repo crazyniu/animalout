@@ -260,6 +260,49 @@ export function loadModels(): Promise<Map<string, Prefab>> {
   });
 }
 
+/**
+ * 这一关场地尺寸的整景（Blender 里搭好、光照烘进贴图的草地 + 场地 + 环道 + 农舍 + 四周景物，tools/models/scene_meadow.py）。
+ * 没做这个尺寸的就返回 null，用代码现场搭的顶上
+ */
+function loadScene(w: number, h: number): Promise<Prefab | null> {
+  const want = `scenes3d/meadow_${w}x${h}/`;
+  const info = resources.getDirWithPath('scenes3d', Prefab).find((i) => `${i.path}/`.startsWith(want));
+  if (!info) return Promise.resolve(null);
+  return new Promise((resolve) => resources.load(info.path, Prefab, (err: Error | null, p: Prefab) => resolve(err ? null : p)));
+}
+
+/** 整景是烘好光照的：材质换成不受光照的，贴图照用，画出来和 Blender 渲染的一样 */
+const unlitCache = new Map<string, Material>();
+function toUnlit(n: Node): void {
+  for (const mr of n.getComponentsInChildren(MeshRenderer)) {
+    const list = mr.sharedMaterials;
+    list.forEach((m, k) => {
+      if (!m) return;
+      const tex = m.getProperty('mainTexture') as Texture2D | null;
+      const key = tex ? tex.uuid || tex.name : `c${(m.getProperty('mainColor') as Color | null)?.toHEX() ?? 'fff'}`;
+      let u = unlitCache.get(key);
+      if (!u) {
+        u = new Material();
+        u.initialize({ effectName: 'builtin-unlit', defines: tex ? { USE_TEXTURE: true } : {} });
+        if (tex) u.setProperty('mainTexture', tex);
+        else u.setProperty('mainColor', (m.getProperty('mainColor') as Color | null) ?? COL.white);
+        unlitCache.set(key, u);
+      }
+      mr.setSharedMaterial(u, k);
+    });
+    mr.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF;
+  }
+}
+
+function findNode(n: Node, name: string): Node | null {
+  if (n.name === name) return n;
+  for (const c of n.children) {
+    const f = findNode(c, name);
+    if (f) return f;
+  }
+  return null;
+}
+
 const COW_MODEL = ['cow_holstein', 'cow_black', 'cow_brown'];
 
 /** 顶替用的牛：胖身子、大头、粉鼻子，头朝 -Z */
@@ -395,8 +438,12 @@ export class World3D {
   /** 读模型、搭场景、摆牛 */
   async build(intro: boolean): Promise<void> {
     this.models = await loadModels();
-    this.ground();
-    this.props();
+    const scene = await loadScene(this.lv.w, this.lv.h);
+    if (scene) this.wholeScene(scene);
+    else {
+      this.ground();
+      this.props();
+    }
     this.fit();
     this.views = this.lv.units.map((u, i) => {
       const node = new Node(`u${i}`);
@@ -476,6 +523,18 @@ export class World3D {
     house.setPosition(doorX, 0, this.door.z - dz);
     setLayer(house, true);
     this.house = house;
+  }
+
+  /** 用整景：门口、分岔点和代码搭的时候一样（tools/models/scene_meadow.py 按这两个数摆农舍和小路） */
+  private wholeScene(p: Prefab): void {
+    const n = instantiate(p);
+    this.root.addChild(n);
+    setLayer(n, false);
+    toUnlit(n);
+    const doorX = this.lv.w - 0.7;
+    this.door.set(doorX, 0, -ROAD - BRANCH);
+    this.fork.set(doorX, 0, -ROAD / 2);
+    this.house = findNode(n, 'farmhouse');
   }
 
   /** 环道：内沿是场地的矩形，外沿是圆角矩形；分三圈上色（两边深、中间浅） */
