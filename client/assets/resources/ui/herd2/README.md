@@ -1,0 +1,25 @@
+- `logo.png` · 900 × 724 px · 主页 Animal Out 标志与探头奶牛
+- `mascot_home.png` · 900 × 790 px · 主页站立微笑奶牛
+- `mascot_cheer.png` · 716 × 900 px · 双蹄举起欢呼的奶牛
+- `chest.png` · 300 × 280 px · 闭合的金边木宝箱
+- `home_bg.jpg` · 1080 × 1920 px · 主页晴天牧场背景
+- `ribbon_gold.png` · 900 × 244 px · 过关金色空白缎带
+- `ribbon_green.png` · 700 × 189 px · 暂停绿色空白缎带
+- `btn_icon_calendar.png` · 236 × 240 px · 黄色圆底日历按钮
+- `btn_icon_gift.png` · 231 × 240 px · 黄色圆底礼物按钮
+- `btn_icon_shop.png` · 239 × 240 px · 黄色圆底商店按钮
+- `btn_icon_brush.png` · 232 × 240 px · 黄色圆底画笔按钮
+- `btn_settings.png` · 198 × 200 px · 圆形齿轮设置按钮
+- `icon_home.png` · 160 × 152 px · 白色小屋
+- `icon_play.png` · 137 × 160 px · 白色播放三角
+- `icon_restart.png` · 155 × 160 px · 白色循环重试箭头
+- `icon_sound.png` · 160 × 126 px · 白色扬声器与声波
+- `icon_music.png` · 156 × 160 px · 白色双音符
+- `icon_close.png` · 160 × 157 px · 白色关闭叉号
+- `icon_remove.png` · 260 × 174 px · 移除道具，牛头与绿色上箭头
+- `icon_shuffle.png` · 260 × 146 px · 重排道具，牛头与绿色交叉箭头
+- `icon_flip.png` · 260 × 186 px · 翻转道具，牛头、半透明残影与绿色循环箭头
+- `coin.png` · 155 × 160 px · 带牛脸浮雕的金币
+- `hand_point.png` · 206 × 260 px · 白色指向手势
+- `hand_pinch.png` · 256 × 260 px · 白色双指缩放手势与向外箭头
+- `star.png` · 96 × 92 px · 带橙色边的黄色五角星
