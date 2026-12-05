@@ -3,8 +3,10 @@
 // 只管画、点、按事件播动画；规则在 core/herd/rules.ts。逻辑一点就结算完了，动画各播各的，不挡下一次点击。
 // 模型是 Blender 做的 .glb（resources/models/，tools/models/ 生成）；还没有的先用几何体顶上。
 import {
+  _decorator,
   Camera,
   Color,
+  Component,
   DirectionalLight,
   EventTouch,
   Layers,
@@ -66,7 +68,15 @@ const COL = {
   horn: new Color(255, 236, 180, 255),
   star: new Color(255, 214, 40, 255),
   dust: new Color(250, 240, 220, 255),
+  smoke: new Color(252, 252, 255, 255),
 };
+
+/** 风吹树：最大歪几度、每秒转几弧度（圆树软、松树硬、灌木更硬） */
+const SWAY: [RegExp, number, number][] = [
+  [/^(sway_tree|tree_round)/, 1.6, 1.15],
+  [/^(sway_pine|pine_)/, 1.0, 1.45],
+  [/^(sway_bush|bush)/, 0.7, 1.8],
+];
 
 export interface WorldOpts {
   /** 跑的速度（格 / 秒）、小牛每跳一格多少秒 */
@@ -80,6 +90,8 @@ export interface WorldOpts {
   onHome: (i: number) => void;
   /** 撞上的那一下 */
   onBump: () => void;
+  /** 棚门开了（true）、关上了（false）：放声音 */
+  onDoors?: (open: boolean) => void;
   /** 手指放大了（引导用） */
   onZoom?: () => void;
 }
@@ -98,6 +110,34 @@ interface View {
   gone: boolean;
   moving: number;
   dizzy: Node | null;
+  /** 模型里分开的三块：身子（呼吸）、头（转头、抬头）、尾巴（甩） */
+  parts: { body: Node | null; head: Node | null; tail: Node | null };
+  /** 各只的节拍错开 */
+  phase: number;
+  /** 离下一次甩尾还有几秒、这一次甩尾还剩几秒 */
+  swishIn: number;
+  swishT: number;
+  /** 正在跑回棚：尾巴翘起来、头一点一点 */
+  running: boolean;
+}
+
+interface Sway {
+  node: Node;
+  base: Quat;
+  amp: number;
+  freq: number;
+  phase: number;
+}
+
+const { ccclass } = _decorator;
+
+/** 每帧调一次 World3D.tick：风、牛的呼吸和尾巴、烟囱冒烟 */
+@ccclass('HerdWorldTicker')
+class Ticker extends Component {
+  fn: ((dt: number) => void) | null = null;
+  protected override update(dt: number): void {
+    this.fn?.(dt);
+  }
 }
 
 // ---------------------------------------------------------------- 材质、网格
@@ -374,6 +414,14 @@ export class World3D {
   private hintTween: Tween<Node> | null = null;
   private hintView: View | null = null;
   private rng: Rng;
+  /** 会被风吹动的树、灌木 */
+  private sway: Sway[] = [];
+  /** 棚门两扇：开着、关上时的朝向（整景模型里有 door_left、door_right 才有） */
+  private doors: { node: Node; open: Quat; closed: Quat }[] = [];
+  private chimney: Node | null = null;
+  private time = 0;
+  private smokeIn = 0.4;
+  private lookIn = 1.5;
 
   constructor(ui: Node, private lv: HerdLevel, private state: () => GameState, private o: WorldOpts) {
     this.rng = new Rng(lv.id * 7919 + 17);
@@ -431,6 +479,7 @@ export class World3D {
     this.catcher.on(Node.EventType.TOUCH_MOVE, this.onTouchMove, this);
     this.catcher.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
     this.catcher.on(Node.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
+    this.root.addComponent(Ticker).fn = (dt) => this.tick(dt);
   }
 
   destroy(): void {
@@ -462,7 +511,26 @@ export class World3D {
       node.addChild(body);
       setLayer(node, false);
       blob(node, 1.05, u.kind === 1 ? 1.05 : 2.0);
-      const v: View = { node, body, x: u.x, y: u.y, w: u.w, h: u.h, dir: u.dir, kind: u.kind, skin: u.skin, gone: false, moving: 0, dizzy: null };
+      const parts = { body: findNode(body, 'body'), head: findNode(body, 'head'), tail: findNode(body, 'tail') };
+      const v: View = {
+        node,
+        body,
+        x: u.x,
+        y: u.y,
+        w: u.w,
+        h: u.h,
+        dir: u.dir,
+        kind: u.kind,
+        skin: u.skin,
+        gone: false,
+        moving: 0,
+        dizzy: null,
+        parts,
+        phase: this.rng.randf() * Math.PI * 2,
+        swishIn: 1 + this.rng.randf() * 6,
+        swishT: 0,
+        running: false,
+      };
       if (intro) {
         body.setScale(0.01, 0.01, 0.01);
         tween(body)
@@ -472,6 +540,10 @@ export class World3D {
       }
       return v;
     });
+    this.collectSway(this.root);
+    // 开局：牛蹦出来的时候棚门打开
+    if (intro) this.openDoors(0.35);
+    else for (const d of this.doors) d.node.setRotation(d.open);
   }
 
   private cowModel(kind: number, skin: number): Node {
@@ -550,6 +622,22 @@ export class World3D {
       this.fork.set(s.worldPosition.x, 0, s.worldPosition.z);
     }
     this.house = findNode(n, 'farmhouse');
+    // 门扇模型里是开着的；关上：左扇绕竖轴转 +100°、右扇 -100°（tools/models 的约定）。开局先关着
+    for (const [name, deg] of [
+      ['door_left', 100],
+      ['door_right', -100],
+    ] as const) {
+      const d = findNode(n, name);
+      if (!d) continue;
+      const open = d.rotation.clone();
+      const turn = new Quat();
+      Quat.fromEuler(turn, 0, deg, 0);
+      const closed = new Quat();
+      Quat.multiply(closed, open, turn);
+      d.setRotation(closed);
+      this.doors.push({ node: d, open, closed });
+    }
+    this.chimney = findNode(n, 'chimney_top');
   }
 
   /** 环道：内沿是场地的矩形，外沿是圆角矩形；分三圈上色（两边深、中间浅） */
@@ -902,6 +990,183 @@ export class World3D {
     return this.o.cellsPerSec;
   }
 
+  // ---------------------------------------------------------------- 场景里一直在动的：风、牛、烟
+
+  /** 找出会被风吹的：整景里的 sway_*，或代码摆的树、松树、灌木 */
+  private collectSway(n: Node): void {
+    for (const c of n.children) {
+      const hit = SWAY.find(([re]) => re.test(c.name));
+      if (hit) {
+        const p = c.worldPosition;
+        // 一阵风从左往右扫过去：越靠右越晚；再加一点各自的错开
+        this.sway.push({ node: c, base: c.rotation.clone(), amp: hit[1], freq: hit[2] * (0.9 + this.rng.randf() * 0.2), phase: -p.x * 0.45 + p.z * 0.08 + this.rng.randf() * 0.6 });
+      } else if (c.name !== 'units' && c.name !== 'fx') this.collectSway(c);
+    }
+  }
+
+  private tick(dt: number): void {
+    this.time += dt;
+    const t = this.time;
+    // 风一阵一阵的；树梢往右（顺风）歪得多、往回歪得少，再带一点前后晃
+    const gust = 0.6 + 0.4 * Math.sin(t * 0.43) * Math.sin(t * 0.17 + 1.3);
+    const q = new Quat();
+    const out = new Quat();
+    for (const w of this.sway) {
+      if (!w.node.isValid) continue;
+      const a = w.amp * gust * (0.35 + 0.65 * Math.sin(t * w.freq + w.phase));
+      const b = w.amp * 0.3 * Math.sin(t * w.freq * 1.7 + w.phase * 1.3);
+      Quat.fromEuler(q, b, 0, -a);
+      Quat.multiply(out, q, w.base);
+      w.node.setRotation(out);
+    }
+    this.idleCows(dt, t);
+    if (this.chimney?.isValid) {
+      this.smokeIn -= dt;
+      if (this.smokeIn <= 0) {
+        this.smokeIn = 0.9 + Math.random() * 0.7;
+        this.puffSmoke();
+      }
+    }
+  }
+
+  /** 牛闲着：身子一起一伏地喘气，隔一会儿甩一下尾巴；跑起来尾巴翘着、头一点一点。时不时挑一只转转头 */
+  private idleCows(dt: number, t: number): void {
+    for (const v of this.views) {
+      if (v.gone && !v.running) continue;
+      const { body, head, tail } = v.parts;
+      if (body) body.setScale(1, 1 + 0.022 * Math.sin(t * 2.3 + v.phase), 1);
+      if (v.running) {
+        tail?.setRotationFromEuler(-40 + 6 * Math.sin(t * 22 + v.phase), 14 * Math.sin(t * 16 + v.phase), 0);
+        head?.setRotationFromEuler(-3 + 5 * Math.sin(t * 45 + v.phase), 0, 0);
+        continue;
+      }
+      if (!tail) continue;
+      v.swishIn -= dt;
+      if (v.swishIn <= 0) {
+        v.swishT = 0.8;
+        v.swishIn = 3 + Math.random() * 5;
+      }
+      let yaw = 5 * Math.sin(t * 1.3 + v.phase);
+      if (v.swishT > 0) {
+        v.swishT -= dt;
+        const k = 1 - Math.max(0, v.swishT) / 0.8;
+        yaw += 34 * Math.sin(k * Math.PI * 3) * (1 - k);
+      }
+      tail.setRotationFromEuler(0, yaw, 0);
+    }
+    this.lookIn -= dt;
+    if (this.lookIn <= 0) {
+      this.lookIn = 1.2 + Math.random() * 1.6;
+      const v = this.idleCow();
+      const head = v?.parts.head;
+      if (head) {
+        // 七成左右看看，三成低头吃两口草
+        const graze = Math.random() < 0.3;
+        const to = graze ? new Vec3(-14, 0, 0) : new Vec3(0, (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 10), 0);
+        tween(head)
+          .to(0.35, { eulerAngles: to }, { easing: 'sineInOut' })
+          .delay(graze ? 0.9 : 0.5 + Math.random() * 0.5)
+          .to(0.35, { eulerAngles: new Vec3(0, 0, 0) }, { easing: 'sineInOut' })
+          .start();
+      }
+    }
+  }
+
+  /** 随便挑一只站着没事的牛 */
+  private idleCow(): View | null {
+    const idle = this.views.filter((v) => !v.gone && v.moving === 0 && v !== this.hintView && v.parts.head);
+    return idle.length > 0 ? idle[Math.floor(Math.random() * idle.length)] : null;
+  }
+
+  /** 叫的那只：抬头、身子一挺（和叫声同时，herdPage 每隔一阵调一次） */
+  moo(): void {
+    const v = this.idleCow();
+    const head = v?.parts.head;
+    if (!v || !head) return;
+    Tween.stopAllByTarget(head);
+    tween(head)
+      .to(0.15, { eulerAngles: new Vec3(22, 0, 0) }, { easing: 'quadOut' })
+      .to(0.12, { eulerAngles: new Vec3(20, 4, 0) })
+      .to(0.12, { eulerAngles: new Vec3(22, -4, 0) })
+      .to(0.12, { eulerAngles: new Vec3(20, 0, 0) })
+      .to(0.25, { eulerAngles: new Vec3(0, 0, 0) }, { easing: 'quadInOut' })
+      .start();
+    tween(v.body)
+      .to(0.12, { scale: new Vec3(1.03, 1.06, 1.03) }, { easing: 'quadOut' })
+      .to(0.3, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+      .start();
+  }
+
+  /** 烟囱冒一团烟：往上飘、顺风往右偏，先胀大再散掉 */
+  private puffSmoke(): void {
+    const p = this.chimney!.worldPosition.clone();
+    const n = part(this.fxRoot, 'smoke', SPHERE(), COL.smoke, p, new Vec3(0.14, 0.14, 0.14), false);
+    const s = 0.42 + Math.random() * 0.16;
+    tween(n)
+      .to(2.4, { position: new Vec3(p.x + 0.55 + Math.random() * 0.25, p.y + 1.7, p.z - 0.15 + Math.random() * 0.3) }, { easing: 'sineOut' })
+      .start();
+    tween(n)
+      .to(0.9, { scale: new Vec3(s, s, s) }, { easing: 'quadOut' })
+      .to(1.5, { scale: new Vec3(0.01, 0.01, 0.01) }, { easing: 'quadIn' })
+      .call(() => n.destroy())
+      .start();
+  }
+
+  /** 地上扬起一圈土（落地、关门） */
+  private ring(at: Vec3, r: number, count = 7): void {
+    for (let k = 0; k < count; k++) {
+      const a = (k / count) * Math.PI * 2 + Math.random() * 0.4;
+      const s0 = 0.12 + Math.random() * 0.05;
+      const puff = part(this.fxRoot, 'dust', SPHERE(), COL.dust, new Vec3(at.x + Math.cos(a) * r * 0.5, 0.08, at.z + Math.sin(a) * r * 0.5), new Vec3(s0, s0, s0), false);
+      const s1 = 0.28 + Math.random() * 0.08;
+      tween(puff)
+        .to(0.3, { position: new Vec3(at.x + Math.cos(a) * r, 0.22, at.z + Math.sin(a) * r), scale: new Vec3(s1, s1 * 0.8, s1) }, { easing: 'quadOut' })
+        .to(0.2, { scale: new Vec3(0.01, 0.01, 0.01) }, { easing: 'quadIn' })
+        .call(() => puff.destroy())
+        .start();
+    }
+  }
+
+  /** 棚门两扇转到 to（k 从 0 到 1，可以超过一点做回弹） */
+  private swingDoors(sec: number, delay: number, open: boolean, easing: 'backOut' | 'quadIn'): void {
+    for (const d of this.doors) {
+      const from = d.node.rotation.clone();
+      const to = open ? d.open : d.closed;
+      const k = { v: 0 };
+      const q = new Quat();
+      tween(k)
+        .delay(delay)
+        .to(sec, { v: 1 }, { easing, onUpdate: () => d.node.isValid && d.node.setRotation(Quat.slerp(q, from, to, k.v)) })
+        .start();
+    }
+  }
+
+  private openDoors(delay: number): void {
+    if (this.doors.length === 0) return;
+    this.swingDoors(0.5, delay, true, 'backOut');
+    tween(this.fxRoot)
+      .delay(delay)
+      .call(() => this.o.onDoors?.(true))
+      .start();
+  }
+
+  /** 最后一只进了棚：门砰地关上，房子一弹、门口扬土。返回到关好要几秒（没有门的场景返回 0） */
+  closeDoors(delay: number): number {
+    if (this.doors.length === 0) return 0;
+    const sec = 0.22;
+    this.swingDoors(sec, delay, false, 'quadIn');
+    tween(this.fxRoot)
+      .delay(delay + sec)
+      .call(() => {
+        this.o.onDoors?.(false);
+        this.bounceHouse();
+        const out = new Vec3(this.door.x - this.fork.x, 0, this.door.z - this.fork.z).normalize().multiplyScalar(-0.35);
+        this.ring(this.door.clone().add(out), 0.8, 9);
+      })
+      .start();
+    return sec + 0.1;
+  }
+
   /** 走起来：模型上下颠、左右晃 */
   private walkBob(v: View, sec: number): void {
     Tween.stopAllByTarget(v.body);
@@ -962,12 +1227,15 @@ export class World3D {
     tween(v.node)
       .delay(runFrom)
       .call(() => {
+        if (v.parts.head) Tween.stopAllByTarget(v.parts.head);
+        v.running = true;
         this.walkBob(v, total - runFrom);
         this.dust(v, total - runFrom);
       })
       .start();
     tw.to(0.15, { scale: new Vec3(0.3, 0.3, 0.3) })
       .call(() => {
+        v.running = false;
         this.bounceHouse();
         this.o.onHome(i);
         v.node.destroy();
@@ -1052,21 +1320,28 @@ export class World3D {
       .start();
   }
 
-  /** 跑起来脚后扬土 */
+  /** 跑起来身后扬土：两只后蹄左右交替，一团团往上胀、再散掉 */
   private dust(v: View, sec: number): void {
-    const n = Math.max(2, Math.floor(sec / 0.1));
+    const n = Math.max(2, Math.floor(sec / 0.07));
+    let side = 1;
+    const back = v.kind === 1 ? 0.35 : 0.8;
     tween(this.fxRoot)
       .repeat(
         n,
         tween(this.fxRoot)
-          .delay(0.1)
+          .delay(0.07)
           .call(() => {
             if (!v.node.isValid) return;
-            const p = v.node.position;
-            const puff = part(this.fxRoot, 'dust', SPHERE(), COL.dust, new Vec3(p.x + (Math.random() - 0.5) * 0.3, 0.1, p.z + (Math.random() - 0.5) * 0.3), new Vec3(0.18, 0.18, 0.18), false);
+            side = -side;
+            const at = new Vec3();
+            Vec3.transformQuat(at, new Vec3(side * 0.22, 0.08, back), v.node.rotation);
+            at.add(v.node.position);
+            const s0 = 0.1 + Math.random() * 0.05;
+            const puff = part(this.fxRoot, 'dust', SPHERE(), COL.dust, at, new Vec3(s0, s0 * 0.8, s0), false);
+            const s1 = 0.3 + Math.random() * 0.1;
             tween(puff)
-              .to(0.4, { scale: new Vec3(0.5, 0.4, 0.5), position: new Vec3(puff.position.x, 0.35, puff.position.z) }, { easing: 'quadOut' })
-              .to(0.15, { scale: new Vec3(0.01, 0.01, 0.01) })
+              .to(0.35, { position: new Vec3(at.x + (Math.random() - 0.5) * 0.15, 0.3 + Math.random() * 0.12, at.z + (Math.random() - 0.5) * 0.15), scale: new Vec3(s1, s1 * 0.85, s1) }, { easing: 'quadOut' })
+              .to(0.2, { scale: new Vec3(0.01, 0.01, 0.01) }, { easing: 'quadIn' })
               .call(() => puff.destroy())
               .start();
           }),
@@ -1185,6 +1460,7 @@ export class World3D {
     tween(v.node)
       .to(0.14, { position: new Vec3(p.x, 0.3, p.z) }, { easing: 'quadOut' })
       .to(0.14, { position: p }, { easing: 'quadIn' })
+      .call(() => this.ring(p, v.kind === 1 ? 0.55 : 0.85, 6))
       .start();
     tween(v.node)
       .by(0.28, { eulerAngles: new Vec3(0, 180, 0) })

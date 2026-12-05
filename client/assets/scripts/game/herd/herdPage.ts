@@ -142,6 +142,7 @@ export class HerdPage extends Page {
           buzz('light');
         },
         onZoom: () => this.zoomed(),
+        onDoors: (open) => sfx(open ? 'door_open' : 'door_shut', 0, open ? 0.5 : 0.8),
       });
       this.layout();
       await this.world.build(true);
@@ -239,6 +240,7 @@ export class HerdPage extends Page {
       const [lo, hi] = this.cfg.mooEvery;
       this.mooIn = lo + Math.floor(Math.random() * (hi - lo + 1));
       sfx('moo', 0, 0.45);
+      this.world?.moo();
     }
     if (this.mode || this.hinting || this.tutorialStep >= 0) return;
     if (++this.idle < this.cfg.hintIdle) return;
@@ -347,7 +349,9 @@ export class HerdPage extends Page {
       this.ended = true;
       this.say(null);
       this.clearGuide();
-      fx.delay(this.stage!, dur + 0.35, () => run === this.run && this.win());
+      // 最后一只进了棚：门关上（有门的场景），再出过关面板
+      const shut = this.world.closeDoors(dur);
+      fx.delay(this.stage!, dur + shut + 0.35, () => run === this.run && this.win());
     } else if (this.s.status === Status.STUCK) {
       // 没有能动的了：等动画停了，手指指道具（参考游戏 GameUI.ShowPropAutoPanel）
       fx.delay(this.stage!, dur + 0.3, () => run === this.run && this.s.status === Status.STUCK && !this.mode && this.showStuck());

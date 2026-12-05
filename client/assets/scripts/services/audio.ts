@@ -37,6 +37,8 @@ const MAP: Record<string, string> = {
   undo: 'undo',
   hint: 'hint',
   hoof: 'hoof',
+  door_open: 'door_open',
+  door_shut: 'door_shut',
 };
 
 /**

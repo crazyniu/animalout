@@ -5,6 +5,8 @@
   moo_0..2   牛叫，三个音高（场上隔一阵叫一声）
   bump_0..1  撞上：一声闷响接一声短促的叫
   hoof       跑起来的一串蹄声（点了一只、它动起来的时候）
+  door_open  开局棚门打开：木门轴吱一声，末尾门板轻轻靠到墙上
+  door_shut  最后一只进棚、门关上：木门板合上的闷响加门闩咔哒一下
 """
 import wave
 from pathlib import Path
@@ -62,6 +64,30 @@ def clop(seed: int, level: float) -> np.ndarray:
     return y * level
 
 
+def creak(sec: float, f0: float, f1: float, seed: int) -> np.ndarray:
+    """门轴吱呀：音高抖着往上走的锯齿波，过一个窄的共振峰，忽大忽小（木头一顿一顿地擦）"""
+    n = int(SR * sec)
+    x = np.arange(n) / n
+    rng = np.random.default_rng(seed)
+    jitter = np.repeat(rng.standard_normal(n // 220 + 1), 220)[:n]
+    pitch = f0 + (f1 - f0) * x + 18 * jitter
+    phase = np.cumsum(pitch) / SR
+    saw = 2 * (phase % 1) - 1
+    y = 0.6 * resonate(saw, 1250, 260) + 0.4 * resonate(saw, 2300, 420)
+    stick = 0.55 + 0.45 * np.abs(np.sin(2 * np.pi * 9 * x * sec + rng.random()))
+    env = np.minimum(1, x * 8) * np.minimum(1, (1 - x) * 5)
+    return y * stick * env
+
+
+def knock(freq: float, sec: float = 0.16, seed: int = 3) -> np.ndarray:
+    """木板碰一下：短的低频加一团带通噪声"""
+    n = int(SR * sec)
+    x = np.arange(n) / SR
+    body = np.sin(2 * np.pi * freq * x) * np.exp(-x * 34)
+    wood = resonate(np.random.default_rng(seed).standard_normal(n), 900, 500) * np.exp(-x * 60)
+    return body + 0.6 * wood
+
+
 def put(dst: np.ndarray, src: np.ndarray, at: float) -> None:
     i = int(SR * at)
     dst[i:i + len(src)] += src[:max(0, len(dst) - i)]
@@ -90,6 +116,16 @@ def main() -> None:
     for k, at in enumerate([0, 0.09, 0.24, 0.33, 0.48, 0.57, 0.72, 0.8]):
         put(y, clop(20 + k, 1 - k * 0.09), at)
     save('hoof', y, 0.5)
+    y = np.zeros(int(SR * 0.62))
+    put(y, creak(0.42, 330, 470, 31) * 0.55, 0)
+    put(y, knock(240, 0.18, 32) * 0.7, 0.4)
+    save('door_open', y, 0.5)
+    y = np.zeros(int(SR * 0.42))
+    put(y, thud(0.2), 0)
+    put(y, knock(150, 0.22, 33), 0.005)
+    click = np.random.default_rng(34).standard_normal(int(SR * 0.025)) * np.exp(-np.arange(int(SR * 0.025)) / SR * 260)
+    put(y, resonate(click, 2600, 900) * 0.5, 0.11)
+    save('door_shut', y, 0.75)
 
 
 if __name__ == '__main__':
