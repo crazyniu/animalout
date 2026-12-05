@@ -1,0 +1,197 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7",
+  "files": [],
+  "subMetas": {
+    "26660": {
+      "importer": "gltf-material",
+      "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@26660",
+      "displayName": "",
+      "id": "26660",
+      "name": "canopy.material",
+      "userData": {
+        "gltfIndex": 4
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "5ac47": {
+      "importer": "gltf-mesh",
+      "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@5ac47",
+      "displayName": "",
+      "id": "5ac47",
+      "name": "beam.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 60
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "71abe": {
+      "importer": "gltf-mesh",
+      "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@71abe",
+      "displayName": "",
+      "id": "71abe",
+      "name": "saucer.mesh",
+      "userData": {
+        "gltfIndex": 1,
+        "triangleCount": 728
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "cb9d0": {
+      "importer": "gltf-material",
+      "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@cb9d0",
+      "displayName": "",
+      "id": "cb9d0",
+      "name": "beam_light.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "df504": {
+      "importer": "gltf-material",
+      "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@df504",
+      "displayName": "",
+      "id": "df504",
+      "name": "saucer_base.material",
+      "userData": {
+        "gltfIndex": 1
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "3edf4": {
+      "importer": "gltf-material",
+      "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@3edf4",
+      "displayName": "",
+      "id": "3edf4",
+      "name": "saucer_rim.material",
+      "userData": {
+        "gltfIndex": 2
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "debf5": {
+      "importer": "gltf-material",
+      "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@debf5",
+      "displayName": "",
+      "id": "debf5",
+      "name": "saucer.material",
+      "userData": {
+        "gltfIndex": 3
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "0d800": {
+      "importer": "gltf-material",
+      "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@0d800",
+      "displayName": "",
+      "id": "0d800",
+      "name": "lamp.material",
+      "userData": {
+        "gltfIndex": 5
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "1f5c7": {
+      "importer": "gltf-scene",
+      "uuid": "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@1f5c7",
+      "displayName": "",
+      "id": "1f5c7",
+      "name": "ufo.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@5ac47",
+        "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@71abe"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@cb9d0",
+        "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@df504",
+        "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@3edf4",
+        "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@debf5",
+        "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@26660",
+        "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@0d800"
+      ],
+      "scenes": [
+        "7f09e786-9843-4e64-9bce-cd2ef0ca54c7@1f5c7"
+      ]
+    }
+  }
+}

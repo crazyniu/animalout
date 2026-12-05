@@ -608,7 +608,7 @@ export class World3D {
     for (const t of e.getAllTouches()) this.touches.set(t.getID(), t.getLocation());
     if (this.touches.size === 1) this.dragged = false;
     if (this.touches.size === 2) {
-      const [a, b] = [...this.touches.values()];
+      const [a, b] = Array.from(this.touches.values());
       this.pinchFrom = Vec2.distance(a, b);
       this.zoomFrom = this.zoom;
       this.dragged = true;

@@ -1,0 +1,144 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "450efd12-d6e4-49f7-be3a-502fdbca042f",
+  "files": [],
+  "subMetas": {
+    "c9c81": {
+      "importer": "gltf-mesh",
+      "uuid": "450efd12-d6e4-49f7-be3a-502fdbca042f@c9c81",
+      "displayName": "",
+      "id": "c9c81",
+      "name": "flowers_white.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 648
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "02ac7": {
+      "importer": "gltf-material",
+      "uuid": "450efd12-d6e4-49f7-be3a-502fdbca042f@02ac7",
+      "displayName": "",
+      "id": "02ac7",
+      "name": "leaf_deep.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "5e4bf": {
+      "importer": "gltf-material",
+      "uuid": "450efd12-d6e4-49f7-be3a-502fdbca042f@5e4bf",
+      "displayName": "",
+      "id": "5e4bf",
+      "name": "leaf.material",
+      "userData": {
+        "gltfIndex": 1
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a0f84": {
+      "importer": "gltf-material",
+      "uuid": "450efd12-d6e4-49f7-be3a-502fdbca042f@a0f84",
+      "displayName": "",
+      "id": "a0f84",
+      "name": "petal.material",
+      "userData": {
+        "gltfIndex": 2
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "445f6": {
+      "importer": "gltf-material",
+      "uuid": "450efd12-d6e4-49f7-be3a-502fdbca042f@445f6",
+      "displayName": "",
+      "id": "445f6",
+      "name": "pollen.material",
+      "userData": {
+        "gltfIndex": 3
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "684ae": {
+      "importer": "gltf-scene",
+      "uuid": "450efd12-d6e4-49f7-be3a-502fdbca042f@684ae",
+      "displayName": "",
+      "id": "684ae",
+      "name": "flowers_white.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "450efd12-d6e4-49f7-be3a-502fdbca042f@c9c81"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "450efd12-d6e4-49f7-be3a-502fdbca042f@02ac7",
+        "450efd12-d6e4-49f7-be3a-502fdbca042f@5e4bf",
+        "450efd12-d6e4-49f7-be3a-502fdbca042f@a0f84",
+        "450efd12-d6e4-49f7-be3a-502fdbca042f@445f6"
+      ],
+      "scenes": [
+        "450efd12-d6e4-49f7-be3a-502fdbca042f@684ae"
+      ]
+    }
+  }
+}

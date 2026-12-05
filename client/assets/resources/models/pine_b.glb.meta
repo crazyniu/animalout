@@ -1,0 +1,144 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35",
+  "files": [],
+  "subMetas": {
+    "15697": {
+      "importer": "gltf-material",
+      "uuid": "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@15697",
+      "displayName": "",
+      "id": "15697",
+      "name": "pine_tip.material",
+      "userData": {
+        "gltfIndex": 3
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "19917": {
+      "importer": "gltf-material",
+      "uuid": "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@19917",
+      "displayName": "",
+      "id": "19917",
+      "name": "pine_dark.material",
+      "userData": {
+        "gltfIndex": 1
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a9f5e": {
+      "importer": "gltf-mesh",
+      "uuid": "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@a9f5e",
+      "displayName": "",
+      "id": "a9f5e",
+      "name": "pine_b.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 742
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "dc328": {
+      "importer": "gltf-material",
+      "uuid": "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@dc328",
+      "displayName": "",
+      "id": "dc328",
+      "name": "bark.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "087af": {
+      "importer": "gltf-material",
+      "uuid": "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@087af",
+      "displayName": "",
+      "id": "087af",
+      "name": "pine.material",
+      "userData": {
+        "gltfIndex": 2
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f35e7": {
+      "importer": "gltf-scene",
+      "uuid": "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@f35e7",
+      "displayName": "",
+      "id": "f35e7",
+      "name": "pine_b.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@a9f5e"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@dc328",
+        "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@19917",
+        "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@087af",
+        "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@15697"
+      ],
+      "scenes": [
+        "1d6032d8-8fb2-4cc2-a35c-f8e268e07c35@f35e7"
+      ]
+    }
+  }
+}

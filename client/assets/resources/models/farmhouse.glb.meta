@@ -1,0 +1,365 @@
+{
+  "ver": "2.3.14",
+  "importer": "gltf",
+  "imported": true,
+  "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631",
+  "files": [],
+  "subMetas": {
+    "befe6": {
+      "importer": "gltf-mesh",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@befe6",
+      "displayName": "",
+      "id": "befe6",
+      "name": "farmhouse.mesh",
+      "userData": {
+        "gltfIndex": 0,
+        "triangleCount": 4472
+      },
+      "ver": "1.1.1",
+      "imported": true,
+      "files": [
+        ".bin",
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f05ed": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@f05ed",
+      "displayName": "",
+      "id": "f05ed",
+      "name": "plaster.material",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "acb9f": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@acb9f",
+      "displayName": "",
+      "id": "acb9f",
+      "name": "timber_light.material",
+      "userData": {
+        "gltfIndex": 1
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "7139c": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@7139c",
+      "displayName": "",
+      "id": "7139c",
+      "name": "timber.material",
+      "userData": {
+        "gltfIndex": 2
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "56ce1": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@56ce1",
+      "displayName": "",
+      "id": "56ce1",
+      "name": "glass.material",
+      "userData": {
+        "gltfIndex": 3
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "dbf41": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@dbf41",
+      "displayName": "",
+      "id": "dbf41",
+      "name": "clay.material",
+      "userData": {
+        "gltfIndex": 4
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "5e4bf": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@5e4bf",
+      "displayName": "",
+      "id": "5e4bf",
+      "name": "leaf.material",
+      "userData": {
+        "gltfIndex": 5
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a0f84": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@a0f84",
+      "displayName": "",
+      "id": "a0f84",
+      "name": "petal.material",
+      "userData": {
+        "gltfIndex": 6
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "02ac7": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@02ac7",
+      "displayName": "",
+      "id": "02ac7",
+      "name": "leaf_deep.material",
+      "userData": {
+        "gltfIndex": 7
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "445f6": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@445f6",
+      "displayName": "",
+      "id": "445f6",
+      "name": "pollen.material",
+      "userData": {
+        "gltfIndex": 8
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "33c06": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@33c06",
+      "displayName": "",
+      "id": "33c06",
+      "name": "petal_pink.material",
+      "userData": {
+        "gltfIndex": 9
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "c2b49": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@c2b49",
+      "displayName": "",
+      "id": "c2b49",
+      "name": "interior.material",
+      "userData": {
+        "gltfIndex": 10
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "7674a": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@7674a",
+      "displayName": "",
+      "id": "7674a",
+      "name": "door_wood.material",
+      "userData": {
+        "gltfIndex": 11
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "bc608": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@bc608",
+      "displayName": "",
+      "id": "bc608",
+      "name": "roof_dark.material",
+      "userData": {
+        "gltfIndex": 12
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "8fff8": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@8fff8",
+      "displayName": "",
+      "id": "8fff8",
+      "name": "roof_light.material",
+      "userData": {
+        "gltfIndex": 13
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "accad": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@accad",
+      "displayName": "",
+      "id": "accad",
+      "name": "roof.material",
+      "userData": {
+        "gltfIndex": 14
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "2f7a2": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@2f7a2",
+      "displayName": "",
+      "id": "2f7a2",
+      "name": "roof_ridge.material",
+      "userData": {
+        "gltfIndex": 15
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "4de10": {
+      "importer": "gltf-material",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@4de10",
+      "displayName": "",
+      "id": "4de10",
+      "name": "stone.material",
+      "userData": {
+        "gltfIndex": 16
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "a5749": {
+      "importer": "gltf-scene",
+      "uuid": "a4fd4345-78a9-4f91-8582-0bb8d19b0631@a5749",
+      "displayName": "",
+      "id": "a5749",
+      "name": "farmhouse.prefab",
+      "userData": {
+        "gltfIndex": 0
+      },
+      "ver": "1.0.14",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "imageMetas": [],
+    "lods": {
+      "enable": false,
+      "hasBuiltinLOD": false,
+      "options": [
+        {
+          "screenRatio": 0.25,
+          "faceCount": 1
+        },
+        {
+          "screenRatio": 0.125,
+          "faceCount": 0.25
+        },
+        {
+          "screenRatio": 0.01,
+          "faceCount": 0.1
+        }
+      ]
+    },
+    "assetFinder": {
+      "meshes": [
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@befe6"
+      ],
+      "skeletons": [],
+      "textures": [],
+      "materials": [
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@f05ed",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@acb9f",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@7139c",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@56ce1",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@dbf41",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@5e4bf",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@a0f84",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@02ac7",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@445f6",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@33c06",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@c2b49",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@7674a",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@bc608",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@8fff8",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@accad",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@2f7a2",
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@4de10"
+      ],
+      "scenes": [
+        "a4fd4345-78a9-4f91-8582-0bb8d19b0631@a5749"
+      ]
+    }
+  }
+}
