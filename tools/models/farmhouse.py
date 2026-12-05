@@ -1,5 +1,5 @@
 """Timber-frame cow barn, with individually lapped clay tiles and a recessed entry."""
-from math import atan, cos, pi, sin
+from math import atan, cos, pi, radians, sin
 
 from geometry import Mesh, empty
 
@@ -87,19 +87,6 @@ def make_farmhouse():
     for s in (-1,1):
         m.box((s*.754,-.81,.81),(.08,1.35,1.62),"interior")
         m.box((s*.774,front-.13,.66),(.11,.09,1.32),"timber")
-        # Each leaf sits open, its planks and cross-strap following the hinge.
-        hinge = (s*.846,front-.15)
-        angle = -s*1.03
-        for i in range(3):
-            d = .082 + .161*i
-            x = hinge[0]+s*d*cos(angle)
-            y = hinge[1]+s*d*sin(angle)
-            m.box((x,y,.676),(.156,.078,1.31-.035*i),"door_wood" if i!=1 else "timber_light",
-                  .012,(0,0,angle))
-        for z in (.31,.98):
-            m.box((hinge[0]+s*.21*cos(angle),hinge[1]+s*.21*sin(angle)-.045,z),
-                  (.40,.075,.055),"timber",rotation=(0,0,angle))
-
     for s in (-1,1):
         pitch = s*atan(.60)
         m.box((s*1.14,0,3.405-.60*1.14),(2.28/cos(pitch),3.94,.105),
@@ -120,11 +107,29 @@ def make_farmhouse():
     for i in range(9):
         y = -1.97+i*.438
         m.tube([(0,y,3.465),(0,min(y+.429,1.97),3.465)],[.103,.110],"roof_ridge",8,False)
-    m.box((1.18,.91,3.21),(.36,.43,.92),"plaster",.016)
-    m.box((1.18,.91,3.70),(.48,.54,.14),"clay",.025)
-    m.box((1.18,.91,3.77),(.292,.338,.018),"interior")
-    for z,dx in ((3.15,-.08),(3.30,.08),(3.47,-.04)):
-        m.box((1.18+dx,.687,z),(.115,.018,.052),"stone")
+    cx, cy = -1.02, .61
+    m.box((cx,cy,3.27),(.37,.44,1.06),"limewash",.024)
+    m.box((cx,cy,3.80),(.48,.54,.14),"limewash",.026)
+    m.box((cx,cy,3.872),(.301,.355,.012),"interior")
+    for z,dx in ((3.22,-.08),(3.40,.08),(3.57,-.04)):
+        m.box((cx+dx,cy-.225,z),(.115,.018,.052),"clay")
     root = m.finish("farmhouse")
     empty("door",(0,front-.081,0),root)
+    empty("chimney_top",(cx,cy,3.88),root)
+    # Mesh coordinates describe closed doors. The node rotations alone swing
+    # them outward; adding the opposite angle takes each back to local zero.
+    for sign, name in [(-1,"door_left"),(1,"door_right")]:
+        leaf = Mesh()
+        for i in range(4):
+            d = .094 + .187*i
+            high = 1.36+.17*(i/3)
+            leaf.box((-sign*d,0,high/2),(.181,.080,high),
+                     "door_wood" if i%3 else "timber_light",.018)
+        for z in (.30,1.06):
+            leaf.box((-sign*.35,-.053,z),(.60,.046,.063),"timber",.014)
+            leaf.oval((-sign*.57,-.083,z),(.026,.012,.025),"iron",8,3)
+        leaf.stick((-sign*.12,.050,.26),(-sign*.62,.050,1.11),.072,.046,"timber_light",.01)
+        obj = leaf.finish(name,parent=root)
+        obj.location = (sign*.751,front-.17,0)
+        obj.rotation_euler.z = radians(sign*100)
     return root

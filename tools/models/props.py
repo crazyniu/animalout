@@ -1,100 +1,92 @@
-from math import cos, pi, sin
+from math import cos, pi, sin, sqrt
 from random import Random
 
 from geometry import Mesh, empty, material
 
 
-def crown(m, center, size, role, seed, sides=10):
-    """Lobed, slightly asymmetric mass with a broad base and domed top."""
-    rng = Random(seed)
-    cx,cy,cz = center
-    rx,ry,rz = size
-    bumps = [rng.uniform(.86,1.08) for _ in range(sides)]
+def cloud(m, center, size, lobes, role, sides=32, layers=17):
+    """Skin smoothly overlapping balls as one continuous, rounded clay surface."""
+    cx, cy, cz = center
+    rx, ry, rz = size
     rings = []
-    for height,radius in [(-.94,.39),(-.69,.77),(-.09,1),(.49,.87),(.85,.54),(.99,.18)]:
+    for j in range(layers+1):
+        latitude = -.499*pi + .998*pi*j/layers
         ring = []
-        for j,bump in enumerate(bumps):
-            a = 2*pi*j/sides + seed*.28 + height*.12
-            r = radius*bump
-            ring.append((cx + rx*(r*cos(a)+height*.045),cy + ry*r*sin(a),
-                         cz+rz*(height+.036*cos(3*a))))
+        for i in range(sides):
+            a = 2*pi*i/sides
+            x, y, z = cos(latitude)*cos(a), cos(latitude)*sin(a), sin(latitude)
+            radius = 0
+            for ox, oy, oz, r in lobes:
+                along = x*ox+y*oy+z*oz
+                reach = r*r - ox*ox-oy*oy-oz*oz + along*along
+                if reach > 0:
+                    far = along+sqrt(reach)
+                    blend = max(0, .19-abs(radius-far))
+                    radius = max(radius, far) + blend*blend/.76
+            ring.append((cx+rx*radius*x, cy+ry*radius*y, cz+rz*radius*z))
         rings.append(ring)
-    m.rings(rings,role,True)
+    m.rings(rings, role, True)
 
 
 def trunk(m, height, radius):
-    m.lathe((0,0,0),[(0,radius*1.37,radius*1.33),(.10,radius*1.15,radius*1.20),
-            (.24,radius,radius),(.80*height,.80*radius,.81*radius),(height,radius*.58,radius*.57)],
-            "bark",9,True)
-    for i in range(3):
-        a = .45+i*2*pi/3
-        x,y = radius*cos(a),radius*sin(a)
-        m.tube([(1.24*x,1.24*y,.030),(1.10*x,1.10*y,.118),(.75*x,.75*y,.265)],
-               [radius*.46,radius*.44,radius*.31],"bark",6)
+    m.lathe((0,0,0), [(0,radius*1.36,radius*1.29), (.035,radius*1.48,radius*1.39),
+            (.12,radius*1.16,radius*1.09), (.46*height,radius,radius),
+            (.82*height,radius*.83,radius*.87), (height,radius*.65,radius*.61)],
+            "bark", 16, True)
+    for a in (.6, 2.7, 4.9):
+        x, y = radius*cos(a), radius*sin(a)
+        m.tube([(1.16*x,1.16*y,.05), (1.02*x,1.02*y,.14), (.68*x,.68*y,.34)],
+               [.083,.078,.054], "bark", 8)
 
 
 def round_tree(name):
     m = Mesh()
     tall = name.endswith("b")
-    trunk(m,1.35 if tall else 1.05,.15)
-    clusters = [((-.07,.02,1.43),(.66,.59,.67),"leaf",2),
-                ((-.39,-.09,1.30),(.40,.43,.41),"leaf_deep",4),
-                ((.38,-.04,1.36),(.42,.42,.46),"leaf",7),
-                ((.05,-.31,1.44),(.49,.37,.47),"leaf",6),
-                ((.21,.14,1.67),(.38,.36,.38),"leaf_sun",11)]
-    if tall:
-        m.tube([(-.02,0,.70),(-.11,.01,.96),(-.35,.06,1.22)],[.11,.09,.05],"bark",8)
-        clusters = [((.12,.04,1.72),(.57,.51,.655),"leaf_sun",13),
-                    ((-.34,.08,1.52),(.45,.44,.48),"leaf",4),
-                    ((.32,-.17,1.51),(.39,.40,.46),"leaf",8),
-                    ((-.09,-.27,1.62),(.43,.39,.50),"leaf",7)]
-    for pos,size,role,seed in clusters:
-        crown(m,pos,size,role,seed,9)
+    trunk(m, 1.63, .225)
+    lobes = [(0,0,.02,.71), (-.56,-.03,-.15,.48), (.48,.10,-.10,.58),
+             (-.21,.49,.05,.53), (.11,-.47,.03,.58), (-.24,-.13,.52,.56),
+             (.27,.19,.43,.43)]
+    cloud(m, (0,0,1.76 if tall else 1.69), (1.03,1.01,1.09) if tall else (1.12,1.02,1.03),
+          lobes, "leaf_sun" if tall else "leaf")
     return m.finish(name)
 
 
 def pine(name):
     m = Mesh()
-    tall = name.endswith("b")
-    top = 2.52 if tall else 2.17
-    trunk(m,.80,.134)
-    for i,(h,r) in enumerate([(.24,.63),(.42,.53),(.60,.40),(.75,.28)]):
-        z = top*h
-        height = top*(.42 if i<2 else .31 if i==2 else .25)
-        sides = 12
+    high = name.endswith("b")
+    scale = 1.10 if high else 1
+    trunk(m, .99, .174)
+    for i,(base,radius,height) in enumerate([(.52,.82,1.31),(1.22,.64,1.21),(1.91,.43,1.18)]):
         rings = []
-        for s,rr in [(0,.80),(.06,.99),(.19,.91),(.60,.52),(.90,.185),(1,.034)]:
+        for h,r in [(0,.47),(.015,.79),(.060,.95),(.12,1),(.22,.93),
+                    (.49,.59),(.77,.29),(.96,.095),(1,.023)]:
             ring = []
-            for j in range(sides):
-                a = 2*pi*j/sides+i*.49
-                scallop = (j%2)*.1
-                radius = r*rr*(1-scallop*(1-s))*(.9 if tall else 1)
-                ring.append((radius*cos(a)+(.07 if tall else -.03)*h,
-                             radius*sin(a),z+height*s+scallop*(1-s)**3))
+            for j in range(24):
+                a = 2*pi*j/24+i*.42
+                scallop = cos(6*a+i*.66)
+                rad = radius*r*(1+.041*scallop*(1-h)**3)
+                z = (base+height*h + .085*(1-scallop)*(1-h)**3)*scale
+                ring.append((rad*cos(a)+.045*h,rad*sin(a),z))
             rings.append(ring)
-        m.rings(rings,("pine_dark","pine","pine","pine_tip")[i],True)
+        m.rings(rings, ("pine_dark","pine","pine_tip")[i], True)
     return m.finish(name)
 
 
 def bush():
     m = Mesh()
-    for pos,size,role,s in [((0,.025,.32),(.40,.32,.32),"leaf",7),
-            ((-.29,-.035,.22),(.27,.26,.22),"leaf_deep",11),
-            ((.29,.025,.255),(.28,.27,.255),"leaf_sun",4),
-            ((.10,-.15,.21),(.24,.22,.20),"leaf",14)]:
-        crown(m,pos,size,role,s,8)
+    cloud(m,(0,0,.35),(.68,.54,.56),[(0,0,.11,.70),(-.51,0,-.10,.56),
+          (.47,.06,-.13,.54),(.11,-.36,-.06,.51)],"leaf_deep",24,12)
     return m.finish("bush")
 
 
 def fence():
     m = Mesh()
-    for z in (.275,.575):
-        m.box((0,.026,z),(1.95,.088,.109),"fence",.012)
-    for x,h in [(-.907,.79),(0,.83),(.907,.81)]:
-        m.lathe((x,0,0),[(0,.088,.092),(h-.065,.091,.096),(h-.025,.088,.091),
-                          (h,.065,.068)],"fence_post",8,False,phase=pi/8)
-        for z in (.275,.575):
-            m.oval((x,-.089,z),(.023,.012,.023),"iron",6,3)
+    for z in (.29,.61):
+        m.box((0,.025,z),(1.88,.125,.155),"fence",.032)
+    for x,h in [(-.90,.87),(0,.91),(.90,.88)]:
+        m.lathe((x,0,0),[(0,.092,.103),(.025,.115,.119),(h-.095,.115,.119),
+                         (h-.044,.107,.113),(h-.016,.088,.094),(h,.043,.048)],
+                "fence_post",14,True)
     return m.finish("fence_2m")
 
 
@@ -114,38 +106,32 @@ def hay_square():
 
 def hay_round():
     m = Mesh()
-    center=(0,0,.37)
-    rot=(0,pi/2,0)
-    m.lathe(center,[(-.422,.308,.309),(-.397,.354,.356),(-.331,.369,.370),
-                    (.322,.370,.370),(.396,.351,.354),(.422,.309,.310)],
-            "straw",20,True,rot)
-    for d in (-.235,.235):
-        m.lathe(center,[(d-.016,.370,.371),(d-.011,.376,.377),
-                        (d+.011,.376,.377),(d+.016,.370,.371)],"straw_dark",20,True,rot)
-    for s in (-1,1):
-        verts=[]
-        for i in range(46):
-            a = .5 + i*.235
-            radius=.027+i*.00555
-            for r in (radius-.010,radius+.010):
-                verts.append((s*.423,r*cos(a),.37+r*sin(a)))
-        m.add(verts,[(2*i,2*i+1,2*i+3,2*i+2)[::s] for i in range(45)],"straw_dark")
+    center = (0,0,.47)
+    rot = (0,pi/2,0)
+    profile = [(-.47,.385,.385),(-.455,.426,.426),(-.417,.457,.457),
+               (-.36,.469,.469),(.36,.469,.469),(.417,.457,.457),
+               (.455,.426,.426),(.47,.385,.385)]
+    m.lathe(center,profile,"straw",32,True,rot)
+    for d in (-.26,.26):
+        m.lathe(center,[(d-.014,.469,.469),(d-.006,.475,.475),
+                        (d+.006,.475,.475),(d+.014,.469,.469)],"straw_binding",28,True,rot)
+    for sign in (-1,1):
+        verts = []
+        for i in range(65):
+            a = .35+i*.204
+            r = .023+i*.00522
+            for v in (r-.013,r+.013):
+                verts.append((sign*.472, v*cos(a), .47+v*sin(a)))
+        m.add(verts,[(2*i,2*i+1,2*i+3,2*i+2)[::sign] for i in range(64)],"straw_dark")
     return m.finish("hay_round")
 
 
 def stone(m, center, radius, seed, role="stone"):
-    cx,cy,cz = center
+    x,y,z = center
     rx,ry,rz = radius
-    rng = Random(seed)
-    sides=7
-    angles=[2*pi*(i+rng.uniform(-.16,.16))/sides+seed*.38 for i in range(sides)]
-    radial=[rng.uniform(.82,1.08) for _ in angles]
-    tops=[rng.uniform(.83,1.10) for _ in angles]
-    rings=[]
-    for h,r in [(0,.71),(.25,1),(.74,.81),(1,.49)]:
-        rings.append([(cx+rx*(r*f*cos(a)+.12*h),cy+ry*(r*f*sin(a)-.09*h),
-                       cz+rz*h*t) for a,f,t in zip(angles,radial,tops)])
-    m.rings(rings,role)
+    m.lathe((x,y,z),[(0,.74*rx,.74*ry),(.10*rz,.91*rx,.91*ry),
+            (.38*rz,rx,ry),(.68*rz,.94*rx,.94*ry),(.89*rz,.75*rx,.75*ry),
+            (rz,.43*rx,.42*ry)], role, 12, True, rotation=(0,0,seed*.63))
 
 
 def rock(name):
@@ -166,24 +152,22 @@ def bloom(m,center,radius,role):
         verts=[(x+radius*.58*cos(a),y+radius*.58*sin(a),z+.024)]
         for j in range(8):
             b=2*pi*j/8
-            u=(.53+.47*cos(b))*radius
-            v=.36*sin(b)*radius
+            u=(.51+.49*cos(b))*radius
+            v=.42*sin(b)*radius
             verts.append((x+u*cos(a)-v*sin(a),y+u*sin(a)+v*cos(a),z+u*.22))
-        # Two-sided geometry for the thin, cupped petals.
-        verts.append((verts[0][0],verts[0][1],z-.012))
-        m.add(verts,[(0,1+j,1+(j+1)%8) for j in range(8)] +
-                    [(9,1+(j+1)%8,1+j) for j in range(8)],role,True)
-    m.oval((x,y,z+.027),(radius*.27,radius*.27,radius*.17),"pollen",8,4)
+        m.add(verts,[(0,1+j,1+(j+1)%8) for j in range(8)],role,True)
+    m.oval((x,y,z+.024),(radius*.30,radius*.30,radius*.22),"pollen",8,3)
 
 
 def flowers(name):
     m=Mesh()
-    for x,y,z,r in [(-.147,.003,.22,.112),(.055,.090,.29,.132),(.15,-.110,.17,.092)]:
-        m.tube([(x-.019,y,0),(x-.018,y+.01,z*.55),(x,y,z)],[.011,.010,.009],"leaf_deep",6)
-        for s in (-1,1):
-            m.oval((x+s*.044,y-.003,z*.36),(.070,.030,.021),"leaf",7,3,
-                   rotation=(0,-s*.55,s*.42))
-        bloom(m,(x,y,z),r,"petal" if name.endswith("white") else "petal_pink")
+    petal = {"flowers_white":"petal", "flowers_yellow":"petal_yellow", "flowers_pink":"petal_pink"}[name]
+    for x,y,z,r in [(-.169,.003,.165,.120),(.065,.105,.221,.142),(.17,-.110,.137,.103)]:
+        m.tube([(x-.015,y,0),(x,y,z)],[.012,.009],"leaf_deep",5)
+        for sign in (-1,1):
+            m.oval((x+sign*.039,y-.003,z*.38),(.065,.034,.017),"leaf",6,2,
+                   rotation=(0,-sign*.52,sign*.42))
+        bloom(m,(x,y,z),r,petal)
     return m.finish(name)
 
 
@@ -202,13 +186,13 @@ def pond():
         x,y=rim[i]
         r=(.16,.22,.182,.127)[n%4]
         stone(m,(x,y,.0),(r*1.29,r,r*.86),n+25,("stone","stone_cool","stone_light")[n%3])
-    for x,y,r,a in [(-.33,.17,.228,.4),(.26,-.17,.172,2.40)]:
+    for x,y,r,a in [(-.33,.17,.228,.4),(.31,-.27,.195,2.40),(-.54,.49,.147,1.61)]:
         angles=[a+.22+j*(2*pi-.44)/19 for j in range(20)]
         verts=[(x,y,.066)]+[(x+r*cos(t),y+r*.83*sin(t),.074) for t in angles]
         m.add(verts,[(0,j,j+1) for j in range(1,20)],"lily")
         m.add([(x,y,.073),(x+r*.71*cos(a+pi-.09),y+r*.56*sin(a+pi-.09),.077),
                (x+r*.8*cos(a+pi+.09),y+r*.64*sin(a+pi+.09),.077)],[(0,1,2)],"lily_light")
-    bloom(m,(-.41,.21,.105),.13,"petal")
+    bloom(m,(-.33,.17,.097),.203,"petal")
     return m.finish("pond")
 
 

@@ -34,7 +34,7 @@ def contact_sheet():
         row,col=divmod(i,col_count)
         x=space+col*(tile+space)
         if row==row_count-1:
-            x+=(tile+space)//2
+            x+=(col_count*row_count-len(ASSETS))*(tile+space)//2
         y=height-space-row*(tile+label+space)
         bpy.ops.mesh.primitive_plane_add(size=tile/100,location=((x+tile/2)/100,(y-tile/2)/100,0))
         card=bpy.context.object

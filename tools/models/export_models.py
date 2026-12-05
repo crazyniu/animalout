@@ -44,6 +44,11 @@ def export(name, builder):
 
 MODELS.mkdir(parents=True,exist_ok=True)
 ART.mkdir(parents=True,exist_ok=True)
+if "--scenery-only" in sys.argv:
+    for name, builder in ASSETS.items():
+        if name not in {"cow_holstein", "cow_black", "cow_brown", "calf", "ufo"}:
+            export(name, builder)
+    sys.exit(0)
 rows = [export(name, builder) for name,builder in ASSETS.items()]
 (ART/"README.md").write_text(
     "# Animal Out 模型\n\n"
