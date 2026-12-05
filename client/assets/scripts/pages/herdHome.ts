@@ -2,6 +2,7 @@
 // 版式照参考游戏的路子另做，不用底座的主页。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
 import { bigButton, darkPill, K, label, panel, toggle } from '../game/herd/skin';
+import * as TestMode from '../devtools/testMode';
 import { App } from '../services/app';
 import { applySettings } from '../services/audio';
 import * as fx from '../ui/fx';
@@ -105,6 +106,30 @@ export class HerdHomePage extends Page {
     const rib = img(p, 'herd2/ribbon_green', 420, 124, 'ribbon');
     at(rib, 0, 200);
     at(label(rib, tr('HERD_SETTINGS'), 46, K.greenDark).node, 0, 10);
+    // 隐藏入口（只有测试包有，devtools/testMode.ts）：标题 10 秒内连点 10 下开关测试模式；开着时下面出 1–5 关的跳关键
+    if (TestMode.available()) {
+      onTap(
+        rib,
+        () => {
+          if (!TestMode.tap(Date.now())) return;
+          TestMode.set(!TestMode.isOn());
+          this.closeSettings();
+          this.settings();
+        },
+        { sound: null, press: 0 },
+      );
+    }
+    if (TestMode.isOn()) {
+      for (let k = 1; k <= 5; k++) {
+        const b = bigButton(p, 76, 76, 'blue', `jump${k}`);
+        at(b, (k - 3) * 92, -170);
+        label(b, String(k), 36, K.blueDark);
+        onTap(b, () => {
+          this.closeSettings();
+          ui.go('game', { level: k });
+        });
+      }
+    }
     const s = App.save.data.settings;
     const row = (x: number, icon: string, name: string, on: boolean, fn: (v: boolean) => void): void => {
       const ic = bigButton(p, 96, 96, 'green', 'icon');

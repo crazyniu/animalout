@@ -14,6 +14,7 @@ import {
   Node,
   Prefab,
   Quat,
+  Texture2D,
   Tween,
   UITransform,
   Vec2,
@@ -32,11 +33,11 @@ import { Dir, DX, DY, GameEvent, GameState, HerdLevel } from '../../core/herd/ru
 import { Rng } from '../../core/rng/rng';
 
 /** 环道宽（格） */
-const ROAD = 1.25;
-/** 相机往下斜多少度 */
-const TILT = 52;
-/** 竖直视角 */
-const FOV = 38;
+const ROAD = 1.35;
+/** 相机往下斜多少度（设计图是高机位俯视，近大远小不明显） */
+const TILT = 66;
+/** 竖直视角（小一点，透视不夸张） */
+const FOV = 30;
 /** 最多放大几倍 */
 const ZOOM_MAX = 2.4;
 /** 农舍的大小（格）和门离路的距离 */
@@ -48,13 +49,16 @@ const PICK_Y = 0.42;
 /** 手指移动超过这么多像素就不算点 */
 const TAP_SLOP = 12;
 
+// 色板照设计图 ingame_a.jpg 取：外面草地是亮黄绿，场地是更深更饱和的绿、两种绿的方格、外沿一圈深绿；环道是暖沙色、两边深一点
 const COL = {
-  sky: new Color(166, 222, 112, 255),
-  meadow: new Color(140, 210, 74, 255),
-  cellA: new Color(158, 222, 92, 255),
-  cellB: new Color(146, 214, 80, 255),
-  road: new Color(239, 200, 142, 255),
-  roadEdge: new Color(222, 176, 112, 255),
+  sky: new Color(160, 214, 80, 255),
+  meadow: new Color(160, 214, 80, 255),
+  cellA: new Color(120, 196, 62, 255),
+  cellB: new Color(134, 206, 72, 255),
+  rim: new Color(92, 164, 46, 255),
+  road: new Color(242, 202, 134, 255),
+  roadMid: new Color(247, 214, 152, 255),
+  roadEdge: new Color(222, 172, 100, 255),
   white: new Color(255, 255, 255, 255),
   black: new Color(46, 46, 54, 255),
   brown: new Color(217, 130, 43, 255),
@@ -119,6 +123,48 @@ function mat(c: Color, vertexColor = false): Material {
   m.setProperty('metallic', 0);
   mats.set(key, m);
   return m;
+}
+
+/** 脚下的软影子：一张代码生成的圆形渐变图，贴在地面上（不受光照、半透明） */
+let blobMat: Material | null = null;
+function blobMaterial(): Material {
+  if (blobMat) return blobMat;
+  const n = 64;
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const dx = (x + 0.5) / n - 0.5;
+      const dy = (y + 0.5) / n - 0.5;
+      const d = Math.min(1, Math.sqrt(dx * dx + dy * dy) * 2);
+      const a = Math.pow(1 - d, 1.4);
+      const k = (y * n + x) * 4;
+      data[k] = 24;
+      data[k + 1] = 72;
+      data[k + 2] = 14;
+      data[k + 3] = Math.round(a * 255);
+    }
+  }
+  const tex = new Texture2D();
+  tex.reset({ width: n, height: n, format: Texture2D.PixelFormat.RGBA8888 });
+  tex.uploadData(data);
+  blobMat = new Material();
+  blobMat.initialize({ effectName: 'builtin-unlit', technique: 1, defines: { USE_TEXTURE: true } });
+  blobMat.setProperty('mainTexture', tex);
+  blobMat.setProperty('mainColor', new Color(255, 255, 255, 140));
+  return blobMat;
+}
+
+function blob(parent: Node, w: number, l: number): Node {
+  const n = new Node('shadow');
+  n.layer = Layers.Enum.DEFAULT;
+  parent.addChild(n);
+  n.setPosition(0, 0.045, 0);
+  n.setScale(w, 1, l);
+  const mr = n.addComponent(MeshRenderer);
+  mr.mesh = prim('plane', () => primitives.plane({ width: 1, length: 1, widthSegments: 1, lengthSegments: 1 }));
+  mr.material = blobMaterial();
+  mr.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF;
+  return n;
 }
 
 const meshes = new Map<string, Mesh>();
@@ -312,16 +358,13 @@ export class World3D {
     sun.lookAt(new Vec3(0.55, -1, 0.7));
     const light = sun.addComponent(DirectionalLight);
     light.color = new Color(255, 246, 228, 255);
-    // 平面影子也要主光开着投影
-    light.shadowEnabled = true;
+    light.shadowEnabled = false;
     const g = scene.globals;
     g.ambient.skyColor = new Vec4(0.84, 0.92, 1, 1);
     g.ambient.groundAlbedo = new Vec4(0.6, 0.82, 0.44, 1);
-    g.shadows.enabled = true;
-    g.shadows.type = renderer.scene.ShadowType.Planar;
-    g.shadows.planeDirection = new Vec3(0, 1, 0);
-    g.shadows.planeHeight = 0.02;
-    g.shadows.shadowColor = new Color(40, 96, 20, 96);
+    // 影子用脚下一团软的（blob），平面投影又硬又灰，不像设计图
+    g.shadows.enabled = false;
+    void renderer;
 
     this.units = new Node('units');
     this.root.addChild(this.units);
@@ -362,7 +405,8 @@ export class World3D {
       node.setRotationFromEuler(0, this.yaw(u.dir), 0);
       const body = this.cowModel(u.kind, u.skin);
       node.addChild(body);
-      setLayer(node, true);
+      setLayer(node, false);
+      blob(node, 1.05, u.kind === 1 ? 1.05 : 2.0);
       const v: View = { node, body, x: u.x, y: u.y, w: u.w, h: u.h, dir: u.dir, kind: u.kind, skin: u.skin, gone: false, moving: 0, dizzy: null };
       if (intro) {
         body.setScale(0.01, 0.01, 0.01);
@@ -382,6 +426,7 @@ export class World3D {
     // 模型的原点在脚下的占地中心，头朝 -Z；小牛占 1×1，普通牛 1×2（按格子缩放，留一点缝）
     const holder = new Node('model');
     holder.addChild(n);
+    n.setScale(1.08, 1.08, 1.08);
     return holder;
   }
 
@@ -398,10 +443,24 @@ export class World3D {
       for (let x = 0; x < w; x++) cells.push({ p: [x, y, x + 1, y, x + 1, y + 1, x, y + 1], c: (x + y) % 2 === 0 ? COL.cellA : COL.cellB });
     }
     flatNode(this.root, 'paddock', flatMesh(cells, 0.03));
+    const r = 0.14;
+    flatNode(
+      this.root,
+      'rim',
+      flatMesh(
+        [
+          { p: [0, 0, w, 0, w, r, 0, r], c: COL.rim },
+          { p: [0, h - r, w, h - r, w, h, 0, h], c: COL.rim },
+          { p: [0, 0, r, 0, r, h, 0, h], c: COL.rim },
+          { p: [w - r, 0, w, 0, w, h, w - r, h], c: COL.rim },
+        ],
+        0.035,
+      ),
+    );
     // 环道：贴着场地一整圈，外角是圆的；边上颜色深一点
     flatNode(this.root, 'road', flatMesh(this.roadQuads(), 0.015));
     // 农舍：在环道右上角外面，门朝下（+Z）对着分岔
-    const doorX = w - 1.2;
+    const doorX = w - 0.7;
     this.door.set(doorX, 0, -ROAD - BRANCH);
     this.fork.set(doorX, 0, -ROAD / 2);
     const branch: { p: number[]; c: Color }[] = [
@@ -440,9 +499,11 @@ export class World3D {
       return pts;
     };
     const bands: [number, number, Color][] = [
-      [0, 0.18, COL.roadEdge],
-      [0.18, ROAD - 0.18, COL.road],
-      [ROAD - 0.18, ROAD, COL.roadEdge],
+      [0, 0.16, COL.roadEdge],
+      [0.16, ROAD * 0.35, COL.road],
+      [ROAD * 0.35, ROAD * 0.65, COL.roadMid],
+      [ROAD * 0.65, ROAD - 0.16, COL.road],
+      [ROAD - 0.16, ROAD, COL.roadEdge],
     ];
     const out: { p: number[]; c: Color }[] = [];
     for (const [a, b, c] of bands) {
@@ -465,45 +526,66 @@ export class World3D {
     return n;
   }
 
-  /** 四周的景物：躲开场地、环道、分岔和农舍，摆在相机看得到的地方 */
+  /** 四周的景物（照设计图：树、松树、灌木、花、石头、草垛挤满场地外面，左下角一个水塘，下面一排栅栏）。躲开场地、环道、分岔和农舍 */
   private props(): void {
     const { w, h } = this.lv;
+    const placed: [number, number, number][] = [];
+    const hx = this.door.x;
+    const hz = this.door.z - HOUSE_D / 2;
     const free = (x: number, z: number, r: number): boolean => {
-      if (x > -ROAD - r - 0.3 && x < w + ROAD + r + 0.3 && z > -ROAD - r - 0.3 && z < h + ROAD + r + 0.3) return false;
-      const hx = this.door.x;
-      const hz = this.door.z - HOUSE_D / 2;
-      if (Math.abs(x - hx) < HOUSE_W / 2 + r + 0.6 && Math.abs(z - hz) < HOUSE_D / 2 + r + 0.6) return false;
+      if (x > -ROAD - r - 0.25 && x < w + ROAD + r + 0.25 && z > -ROAD - r - 0.25 && z < h + ROAD + r + 0.25) return false;
+      if (Math.abs(x - hx) < HOUSE_W / 2 + r + 0.4 && Math.abs(z - hz) < HOUSE_D / 2 + r + 0.4) return false;
+      if (Math.abs(x - this.door.x) < 1 + r && z > this.door.z - 0.5 && z < 0) return false;
+      for (const [px, pz, pr] of placed) if ((px - x) ** 2 + (pz - z) ** 2 < (pr + r) ** 2) return false;
       return true;
     };
-    const place = (name: string, x: number, z: number, r: number, yaw = 0): void => {
-      if (!free(x, z, r)) return;
+    const place = (name: string, x: number, z: number, r: number, yaw = 0, shadow = 0): boolean => {
+      if (!free(x, z, r)) return false;
+      placed.push([x, z, r]);
       const p = this.models.get(name);
       const n = p ? instantiate(p) : this.placeholderProp(name);
       this.root.addChild(n);
       n.setPosition(x, 0, z);
       n.setRotationFromEuler(0, yaw, 0);
-      setLayer(n, true);
+      setLayer(n, false);
+      if (shadow > 0) blob(n, shadow, shadow);
+      return true;
     };
     const R = this.rng;
-    // 左右两列树
-    for (let z = -3; z < h + 5; z += 2.4) {
-      place(R.randf() < 0.5 ? 'tree_round_a' : 'pine_a', -ROAD - 2.2 - R.randf() * 1.2, z + R.randf(), 1);
-      if (R.randf() < 0.4) place('bush', -ROAD - 1.2, z + 1.2, 0.5);
-      place(R.randf() < 0.5 ? 'tree_round_b' : 'pine_b', w + ROAD + 2.2 + R.randf() * 1.2, z + R.randf(), 1);
-    }
-    // 下面一排栅栏、上面左边一段
-    for (let x = -1; x < w + 1; x += 2.1) place('fence_2m', x + 1, h + ROAD + 1.2, 0.3);
-    for (let x = -1; x < w - 5; x += 2.1) place('fence_2m', x + 1, -ROAD - 1.4, 0.3);
-    // 草垛、水塘、石头、花
-    place('hay_square', this.door.x + HOUSE_W / 2 + 1.2, this.door.z - 1, 0.6, 15);
-    place('hay_square', this.door.x + HOUSE_W / 2 + 1.3, this.door.z + 0.1, 0.6, -10);
-    place('hay_round', -ROAD - 1.4, h + ROAD + 2.6, 0.6);
-    place('pond', -ROAD - 2.6, h + ROAD + 3.2, 1.6);
-    for (let k = 0; k < 14; k++) {
-      const left = R.randf() < 0.5;
-      const x = left ? -ROAD - 0.8 - R.randf() * 3 : w + ROAD + 0.8 + R.randf() * 3;
-      const z = -4 + R.randf() * (h + 9);
-      place(R.randf() < 0.3 ? (R.randf() < 0.5 ? 'rock_a' : 'rock_b') : R.randf() < 0.5 ? 'flowers_white' : 'flowers_pink', x, z, 0.2, R.randf() * 360);
+    // 固定的：农舍旁两捆草、左下水塘、下面一排栅栏、左上一段栅栏
+    place('hay_square', hx + HOUSE_W / 2 + 0.9, hz + 0.6, 0.6, 15, 1.1);
+    place('hay_round', hx - HOUSE_W / 2 - 1.0, hz + 1.2, 0.6, -20, 1.1);
+    place('pond', -ROAD - 2.4, h + ROAD + 2.6, 1.7, 0, 0);
+    for (let x = 0.5; x < w; x += 2.05) place('fence_2m', x, h + ROAD + 0.85, 0.35, 0, 0);
+    for (let x = -0.5; x < w * 0.45; x += 2.05) place('fence_2m', x, -ROAD - 0.85, 0.35, 0, 0);
+    // 其余随机撒满：按格子扫一遍，每格抽一种
+    const kinds: [string, number, number, number][] = [
+      // 名字、半径、权重、影子大小
+      ['tree_round_a', 0.85, 14, 1.7],
+      ['tree_round_b', 0.85, 14, 1.7],
+      ['pine_a', 0.7, 12, 1.4],
+      ['pine_b', 0.7, 12, 1.4],
+      ['bush', 0.5, 12, 1.0],
+      ['flowers_white', 0.3, 14, 0],
+      ['flowers_pink', 0.3, 12, 0],
+      ['rock_a', 0.3, 5, 0.6],
+      ['rock_b', 0.3, 4, 0.6],
+    ];
+    const total = kinds.reduce((a, k) => a + k[2], 0);
+    for (let z = -ROAD - 12; z < h + ROAD + 10; z += 1.1) {
+      for (let x = -ROAD - 9; x < w + ROAD + 9; x += 1.1) {
+        if (R.randf() < 0.35) continue;
+        let pick = R.randf() * total;
+        let k = kinds[0];
+        for (const c of kinds) {
+          pick -= c[2];
+          if (pick < 0) {
+            k = c;
+            break;
+          }
+        }
+        place(k[0], x + (R.randf() - 0.5) * 0.8, z + (R.randf() - 0.5) * 0.8, k[1], R.randf() * 360, k[3]);
+      }
     }
   }
 
@@ -545,18 +627,12 @@ export class World3D {
   /** 场地（连同环道、农舍顶）放进屏幕上、下界面之间，左右留一点边 */
   private fit(): void {
     const { w, h } = this.lv;
-    const pts = [
-      new Vec3(-ROAD, 0, -ROAD),
-      new Vec3(w + ROAD, 0, -ROAD),
-      new Vec3(-ROAD, 0, h + ROAD),
-      new Vec3(w + ROAD, 0, h + ROAD),
-      new Vec3(this.door.x, 3.2, this.door.z - HOUSE_D * 0.6),
-    ];
+    const pts = [new Vec3(-ROAD, 0, -ROAD), new Vec3(w + ROAD, 0, -ROAD), new Vec3(-ROAD, 0, h + ROAD), new Vec3(w + ROAD, 0, h + ROAD)];
     const vis = view.getVisibleSize();
     const aspect = vis.width / vis.height;
     const top = 1 - this.o.fitTop / vis.height;
     const bottom = this.o.fitBottom / vis.height;
-    const margin = 0.03;
+    const margin = 0.012;
     this.target.set(w / 2, 0, h / 2);
     let lo = 4;
     let hi = 200;
