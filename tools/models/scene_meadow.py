@@ -18,9 +18,10 @@ from catalog import ASSETS,MODELS,ROOT
 from farmhouse import make_farmhouse
 from farm_props import fence_run,lily_pad,shore_stone
 from geometry import empty
-from meadow_bake import (apply_unlit,bake,daylight_camera,herd_render,join_meshes,
+from meadow_bake import (apply_unlit,bake,cow_collection,daylight_camera,herd_render,join_meshes,
                          layout,map_chart,select,sun_vector)
-from meadow_layout import fence_transform,layout_for,pads,shore
+from meadow_layout import (HOUSE_SCALE,HOUSE_YAW,entrance,fence_transform,house_origin,
+                           layout_for,pads,shore)
 from meadow_paint import BAKE_HEIGHT,SIZE,bounds,ground_mesh,outer_sdf,paint,pond_sdf
 from studio import render
 
@@ -67,12 +68,13 @@ def scenery(w,h,placements,fences):
     layout(atlas)
     fixed = join_meshes([obj for obj,_ in atlas if obj not in moving],"Farm scenery")
     house = make_farmhouse()
-    house.location = (w+1.06,3.955,0)
-    house.rotation_euler.z = radians(-36.87)
+    house.location = (*house_origin(w),0)
+    house.rotation_euler.z = radians(HOUSE_YAW)
+    house.scale = (HOUSE_SCALE,)*3
     left,right = bpy.data.objects["door_left"],bpy.data.objects["door_right"]
     for obj,rect in [(house,(8,8,1008,1760)),(left,(8,1784,496,256)),(right,(520,1784,496,256))]:
         map_chart(obj,rect,(1024,2048))
-    return [fixed,*moving],[house,left,right],empty("path_start",(w-1.40,.675,0))
+    return [fixed,*moving],[house,left,right],empty("path_start",(*entrance(w)[0],0))
 
 
 def light_samples(w,h):
@@ -263,9 +265,62 @@ def build(w,h):
             write_notes(out/"README.md",glb,scene,level,ratios,samples)
 
 
+def level_of_size(w,h):
+    for path in sorted((ROOT/"client/assets/resources/config/levels").glob("level_*.json")):
+        level = json.loads(path.read_text())
+        if (level["w"],level["h"])==(w,h):
+            return level
+    return None
+
+
+def place_cows(scene,level):
+    """把这一关的牛按游戏里的样子摆上（游戏里模型放大 1.08 倍）"""
+    groups = {}
+    for x,y,direction,kind,skin in level["units"]:
+        name = "calf" if kind==1 else ("cow_holstein","cow_black","cow_brown")[skin]
+        if name not in groups:
+            groups[name] = cow_collection(name,MODELS)
+        length = 1 if kind==1 else 2
+        cw,ch = (length,1) if direction%2 else (1,length)
+        cow = bpy.data.objects.new(name,None)
+        scene.collection.objects.link(cow)
+        cow.instance_type = "COLLECTION"
+        cow.instance_collection = groups[name]
+        cow.location = (x+cw/2,-y-ch/2,.03)
+        cow.rotation_euler.z = radians(-90*direction)
+        cow.scale = (1.08,)*3
+
+
+def preview(w,h,out,percent):
+    """调构图用：不烘焙、不导出，直接从游戏相机用 Cycles 出一张带牛的图（几十秒）。
+    光照用上次烘焙校准出来的强度（art/approved/scenes/README.md），和烘焙后的样子一致。"""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = daylight_camera(w,h)
+    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = .872
+    bpy.data.lights["Morning sun"].energy = 1.233
+    objects,fences = layout_for(w,h)
+    out.mkdir(parents=True,exist_ok=True)
+    with TemporaryDirectory(prefix="animalout_preview_") as scratch:
+        image,_ = paint(w,h,objects,fences,Path(scratch))
+        ground_mesh(w,h,image)
+        scenery(w,h,objects,fences)
+        level = level_of_size(w,h)
+        if level:
+            place_cows(scene,level)
+        scene.cycles.samples = 48
+        scene.cycles.use_denoising = True
+        scene.render.resolution_percentage = percent
+        render(out/f"preview_{w}x{h}.png")
+
+
 if __name__=="__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--width",type=int,default=12)
     parser.add_argument("--height",type=int,default=19)
+    parser.add_argument("--preview",type=Path,help="只出预览图到这个目录（不烘焙、不导出）")
+    parser.add_argument("--percent",type=int,default=50)
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
-    build(args.width,args.height)
+    if args.preview:
+        preview(args.width,args.height,args.preview,args.percent)
+    else:
+        build(args.width,args.height)

@@ -8,7 +8,7 @@ import OpenImageIO as oiio
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
-from meadow_layout import pads, pond_circles
+from meadow_layout import HOUSE_SCALE, house_origin, pads, pond_circles
 
 
 SIZE = (2048,4096)
@@ -134,8 +134,9 @@ def decorate(canvas,xx,yy,w,h,objects,fences):
                    "pine_a":.95,"pine_b":.808,"bush":.55,"bush_flowering":.55,
                    "rock_a":.30,"rock_b":.25,"milk_can":.16,"hay_round":.71}[name])*size
         allowed &= (xx-x)**2+(yy-y)**2 > (radius+.09)**2
-    dx,dy = xx-(w+1.06),yy-3.955
-    allowed &= (np.abs(.8*dx-.6*dy)>2.58) | (np.abs(.6*dx+.8*dy)>2.15)
+    hx,hy = house_origin(w)
+    dx,dy = xx-hx,yy-hy
+    allowed &= (np.abs(.8*dx-.6*dy)>2.58*HOUSE_SCALE) | (np.abs(.6*dx+.8*dy)>2.15*HOUSE_SCALE)
     for a,b,_ in fences:
         vx,vy = b[0]-a[0],b[1]-a[1]
         t = np.clip(((xx-a[0])*vx+(yy-a[1])*vy)/(vx*vx+vy*vy),0,1)
@@ -186,7 +187,7 @@ def paint(w,h,objects,fences,directory):
     large = value_noise(xx,yy,5,rng)
     mid = value_noise(xx,yy,.8,rng)
     grain = rng.uniform(-1,1,(ny,nx)).astype('f')
-    canvas = rgb("A6D13C")*(1+.04*large+.03*mid+.015*grain)[...,None]
+    canvas = rgb("A6D13C")*(1+.07*large+.04*mid+.015*grain)[...,None]
     canvas[:,:,0] += .012*large
     canvas[:,:,2] -= .010*large
     field = field_sdf(xx,yy,w,h,.22)
@@ -199,8 +200,8 @@ def paint(w,h,objects,fences,directory):
     canvas = mix(canvas,rgb("8FC035"),1-smooth(.025,.048,np.maximum(outside,0)))
     canvas = mix(canvas,road,1-smooth(-PIXEL,PIXEL,outside))
     even = ((np.floor(xx).astype(int)+np.floor(-yy).astype(int))%2==0)
-    tile = np.where(even[...,None],rgb("97CC3D"),rgb("A3D34A"))
-    tile = mix(rgb("88C036"),tile,smooth(0,.12,-field))*(1+.015*grain)[...,None]
+    tile = np.where(even[...,None],rgb("86C23A"),rgb("92CA44"))
+    tile = mix(rgb("78B533"),tile,smooth(0,.12,-field))*(1+.015*grain)[...,None]
     canvas = mix(canvas,tile,1-smooth(-PIXEL/2,PIXEL/2,field))
     pond = pond_sdf(xx,yy,h)
     water = mix(rgb("42B2DC"),rgb("5FC9E9"),smooth(-.60,0,pond))
