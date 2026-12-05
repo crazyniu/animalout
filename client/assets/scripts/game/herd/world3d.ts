@@ -271,6 +271,13 @@ function loadScene(w: number, h: number): Promise<Prefab | null> {
   return new Promise((resolve) => resources.load(info.path, Prefab, (err: Error | null, p: Prefab) => resolve(err ? null : p)));
 }
 
+function texOf(v: unknown): Texture2D | null {
+  return v instanceof Texture2D ? v : null;
+}
+function colorOf(v: unknown): Color | null {
+  return v instanceof Color ? v : null;
+}
+
 /** 整景是烘好光照的：材质换成不受光照的，贴图照用，画出来和 Blender 渲染的一样 */
 const unlitCache = new Map<string, Material>();
 function toUnlit(n: Node): void {
@@ -278,14 +285,15 @@ function toUnlit(n: Node): void {
     const list = mr.sharedMaterials;
     list.forEach((m, k) => {
       if (!m) return;
-      const tex = m.getProperty('mainTexture') as Texture2D | null;
-      const key = tex ? tex.uuid || tex.name : `c${(m.getProperty('mainColor') as Color | null)?.toHEX() ?? 'fff'}`;
+      const tex = texOf(m.getProperty('mainTexture'));
+      const col = colorOf(m.getProperty('mainColor'));
+      const key = tex ? tex.uuid || tex.name : `c${col ? col.toHEX() : 'fff'}`;
       let u = unlitCache.get(key);
       if (!u) {
         u = new Material();
         u.initialize({ effectName: 'builtin-unlit', defines: tex ? { USE_TEXTURE: true } : {} });
         if (tex) u.setProperty('mainTexture', tex);
-        else u.setProperty('mainColor', (m.getProperty('mainColor') as Color | null) ?? COL.white);
+        else u.setProperty('mainColor', col ?? COL.white);
         unlitCache.set(key, u);
       }
       mr.setSharedMaterial(u, k);
@@ -531,9 +539,16 @@ export class World3D {
     this.root.addChild(n);
     setLayer(n, false);
     toUnlit(n);
+    // 整景里两个空节点：door 在门口地面上，path_start 是小路接上环道中线的地方；牛沿环道到 path_start，再直走进门
     const doorX = this.lv.w - 0.7;
     this.door.set(doorX, 0, -ROAD - BRANCH);
     this.fork.set(doorX, 0, -ROAD / 2);
+    const d = findNode(n, 'door');
+    const s = findNode(n, 'path_start');
+    if (d && s) {
+      this.door.set(d.worldPosition.x, 0, d.worldPosition.z);
+      this.fork.set(s.worldPosition.x, 0, s.worldPosition.z);
+    }
     this.house = findNode(n, 'farmhouse');
   }
 
@@ -929,7 +944,10 @@ export class World3D {
     const mid = ROAD / 2;
     const out =
       v.dir === 0 ? new Vec3(at.x, 0, -mid) : v.dir === 2 ? new Vec3(at.x, 0, h + mid) : v.dir === 1 ? new Vec3(w + mid, 0, at.z) : new Vec3(-mid, 0, at.z);
-    const pts = [out, ...this.loopTo(out), this.fork.clone(), new Vec3(this.door.x, 0, this.door.z - 0.6)];
+    // 进门：顺着小路的方向再往里走 0.6 格（小路可以斜着接到环道上）
+    const inward = new Vec3(this.door.x - this.fork.x, 0, this.door.z - this.fork.z);
+    inward.normalize().multiplyScalar(0.6);
+    const pts = [out, ...this.loopTo(out), this.fork.clone(), this.door.clone().add(inward)];
     let from = at;
     const sp = this.speed();
     for (const p of pts) {
