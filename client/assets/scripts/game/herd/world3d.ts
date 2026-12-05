@@ -180,16 +180,28 @@ function setLayer(n: Node, castShadow: boolean): void {
 // ---------------------------------------------------------------- 模型
 
 let modelCache: Map<string, Prefab> | null = null;
-/** 读 resources/models/ 下的全部模型（读不到就是空的，用几何体顶上） */
+/**
+ * 读 resources/models/ 下的全部模型，按 .glb 的文件名取（几个牛模型的根节点都叫 cow，不能按节点名）。
+ * 读不到就是空的，用几何体顶上
+ */
 export function loadModels(): Promise<Map<string, Prefab>> {
   if (modelCache) return Promise.resolve(modelCache);
-  return new Promise((resolve) => {
-    resources.loadDir('models', Prefab, (err: Error | null, list: Prefab[]) => {
-      const m = new Map<string, Prefab>();
-      if (!err && list) for (const p of list) m.set(p.data?.name ?? p.name, p);
-      modelCache = m;
-      resolve(m);
-    });
+  const infos = resources.getDirWithPath('models', Prefab);
+  const m = new Map<string, Prefab>();
+  return Promise.all(
+    infos.map(
+      (info) =>
+        new Promise<void>((done) => {
+          resources.load(info.path, Prefab, (err: Error | null, p: Prefab) => {
+            // 路径是 models/<文件名>/<子资源>，取文件名那一段
+            if (!err && p) m.set(info.path.split('/')[1] ?? p.name, p);
+            done();
+          });
+        }),
+    ),
+  ).then(() => {
+    modelCache = m;
+    return m;
   });
 }
 
@@ -379,7 +391,10 @@ export class World3D {
     const hp = this.models.get('farmhouse');
     const house = hp ? instantiate(hp) : this.placeholderHouse();
     this.root.addChild(house);
-    house.setPosition(doorX, 0, this.door.z - HOUSE_D / 2);
+    // 模型里有个空节点 door 标着门口（tools/models/）；按它对齐，门口正好落在分岔的头上
+    const doorNode = house.getChildByName('door') ?? house.children[0]?.getChildByName('door') ?? null;
+    const dz = doorNode ? doorNode.position.z : HOUSE_D / 2;
+    house.setPosition(doorX, 0, this.door.z - dz);
     setLayer(house, true);
     this.house = house;
   }
@@ -1015,7 +1030,9 @@ export class World3D {
     const ufo = ufoP ? instantiate(ufoP) : this.placeholderUfo();
     this.fxRoot.addChild(ufo);
     setLayer(ufo, false);
-    const hover = new Vec3(p.x, 3.2, p.z);
+    // 飞碟模型的原点在地上，光柱从 0 到 0.94、碟身在 0.95 以上；放大 1.4 倍悬在 0.6，光柱正好罩住牛
+    ufo.setScale(1.4, 1.4, 1.4);
+    const hover = new Vec3(p.x, 0.6, p.z);
     const from = new Vec3(p.x + 8, 6, p.z - 8);
     ufo.setPosition(from);
     const beam = ufo.getChildByName('beam');
@@ -1034,7 +1051,7 @@ export class World3D {
       .start();
     tween(v.node)
       .delay(0.5)
-      .to(0.8, { position: new Vec3(p.x, 2.8, p.z), scale: new Vec3(0.2, 0.2, 0.2) }, { easing: 'quadIn' })
+      .to(0.8, { position: new Vec3(p.x, 1.9, p.z), scale: new Vec3(0.2, 0.2, 0.2) }, { easing: 'quadIn' })
       .call(() => v.node.destroy())
       .start();
     return 1.8;
