@@ -362,7 +362,8 @@ export class HerdPage extends Page {
     this.combo++;
     this.comboLeft = this.cfg.comboSec;
     const stage = this.stage!;
-    const y = Screen.top - TOP_BAR - 60;
+    // 放在提示条、引导气泡（顶栏下 -10、-70，高 70～80）的下面，两样同时出现时不叠
+    const y = Screen.top - TOP_BAR - 150;
     if (!this.comboNode?.isValid) {
       const n = box('combo', stage, 220, 74);
       const bg = g(n, 'bg');
