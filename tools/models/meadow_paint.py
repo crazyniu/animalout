@@ -196,8 +196,8 @@ def paint(w,h,objects,fences,directory):
     outside = outer_sdf(xx,yy,w,h)+.03*mid
     inner_distance = np.maximum(0,field)
     edge = np.minimum(inner_distance,-outside)
-    road = mix(rgb("F3C57C"),rgb("F8D293"),smooth(.10,.50,edge))
-    road = mix(rgb("E3AE66"),road,smooth(0,.10,edge))
+    road = mix(rgb("F9C676"),rgb("FDD188"),smooth(.10,.50,edge))
+    road = mix(rgb("E9A95C"),road,smooth(0,.10,edge))
     road *= (1+.02*grain)[...,None]
     canvas = mix(canvas,rgb("8FC035"),1-smooth(.025,.048,np.maximum(outside,0)))
     canvas = mix(canvas,road,1-smooth(-PIXEL,PIXEL,outside))
