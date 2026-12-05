@@ -33,3 +33,4 @@ client/build-config/.android.local.json
 
 # Cocos 的类型声明（从 Mac 的 Cocos 取，不进仓库，run.sh check 有就用）
 client/.cc-types/
+.orca-specs/

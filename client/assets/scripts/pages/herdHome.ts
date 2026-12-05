@@ -1,11 +1,12 @@
-// 主页（出圈玩法）：中间一头牛，下面一个带关号的开始键，顶上金币和设置。版式照参考游戏的路子另做，不用底座的主页。
+// 主页（照已确认的设计图 art/approved/design/home.jpg）：牧场背景、logo、中间的牛、左上金币、右上设置、两边各两个圆键、底下开始键和关号。
+// 版式照参考游戏的路子另做，不用底座的主页。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
-import { C, fillRound, gfx, pillFace } from '../game/herd/draw';
+import { bigButton, darkPill, K, label, panel, toggle } from '../game/herd/skin';
 import { App } from '../services/app';
+import { applySettings } from '../services/audio';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, fmtCoins, img, onTap, text, tint } from '../ui/kit';
-import { settingsPopup } from '../ui/popups';
+import { at, blockInput, box, fmtCoins, img, onTap, tint } from '../ui/kit';
 import { Screen } from '../ui/screen';
 import { Page, ui } from '../ui/shell';
 
@@ -15,47 +16,58 @@ let jumped = false;
 export class HerdHomePage extends Page {
   private coins!: Label;
   private play!: Label;
+  private root!: Node;
+  private overlay: Node | null = null;
 
   build(root: Node): void {
-    tint(root, 3000, 4000, new Color(126, 200, 60, 255), 'grass');
-    const h = Math.max(Screen.H, 1334) + 120;
-    img(root, 'herd/bg', h / 1.5, h, 'bg');
+    this.root = root;
+    tint(root, 3000, 4000, new Color(140, 210, 74, 255), 'grass');
+    // 背景 1080×1920，按高铺满
+    const h = Math.max(Screen.H, 1334) + 40;
+    img(root, 'herd2/home_bg', (h * 1080) / 1920, h, 'bg');
 
-    const title = text(root, tr('BOOT_NAME'), 92, { color: C.white, outline: C.outline, bold: true });
-    at(title.node, 0, Screen.top - 250);
+    const logo = img(root, 'herd2/logo', 520, 418, 'logo');
+    at(logo, 0, Screen.top - 300);
+    fx.popIn(logo, 0.05, 0.4);
 
-    // 中间的牛：脚下一团影子，上下浮
-    const pad = gfx(root, 'shadow');
-    at(pad.node, 0, -40);
-    pad.ellipse(0, -190, 170, 46);
-    pad.fillColor = new Color(60, 120, 40, 120);
-    pad.fill();
-    const cow = img(root, 'herd/cow_0_down', 300, 566, 'cow');
-    at(cow, 0, -10);
-    fx.bob(cow, 10, 2.4);
-    onTap(cow, () => fx.punch(cow, 1.08, 0.2), { sound: 'moo', press: 0 });
+    const mascot = img(root, 'herd2/mascot_home', 470, 412, 'mascot');
+    at(mascot, 20, -40);
+    fx.bob(mascot, 8, 2.4);
+    onTap(mascot, () => fx.punch(mascot, 1.06, 0.2), { sound: 'moo', press: 0 });
 
-    // 开始
-    const btn = pillFace(root, 440, 130, C.green, C.greenDark, 'play');
-    at(btn, 0, Screen.bottom + 300);
-    this.play = text(btn, '', 54, { color: C.white, outline: C.outline, bold: true });
+    // 左上金币
+    const pill = darkPill(root, 170, 54, 'coins');
+    at(pill, Screen.left + 130, Screen.top - 64);
+    const coin = img(root, 'herd2/coin', 66, 66, 'coin');
+    at(coin, Screen.left + 50, Screen.top - 64);
+    this.coins = label(pill, '', 34);
+    at(this.coins.node, 18, 0);
+
+    // 右上设置
+    const set = img(root, 'herd2/btn_settings', 90, 90, 'settings');
+    at(set, Screen.right - 64, Screen.top - 64);
+    onTap(set, () => this.settings());
+
+    // 两边的圆键：签到、礼包、集市、皮肤（这几样还没做，先提示「敬请期待」）
+    const side = (path: string, x: number, y: number): void => {
+      const b = img(root, path, 120, 122, path);
+      at(b, x, y);
+      onTap(b, () => ui.toast(tr('HERD_SOON')));
+    };
+    side('herd2/btn_icon_calendar', Screen.left + 86, 20);
+    side('herd2/btn_icon_gift', Screen.left + 86, -130);
+    side('herd2/btn_icon_shop', Screen.right - 86, 20);
+    side('herd2/btn_icon_brush', Screen.right - 86, -130);
+
+    // 开始键：绿色大键，键上写「开始」，下面写关号
+    const btn = bigButton(root, 400, 140, 'green', 'play');
+    at(btn, 0, Screen.bottom + 260);
+    const t = label(btn, tr('HERD_PLAY'), 64, K.greenDark);
+    at(t.node, 0, 6);
     fx.breathe(btn, 0.04, 1.4);
     onTap(btn, () => ui.go('game', { level: App.save.data.level }));
-
-    // 金币
-    const pill = pillFace(root, 190, 64, C.cream, C.wood, 'coins');
-    at(pill, Screen.left + 120, Screen.top - 70);
-    const icon = img(pill, 'herd/coin', 52, 52, 'coin');
-    at(icon, -62, 0);
-    this.coins = text(pill, '', 34, { color: C.outline, outline: null, bold: true });
-    at(this.coins.node, 22, 0);
-
-    // 设置：三道杠
-    const set = pillFace(root, 84, 84, C.cream, C.wood, 'settings');
-    at(set, Screen.right - 66, Screen.top - 70);
-    const sg = gfx(set, 'bars');
-    for (const y of [-16, 0, 16]) fillRound(sg, -20, y - 4, 40, 8, 4, C.wood);
-    onTap(set, () => settingsPopup('home'));
+    this.play = label(root, '', 34, K.greenDark);
+    at(this.play.node, 0, Screen.bottom + 160);
   }
 
   override show(): void {
@@ -70,5 +82,56 @@ export class HerdHomePage extends Page {
   override refresh(): void {
     this.coins.string = fmtCoins(App.save.data.coins);
     this.play.string = tr('UI_LEVEL', App.save.data.level);
+  }
+
+  override back(): boolean {
+    if (this.overlay) {
+      this.closeSettings();
+      return false;
+    }
+    return true;
+  }
+
+  /** 设置：音效、音乐两个开关（和暂停面板同一套样子） */
+  private settings(): void {
+    if (this.overlay) return;
+    const o = box('overlay', this.root);
+    const dim = tint(o, 3000, 4000, K.dim, 'dim');
+    blockInput(dim);
+    onTap(dim, () => this.closeSettings(), { sound: null, press: 0 });
+    const p = panel(o, 520, 420);
+    at(p, 0, 40);
+    fx.popIn(p, 0, 0.25);
+    const rib = img(p, 'herd2/ribbon_green', 420, 124, 'ribbon');
+    at(rib, 0, 200);
+    at(label(rib, tr('HERD_SETTINGS'), 46, K.greenDark).node, 0, 10);
+    const s = App.save.data.settings;
+    const row = (x: number, icon: string, name: string, on: boolean, fn: (v: boolean) => void): void => {
+      const ic = bigButton(p, 96, 96, 'green', 'icon');
+      at(ic, x, 60);
+      img(ic, icon, 54, 54, 'i');
+      at(label(p, name, 28, K.greenDark).node, x, -12);
+      at(toggle(p, on, tr('HERD_ON'), tr('HERD_OFF'), fn), x, -70);
+    };
+    row(-110, 'herd2/icon_sound', tr('HERD_SOUND'), s.sound, (v) => {
+      s.sound = v;
+      App.save.write();
+      applySettings();
+    });
+    row(110, 'herd2/icon_music', tr('HERD_MUSIC'), s.music, (v) => {
+      s.music = v;
+      App.save.write();
+      applySettings();
+    });
+    const close = bigButton(p, 76, 76, 'amber', 'close');
+    at(close, 230, 180);
+    img(close, 'herd2/icon_close', 40, 40, 'x');
+    onTap(close, () => this.closeSettings());
+    this.overlay = o;
+  }
+
+  private closeSettings(): void {
+    if (this.overlay?.isValid) this.overlay.destroy();
+    this.overlay = null;
   }
 }
