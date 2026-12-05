@@ -83,11 +83,31 @@ def unwrap(obj,width,height):
     bpy.ops.mesh.select_all(action="SELECT")
     # Each prototype is packed at its actual pixel allocation. Crown
     # hemispheres already have their own continuous, widely separated charts.
-    margin = 6.5/min(width,height)
-    bpy.ops.uv.smart_project(angle_limit=radians(67),island_margin=margin,
-                             margin_method="FRACTION",scale_to_bounds=True)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    # 碎岛多的小件（开花的睡莲叶：八片花瓣）在边距大时会被挤成面积 0，整块烘不上、出来是黑的；
+    # 量一下 UV 面积，挤没了就把边距缩小重展
+    for margin in (6.5/min(width,height),.02,.004):
+        bpy.ops.uv.smart_project(angle_limit=radians(67),island_margin=margin,
+                                 margin_method="FRACTION",scale_to_bounds=True)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        if uv_area(obj)>.05:
+            break
+        print(f"{obj.name}: UV collapsed at margin {margin:.3f}, retrying",flush=True)
+        bpy.ops.object.mode_set(mode="EDIT")
+    else:
+        raise RuntimeError(f"{obj.name}: smart UV project left no area")
     obj.data.uv_layers.active.name = "BakeUV"
+
+
+def uv_area(obj):
+    uv = obj.data.uv_layers.active.uv
+    coords = np.empty(len(uv)*2,dtype=np.float64)
+    uv.foreach_get("vector",coords)
+    coords = coords.reshape(-1,2)
+    total = 0.
+    for poly in obj.data.polygons:
+        x,y = coords[poly.loop_start:poly.loop_start+poly.loop_total].T
+        total += .5*abs(np.dot(x,np.roll(y,1))-np.dot(y,np.roll(x,1)))
+    return total
 
 
 def map_chart(obj,rect,sheet):

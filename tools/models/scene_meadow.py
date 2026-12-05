@@ -72,7 +72,7 @@ def scenery(w,h,placements,fences):
         obj = lily_pad(r,flower=i==1)
         obj.location = (x,y,0)
         obj.rotation_euler.z = (.72,-.40,2.02)[i]
-        atlas.append((obj,98 if i==1 else 65))
+        atlas.append((obj,140 if i==1 else 65))
     layout(atlas)
     fixed = join_meshes([obj for obj,_ in atlas if obj not in moving],"Farm scenery")
     house = make_farmhouse()
