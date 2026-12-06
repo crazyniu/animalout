@@ -8,8 +8,13 @@ import OpenImageIO as oiio
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
-from game_camera import footprint
-from meadow_layout import house_origin, house_scale, pads, pond_circles
+from game_camera import EDGE, PAD_M, PAD_R, ROAD, footprint
+from meadow_layout import entrance, house_origin, house_scale, pads, pond_circles
+
+# 场地（牛站的那块草地）：两种绿的方格加一圈浅色格线，一眼看清一格一格；比外面的草地绿、深，像一块垫子
+CELL_A, CELL_B, CELL_LINE = "74C238", "7EC940", "97DA5C"
+PAD_FILL, PAD_EDGE = "79C63C", "5EA92C"
+LINE_W = .05
 
 
 SIZE = (2048,4096)
@@ -44,16 +49,28 @@ def field_sdf(x,y,w,h,r):
     return np.hypot(np.maximum(0,dx),np.maximum(0,dy))+np.minimum(np.maximum(dx,dy),0)-r
 
 
+def rrect_sdf(x,y,x0,x1,y0,y1,r):
+    dx = np.abs(x-(x0+x1)/2)-((x1-x0)/2-r)
+    dy = np.abs(y-(y0+y1)/2)-((y1-y0)/2-r)
+    return np.hypot(np.maximum(0,dx),np.maximum(0,dy))+np.minimum(np.maximum(dx,dy),0)-r
+
+
+def paddock_sdf(x,y,w,h):
+    """场地：比格子四边各多 PAD_M，四角圆角 PAD_R（不是方方正正的棋盘）；游戏里牛的出场路线按同一形状（world3d.ts）"""
+    return rrect_sdf(x,y,-PAD_M,w+PAD_M,-h-PAD_M,PAD_M,PAD_R)
+
+
 def path_sdf(x,y,w):
-    dx,dy = x-(w-1.4),y-.675
-    t = np.clip(dx*.6+dy*.8,0,2.30)
+    (ax,ay),(bx,by) = entrance(w)
+    dx,dy = x-ax,y-ay
+    t = np.clip(dx*.6+dy*.8,0,np.hypot(bx-ax,by-ay))
     lane = np.hypot(dx-t*.6,dy-t*.8)-.65
-    apron = np.hypot(x-(w-.02),y-2.515)-.90
+    apron = np.hypot(x-bx,y-by)-.90
     return np.minimum(lane,apron)
 
 
 def outer_sdf(x,y,w,h):
-    ring = field_sdf(x,y,w,h,0)-1.35
+    ring = paddock_sdf(x,y,w,h)-ROAD
     path = path_sdf(x,y,w)
     fillet = np.maximum(.5-np.abs(ring-path),0)
     return np.minimum(ring,path)-fillet*fillet/2
@@ -110,7 +127,7 @@ def decorate(canvas,xx,yy,w,h,objects,fences):
     rng = Random(7921)
     brush = Brush(canvas,xx,yy)
     lawn = (outer_sdf(xx,yy,w,h)>.09) & (pond_sdf(xx,yy,h,w)>.16)
-    sand = (outer_sdf(xx,yy,w,h)<-.065) & (field_sdf(xx,yy,w,h,0)>.07)
+    sand = (outer_sdf(xx,yy,w,h)<-.065) & (paddock_sdf(xx,yy,w,h)>.07)
     def positions(mask):
         rows,cols = np.where(mask)
         order = np.random.default_rng(4213).permutation(len(rows))
@@ -151,7 +168,7 @@ def decorate(canvas,xx,yy,w,h,objects,fences):
     def clear(x,y):
         i,j = xx.ravel().searchsorted(x),yy.ravel().searchsorted(y)
         return 0<=i<SIZE[0] and 0<=j<SIZE[1] and allowed[j,i]
-    anchors = [(x,y) for _,x,y,*_ in objects]+[(w-.02,2.515)]*4+[(.2,-h-3.2)]*4
+    anchors = [(x,y) for _,x,y,*_ in objects]+[entrance(w)[1]]*4+[(.2,-h-3.2)]*4
     centers,flowers = [],[]
     while len(centers)<30:
         ax,ay = rng.choice(anchors)
@@ -197,8 +214,10 @@ def paint(w,h,objects,fences,directory):
     canvas = rgb("B2D12E")*(1+.07*large+.04*mid+.015*grain)[...,None]
     canvas[:,:,0] += .012*large
     canvas[:,:,2] -= .010*large
-    field = field_sdf(xx,yy,w,h,.22)
-    outside = outer_sdf(xx,yy,w,h)+.03*mid
+    field = paddock_sdf(xx,yy,w,h)
+    # 环道外沿弯弯曲曲的，不是一条直线
+    wobble = value_noise(xx,yy,2.2,rng)
+    outside = outer_sdf(xx,yy,w,h)+.05*wobble+.025*mid
     inner_distance = np.maximum(0,field)
     edge = np.minimum(inner_distance,-outside)
     road = mix(rgb("F9C676"),rgb("FDD188"),smooth(.10,.50,edge))
@@ -206,9 +225,18 @@ def paint(w,h,objects,fences,directory):
     road *= (1+.02*grain)[...,None]
     canvas = mix(canvas,rgb("9EC21E"),1-smooth(.025,.048,np.maximum(outside,0)))
     canvas = mix(canvas,road,1-smooth(-PIXEL,PIXEL,outside))
-    even = ((np.floor(xx).astype(int)+np.floor(-yy).astype(int))%2==0)
-    tile = np.where(even[...,None],rgb("B4D234"),rgb("C4DD3E"))
-    tile = mix(rgb("94B51E"),tile,smooth(0,.12,-field))*(1+.015*grain)[...,None]
+    gx,gy = xx+0*yy,-yy+0*xx
+    ix,iy = np.floor(gx),np.floor(gy)
+    in_grid = (ix>=0)&(ix<w)&(iy>=0)&(iy<h)
+    tile = np.where((((ix+iy)%2)==0)[...,None],rgb(CELL_A),rgb(CELL_B))
+    tile = np.where(in_grid[...,None],tile,rgb(PAD_FILL))
+    # 格线：离最近的整数线不到 LINE_W / 2 的地方；外框那一圈也画（落在场地多出来的边上）
+    fx,fy = gx-ix,gy-iy
+    near = np.minimum(np.minimum(fx,1-fx),np.minimum(fy,1-fy))
+    framed = (gx>-LINE_W)&(gx<w+LINE_W)&(gy>-LINE_W)&(gy<h+LINE_W)
+    tile = mix(tile,rgb(CELL_LINE),(1-smooth(LINE_W/2-PIXEL*.7,LINE_W/2+PIXEL*.7,near))*framed)
+    # 靠边一圈稍深，场地和环道分得开
+    tile = mix(rgb(PAD_EDGE),tile,smooth(0,.09,-field))*(1+.012*grain+.02*large)[...,None]
     canvas = mix(canvas,tile,1-smooth(-PIXEL/2,PIXEL/2,field))
     pond = pond_sdf(xx,yy,h,w)
     water = mix(rgb("42B2DC"),rgb("5FC9E9"),smooth(-.60,0,pond))
@@ -233,10 +261,10 @@ def ground_mesh(w,h,image):
                 for j,(cx,cy) in enumerate(corners) for i in range(17)]
     def circle(x,y,r):
         return [(x+r*cos(i*pi/32),y+r*sin(i*pi/32)) for i in range(64)]
-    a,b = (w-1.40,.675),(w-.02,2.515)
+    a,b = entrance(w)
     off = (.8*.65,-.6*.65)
     outlines = [[(xmin,ymin),(xmax,ymin),(xmax,ymax),(xmin,ymax)],
-                rounded(0,w,-h,0,.22),rounded(-1.35,w+1.35,-h-1.35,1.35,1.35),
+                rounded(-PAD_M,w+PAD_M,-h-PAD_M,PAD_M,PAD_R),rounded(-EDGE,w+EDGE,-h-EDGE,EDGE,PAD_R+ROAD),
                 [(a[0]-off[0],a[1]-off[1]),(a[0]+off[0],a[1]+off[1]),
                  (b[0]+off[0],b[1]+off[1]),(b[0]-off[0],b[1]-off[1])],circle(*b,.90)]
     points,edges = [],[]
@@ -254,7 +282,7 @@ def ground_mesh(w,h,image):
         return lookup[key]
     for face in tri:
         x,y = sum((xy[i] for i in face),Vector((0,0)))/len(face)
-        z = .03 if field_sdf(x,y,w,h,.22)<0 else .015 if outer_sdf(x,y,w,h)<0 else 0
+        z = .03 if paddock_sdf(x,y,w,h)<0 else .015 if outer_sdf(x,y,w,h)<0 else 0
         faces.append([index(i,z) for i in face])
         for a,b in zip(face,face[1:]+face[:1]):
             key = tuple(sorted((a,b)))

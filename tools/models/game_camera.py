@@ -3,15 +3,18 @@
 返回 Blender 坐标（Z 朝上，+Y 是屏幕上方）：相机位置、看向的点。"""
 from math import atan2, cos, degrees, hypot, radians, sin, tan
 
-ROAD = 1.35
+# 环道宽；场地（圆角草地）比格子四边各多 PAD_M、四角圆角 PAD_R；EDGE 是环道外沿离格子的距离（取景、摆树都按它）
+ROAD = 1.15
+PAD_M, PAD_R = .12, 1.0
+EDGE = PAD_M + ROAD
 # 越往屏幕下方相机越接近正上往下看（场地下边 75 度上下），树就只剩个顶。整景里的树和松树按所在位置
 # 往屏幕上方（+Y）仰一点，让每棵看上去都像从 LOOK 度斜看过去（侧面看得到树干和树冠的轮廓）。
 # 只往 +Y 仰、不往两边仰：两侧的树往外仰会更出屏
 LOOK, LEAN_MAX = 52, 25
 TILT = 66
-FOV = 30
-MARGIN = 0.04
-TOP_BAR, BOTTOM_BAR = 170, 260
+FOV = 24
+MARGIN = -0.012
+TOP_BAR, BOTTOM_BAR = 170, 214
 # 测试机 1080 x 2340，按宽 750 适配：可见区域 750 x 1625；没有刘海和底部横条的内缩
 VIS_W, VIS_H = 750, 1625
 SAFE_TOP = SAFE_BOTTOM = 0
@@ -57,7 +60,7 @@ def _bounds(pts, t, d, aspect):
 
 def game_camera(w, h, margin=MARGIN):
     """(相机位置, 看向的点)，Blender 坐标"""
-    pts = [[-ROAD, 0, -ROAD], [w + ROAD, 0, -ROAD], [-ROAD, 0, h + ROAD], [w + ROAD, 0, h + ROAD]]
+    pts = [[-EDGE, 0, -EDGE], [w + EDGE, 0, -EDGE], [-EDGE, 0, h + EDGE], [w + EDGE, 0, h + EDGE]]
     aspect = VIS_W / VIS_H
     top = 1 - (TOP_BAR + SAFE_TOP) / VIS_H
     bottom = (BOTTOM_BAR + SAFE_BOTTOM) / VIS_H

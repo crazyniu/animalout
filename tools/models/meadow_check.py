@@ -16,7 +16,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from foliage import lobes, pine_rings, pine_tiers
-from game_camera import LEAN_MAX, ROAD, lean, projector  # noqa: E402
+from game_camera import LEAN_MAX, EDGE, lean, projector  # noqa: E402
 from meadow_layout import layout_for  # noqa: E402
 
 # 界面挡住的地方（测试机像素）：顶栏、底下三个道具键
@@ -111,22 +111,22 @@ def outlines(w, h):
 
 def check(w, h):
     project = projector(w, h)
-    road_bottom = project((w / 2, -h - ROAD, 0))[1]
-    road_top = project((w / 2, ROAD, 0))[1]
+    road_bottom = project((w / 2, -h - EDGE, 0))[1]
+    road_top = project((w / 2, EDGE, 0))[1]
     problems = []
     for name, x, y, scr in outlines(w, h):
         top, bottom = scr[:, 1].min(), scr[:, 1].max()
         left, right = scr[:, 0].min(), scr[:, 0].max()
         tag = f"{name:15s} ({x:6.2f},{y:7.2f})  屏幕 x {left:5.0f}..{right:5.0f}  y {top:5.0f}..{bottom:5.0f}"
-        if y < -h - ROAD and top < road_bottom + 6:
+        if y < -h - EDGE and top < road_bottom + 6:
             problems.append(f"盖住下边环道 {road_bottom + 6 - top:4.0f}px  {tag}")
-        if 0 < y < ROAD + 4 and bottom > road_top - 6 and -ROAD < x < w + ROAD:
+        if 0 < y < EDGE + 4 and bottom > road_top - 6 and -EDGE < x < w + EDGE:
             problems.append(f"盖住上边环道 {bottom - road_top + 6:4.0f}px  {tag}")
         for side in (-1, 1):
-            if (side < 0 and x < -ROAD) or (side > 0 and x > w + ROAD):
-                edge_x = -ROAD + OVERHANG if side < 0 else w + ROAD - OVERHANG
+            if (side < 0 and x < -EDGE) or (side > 0 and x > w + EDGE):
+                edge_x = -EDGE + OVERHANG if side < 0 else w + EDGE - OVERHANG
                 for sx, sy in scr:
-                    gy = np.clip(y, -h - ROAD, ROAD)
+                    gy = np.clip(y, -h - EDGE, EDGE)
                     ex = project((edge_x, gy, 0))[0]
                     if (side < 0 and sx > ex + 2 and road_top < sy < road_bottom) or \
                        (side > 0 and sx < ex - 2 and road_top < sy < road_bottom):

@@ -12,7 +12,9 @@ HOUSE_YAW = -36.87
 
 
 def entrance(w):
-    return (w-1.40, .675), (w-.02, 2.515)
+    # 小路从环道中线（格子上沿往上 PAD_M + ROAD / 2）斜着通到棚门口
+    from game_camera import PAD_M, ROAD
+    return (w-1.40, PAD_M+ROAD/2), (w-.02, 2.515)
 
 
 def house_scale(w, h):
@@ -97,10 +99,10 @@ def pond_frame(h, w=12):
     """(中心 X, 中心 Y, 缩放)"""
     if (w, h) == (12, 19) or w == 12:
         return POND_CENTER[0], -h+POND_CENTER[1], 1.0
-    from game_camera import ROAD, cell_px, projector, unprojector
+    from game_camera import EDGE, cell_px, projector, unprojector
     src, dst, ground = projector(12, 19), projector(w, h), unprojector(w, h)
     sx, sy = src((POND_CENTER[0], -19+POND_CENTER[1], 0))
-    sy += dst((w/2, -h-ROAD, 0))[1]-src((6, -19-ROAD, 0))[1]
+    sy += dst((w/2, -h-EDGE, 0))[1]-src((6, -19-EDGE, 0))[1]
     cx, cy = ground(sx, sy)
     return cx, cy, cell_px(12, 19)/cell_px(w, h)
 

@@ -2,7 +2,7 @@
 // 正面上浅下深的柔和渐变、顶上一道细亮边、底下一道同色深边、柔和投影，没有反光的高光块、没有白描边。
 // 皮在 chip.ts 里逐像素算（不用 Graphics、不用图片）。颜色从设计图上取的。
 // 按钮、标题的字一律大写、白字、下面一道同色系的深色投影（caps / capsLabel）；图标和插画是图（resources/ui/herd2/），图里不带字。
-import { Color, Label, Node, Sprite, Vec2 } from 'cc';
+import { Color, Label, Node, Sprite, UITransform, Vec2 } from 'cc';
 import { language } from '../../ui/i18n';
 import { at, box, fit, img, onTap, text, textWidth } from '../../ui/kit';
 import { chip, ChipSpec, setChip } from './chip';
@@ -37,7 +37,7 @@ export const K = {
   dim: c('0a1e0a', 110),
 };
 
-export type Tone = 'green' | 'blue' | 'amber' | 'red';
+export type Tone = 'green' | 'blue' | 'amber' | 'red' | 'grey';
 
 /** 各色按钮：亮边、正面上 / 下、底边上 / 下、字下面的投影色 */
 const TONE: Record<Tone, { rim: Color; top: Color; bottom: Color; lipTop: Color; lipBottom: Color; depth: Color }> = {
@@ -45,6 +45,8 @@ const TONE: Record<Tone, { rim: Color; top: Color; bottom: Color; lipTop: Color;
   amber: { rim: c('ffec62'), top: c('fed318'), bottom: c('fdbc03'), lipTop: c('dc9000'), lipBottom: c('c27a00'), depth: c('c27200') },
   blue: { rim: c('72e0ff'), top: c('3ec4fb'), bottom: c('22a5ea'), lipTop: c('0c7ad0'), lipBottom: c('0864b4'), depth: c('0a5ea8') },
   red: { rim: c('ff9a72'), top: c('fe7b4f'), bottom: c('f2582c'), lipTop: c('d8482a'), lipBottom: c('b8381a'), depth: c('a83216') },
+  // 关着的开关、圆键
+  grey: { rim: c('e4e6de'), top: c('c6cabe'), bottom: c('aab0a2'), lipTop: c('8e9486'), lipBottom: c('787e70'), depth: c('5e6458') },
 };
 
 export function depthOf(tone: Tone): Color {
@@ -86,8 +88,13 @@ export function darkCaps(parent: Node, s: string, size: number, color: Color = K
 
 /** 有厚度的大按钮（绿 / 蓝 / 黄 / 红）：默认两头全圆；r 给了是圆角方块（过关页的主页键） */
 export function bigButton(parent: Node, w: number, h: number, tone: Tone, name = 'btn', r = h / 2): Node {
+  return chip(parent, w, h, buttonSpec(tone, h, r), name);
+}
+
+/** 大按钮的皮（换颜色时用 setChip(按钮, buttonSpec(…))） */
+export function buttonSpec(tone: Tone, h: number, r = h / 2): ChipSpec {
   const t = TONE[tone];
-  return chip(parent, w, h, { r, top: t.top, bottom: t.bottom, rim: t.rim, rimW: Math.max(3, h * 0.05), lip: Math.max(5, Math.round(h * 0.09)), lipTop: t.lipTop, lipBottom: t.lipBottom, shadow: 0.28, shadowY: 4 }, name);
+  return { r, top: t.top, bottom: t.bottom, rim: t.rim, rimW: Math.max(3, h * 0.05), lip: Math.max(5, Math.round(h * 0.09)), lipTop: t.lipTop, lipBottom: t.lipBottom, shadow: 0.28, shadowY: 4 };
 }
 
 /** 按钮里的「图标 + 大写字」，一起居中（pause.jpg）；没有字就只放图标 */
@@ -152,9 +159,13 @@ export function closeKey(parent: Node, d: number, fn: () => void): Node {
 /** 底栏的黄色道具键：圆角方块、奶油色细边、下面金色厚边；中间是道具图，下面是名字（大写、白字棕边），右上角粉色角标 */
 export function itemButton(parent: Node, w: number, h: number, icon: string, name: string): { node: Node; badge: Label } {
   const n = chip(parent, w, h, { r: 30, top: c('ffdc52'), bottom: c('ffc41e'), rim: c('fff2a0'), rimW: 4, ring: 5, ringTop: c('fff6c4'), ringBottom: c('ffe58a'), lip: 10, lipTop: c('eaa012'), lipBottom: c('d0850a'), shadow: 0.32, shadowY: 5 }, 'item');
-  const ic = img(n, icon, h * 0.6, h * 0.6, 'icon');
-  at(ic, 0, h * 0.14);
-  const l = text(n, caps(name), 30, { color: K.ink, outline: c('5a2c08'), outlineWidth: 4, bold: true, align: 'center', sharp: 1 });
+  // 按高度给大小、宽度按图的比例（道具图是横的，硬塞成方的会压扁）；太宽就再按宽缩
+  const ic = img(n, icon, undefined, h * 0.5, 'icon');
+  const t = ic.getComponent(UITransform);
+  if (t && t.width > w * 0.8) ic.setScale((w * 0.8) / t.width, (w * 0.8) / t.width, 1);
+  at(ic, 0, h * 0.13);
+  const l = text(n, caps(name), 28, { color: K.ink, outline: c('5a2c08'), outlineWidth: 4, bold: true, align: 'center', sharp: 1 });
+  if (textWidth(l) > w - 24) fit(l, w - 24);
   at(l.node, 0, -h * 0.3);
   const b = chip(n, 50, 50, { r: 25, top: c('ff6ea4'), bottom: c('f2407e'), ring: 4, ringTop: c('ffffff'), ringBottom: c('fff0f4'), lip: 3, lipTop: c('c82e6e'), shadow: 0.25, shadowY: 3 }, 'badge');
   at(b, w / 2 - 12, h / 2 - 8);
@@ -221,23 +232,24 @@ export function ray(parent: Node, len: number, thick: number, x: number, y: numb
 }
 
 /** 开关（音效、音乐）：绿色胶囊 + 白色圆钮；关了是灰色 */
-export function toggle(parent: Node, on: boolean, onText: string, offText: string, fn: (on: boolean) => void): Node {
-  const w = 154;
-  const h = 58;
+export function toggle(parent: Node, on: boolean, onText: string, offText: string, fn: (on: boolean) => void, w = 154, h = 58): { node: Node; set: (on: boolean) => void } {
   const t = TONE.green;
-  const onSpec: ChipSpec = { r: h / 2, top: t.top, bottom: t.bottom, rim: t.rim, rimW: 3, lip: 6, lipTop: t.lipTop, lipBottom: t.lipBottom, shadow: 0.25, shadowY: 3 };
-  const offSpec: ChipSpec = { r: h / 2, top: c('c4c8bc'), bottom: c('a8ada0'), rim: c('dcdfd6'), rimW: 3, lip: 6, lipTop: c('8c9284'), lipBottom: c('767c6e'), shadow: 0.25, shadowY: 3 };
+  const g = TONE.grey;
+  const lip = Math.max(4, Math.round(h * 0.1));
+  const onSpec: ChipSpec = { r: h / 2, top: t.top, bottom: t.bottom, rim: t.rim, rimW: 3, lip, lipTop: t.lipTop, lipBottom: t.lipBottom, shadow: 0.25, shadowY: 3 };
+  const offSpec: ChipSpec = { r: h / 2, top: g.top, bottom: g.bottom, rim: g.rim, rimW: 3, lip, lipTop: g.lipTop, lipBottom: g.lipBottom, shadow: 0.25, shadowY: 3 };
   const n = chip(parent, w, h, on ? onSpec : offSpec, 'toggle');
-  const knob = chip(n, 46, 46, { r: 23, top: c('ffffff'), bottom: c('f2f0e6'), lip: 3, lipTop: c('c8ccbc'), shadow: 0.25, shadowY: 2 }, 'knob');
-  const l = capsLabel(n, '', 36, t.depth);
+  const kd = h - 12;
+  const knob = chip(n, kd, kd, { r: kd / 2, top: c('ffffff'), bottom: c('f2f0e6'), lip: 3, lipTop: c('c8ccbc'), shadow: 0.25, shadowY: 2 }, 'knob');
+  const l = capsLabel(n, '', Math.round(h * 0.6), t.depth);
   let state = on;
   const draw = (): void => {
     setChip(n, state ? onSpec : offSpec);
-    at(knob, state ? w / 2 - 30 : -w / 2 + 30, 0);
+    at(knob, state ? w / 2 - kd / 2 - 6 : -w / 2 + kd / 2 + 6, 0);
     l.string = caps(state ? onText : offText);
-    l.outlineColor = state ? new Color(t.depth.r, t.depth.g, t.depth.b, 110) : new Color(90, 96, 86, 110);
-    l.shadowColor = state ? t.depth : new Color(90, 96, 86, 230);
-    at(l.node, state ? -22 : 22, 2);
+    l.outlineColor = new Color((state ? t : g).depth.r, (state ? t : g).depth.g, (state ? t : g).depth.b, 110);
+    l.shadowColor = (state ? t : g).depth;
+    at(l.node, state ? -kd / 2 + 2 : kd / 2 - 2, 2);
   };
   draw();
   onTap(n, () => {
@@ -245,7 +257,13 @@ export function toggle(parent: Node, on: boolean, onText: string, offText: strin
     draw();
     fn(state);
   });
-  return n;
+  return {
+    node: n,
+    set: (v: boolean): void => {
+      state = v;
+      draw();
+    },
+  };
 }
 
 /** 提示气泡（引导、卡住、双指缩放）：奶白底、细金边，字是深棕色 */

@@ -35,11 +35,20 @@ import { Dir, DX, DY, GameEvent, GameState, HerdLevel } from '../../core/herd/ru
 import { Rng } from '../../core/rng/rng';
 
 /** 环道宽（格） */
-const ROAD = 1.35;
+const ROAD = 1.15;
+/** 草地场地比格子四边各多出这么多，四个角是这么大的圆角（不要方方正正的棋盘）；环道中线跟着绕成同心的圆角 */
+const PAD_M = 0.12;
+const PAD_R = 1.0;
+/** 牛模型的缩放（宽、高、长）：模型原本 1.08 宽、1.92 长，缩成约 0.76 宽、1.65 长，
+ *  牛和牛之间左右、前后都留出缝，一头一头分得清；宽比长缩得多，牛看着苗条些。小牛（1×1）长度另算 */
+const COW_SCALE = { w: 0.7, h: 0.8, l: 0.86 };
+const CALF_LEN = 0.8;
 /** 相机往下斜多少度（设计图是高机位俯视，近大远小不明显） */
 const TILT = 66;
-/** 竖直视角（小一点，透视不夸张） */
-const FOV = 30;
+/** 竖直视角（小一点，透视不夸张；近处那条边没那么宽，场地能放大一点） */
+const FOV = 24;
+/** 左右留边（屏幕宽的比例）：负的是环道最外一小条出屏，跑在环道上的牛还整个看得见 */
+const SIDE_MARGIN = -0.012;
 /** 最多放大几倍 */
 const ZOOM_MAX = 2.4;
 /** 农舍的大小（格）和门离路的距离 */
@@ -511,7 +520,7 @@ export class World3D {
       const body = this.cowModel(u.kind, u.skin);
       node.addChild(body);
       setLayer(node, false);
-      blob(node, 1.05, u.kind === 1 ? 1.05 : 2.0);
+      blob(node, 0.8, u.kind === 1 ? 0.8 : 1.7);
       const parts = { body: findNode(body, 'body'), head: findNode(body, 'head'), tail: findNode(body, 'tail') };
       const v: View = {
         node,
@@ -554,7 +563,7 @@ export class World3D {
     // 模型的原点在脚下的占地中心，头朝 -Z；小牛占 1×1，普通牛 1×2（按格子缩放，留一点缝）
     const holder = new Node('model');
     holder.addChild(n);
-    n.setScale(1.08, 1.08, 1.08);
+    n.setScale(COW_SCALE.w, COW_SCALE.h, kind === 1 ? CALF_LEN : COW_SCALE.l);
     return holder;
   }
 
@@ -590,7 +599,7 @@ export class World3D {
     // 农舍：在环道右上角外面，门朝下（+Z）对着分岔
     const doorX = w - 0.7;
     this.door.set(doorX, 0, -ROAD - BRANCH);
-    this.fork.set(doorX, 0, -ROAD / 2);
+    this.fork.set(doorX, 0, -PAD_M - ROAD / 2);
     const branch: { p: number[]; c: Color }[] = [
       { p: [doorX - 0.75, -ROAD - BRANCH - 0.3, doorX + 0.75, -ROAD - BRANCH - 0.3, doorX + 0.75, -ROAD + 0.05, doorX - 0.75, -ROAD + 0.05], c: COL.road },
     ];
@@ -615,7 +624,7 @@ export class World3D {
     // 整景里两个空节点：door 在门口地面上，path_start 是小路接上环道中线的地方；牛沿环道到 path_start，再直走进门
     const doorX = this.lv.w - 0.7;
     this.door.set(doorX, 0, -ROAD - BRANCH);
-    this.fork.set(doorX, 0, -ROAD / 2);
+    this.fork.set(doorX, 0, -PAD_M - ROAD / 2);
     const d = findNode(n, 'door');
     const s = findNode(n, 'path_start');
     if (d && s) {
@@ -790,13 +799,14 @@ export class World3D {
   /** 场地（连同环道、农舍顶）放进屏幕上、下界面之间，左右留一点边 */
   private fit(): void {
     const { w, h } = this.lv;
-    const pts = [new Vec3(-ROAD, 0, -ROAD), new Vec3(w + ROAD, 0, -ROAD), new Vec3(-ROAD, 0, h + ROAD), new Vec3(w + ROAD, 0, h + ROAD)];
+    const e = PAD_M + ROAD;
+    const pts = [new Vec3(-e, 0, -e), new Vec3(w + e, 0, -e), new Vec3(-e, 0, h + e), new Vec3(w + e, 0, h + e)];
     const vis = view.getVisibleSize();
     const aspect = vis.width / vis.height;
     const top = 1 - this.o.fitTop / vis.height;
     const bottom = this.o.fitBottom / vis.height;
-    // 两边各留 4% 给场景（和设计图一样露出两侧的树丛）；整景在 Blender 里按同一台相机构图（tools/models/game_camera.py），改这里那边一起改
-    const margin = 0.04;
+    // 场地连环道尽量占满屏宽（棋盘大一点）；整景在 Blender 里按同一台相机构图（tools/models/game_camera.py），改这里那边一起改
+    const margin = SIDE_MARGIN;
     this.target.set(w / 2, 0, h / 2);
     let lo = 4;
     let hi = 200;
@@ -856,8 +866,8 @@ export class World3D {
   /** 放大后平移不出场地太远 */
   private clampPan(): void {
     const k = 1 - 1 / this.zoom;
-    const mx = (this.lv.w / 2 + ROAD) * k + 0.5;
-    const mz = (this.lv.h / 2 + ROAD) * k + 0.5;
+    const mx = (this.lv.w / 2 + PAD_M + ROAD) * k + 0.5;
+    const mz = (this.lv.h / 2 + PAD_M + ROAD) * k + 0.5;
     this.pan.x = Math.max(-mx, Math.min(mx, this.pan.x));
     this.pan.z = Math.max(-mz, Math.min(mz, this.pan.z));
   }
@@ -1206,11 +1216,8 @@ export class World3D {
       v.dir = 3;
       tw = tw.call(() => v.node.setRotationFromEuler(0, 90, 0));
     }
-    // 先直走到环道中线上
-    const { w, h } = this.lv;
-    const mid = ROAD / 2;
-    const out =
-      v.dir === 0 ? new Vec3(at.x, 0, -mid) : v.dir === 2 ? new Vec3(at.x, 0, h + mid) : v.dir === 1 ? new Vec3(w + mid, 0, at.z) : new Vec3(-mid, 0, at.z);
+    // 先直走到环道中线上（场地四角是圆的，靠角的那几格走到圆弧上）
+    const out = this.exitPoint(at, v.dir);
     // 进门：顺着小路的方向再往里走 0.6 格（小路可以斜着接到环道上）
     const inward = new Vec3(this.door.x - this.fork.x, 0, this.door.z - this.fork.z);
     inward.normalize().multiplyScalar(0.6);
@@ -1246,22 +1253,46 @@ export class World3D {
     return total + 0.15;
   }
 
+  /** 环道中线：场地圆角矩形往外 ROAD / 2 的同心圆角矩形。四个角的圆心、半径 */
+  private centreCorners(): { r: number; c: [number, number, number][] } {
+    const { w, h } = this.lv;
+    const k = PAD_R - PAD_M;
+    // 顺时针，从右上角开始；a0 是这一段圆弧起始的角度（x 向右、z 向下）
+    return {
+      r: PAD_R + ROAD / 2,
+      c: [
+        [w - k, k, -90],
+        [w - k, h - k, 0],
+        [k, h - k, 90],
+        [k, k, 180],
+      ],
+    };
+  }
+
+  /** 从格子里的 at 朝 dir 直走，碰到环道中线的那一点（靠角的落在圆弧上） */
+  private exitPoint(at: Vec3, dir: number): Vec3 {
+    const { w, h } = this.lv;
+    const { r } = this.centreCorners();
+    const k = PAD_R - PAD_M;
+    // u 是沿着走的那条边的坐标；在圆角那一段时，圆心到中线的距离比 r 短
+    const reach = (u: number, hi: number): number => {
+      const du = u - Math.min(Math.max(u, k), hi - k);
+      return Math.sqrt(Math.max(0, r * r - du * du));
+    };
+    if (dir === 0) return new Vec3(at.x, 0, k - reach(at.x, w));
+    if (dir === 2) return new Vec3(at.x, 0, h - k + reach(at.x, w));
+    if (dir === 1) return new Vec3(w - k + reach(at.z, h), 0, at.z);
+    return new Vec3(k - reach(at.z, h), 0, at.z);
+  }
+
   /** 环道中线上从 p 到分岔点，挑短的那个方向，返回依次经过的点（拐角处走圆弧） */
   private loopTo(p: Vec3): Vec3[] {
-    const { w, h } = this.lv;
-    const m = ROAD / 2;
-    // 中线一圈的点（顺时针，从左上角圆弧结束处开始），每个角 4 段
+    const { r, c } = this.centreCorners();
     const loop: Vec3[] = [];
-    const corners: [number, number, number][] = [
-      [w, 0, -90],
-      [w, h, 0],
-      [0, h, 90],
-      [0, 0, 180],
-    ];
-    for (const [cx, cz, a0] of corners) {
-      for (let k = 0; k <= 4; k++) {
-        const a = ((a0 + (k / 4) * 90) * Math.PI) / 180;
-        loop.push(new Vec3(cx + Math.cos(a) * m, 0, cz + Math.sin(a) * m));
+    for (const [cx, cz, a0] of c) {
+      for (let k = 0; k <= 8; k++) {
+        const a = ((a0 + (k / 8) * 90) * Math.PI) / 180;
+        loop.push(new Vec3(cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r));
       }
     }
     // 周长上的位置

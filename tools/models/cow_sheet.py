@@ -39,7 +39,7 @@ def herd():
             cow = make_cow(kind)
             cow.location = (2 * col + 1, -(2 * row + 1), .03)
             cow.rotation_euler.z = radians(-90 * col)
-            cow.scale = (1.08,) * 3
+            cow.scale = (.70, .86, .80)
 
 
 if __name__ == "__main__":

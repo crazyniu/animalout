@@ -14,7 +14,7 @@ import { tr } from '../../ui/i18n';
 import { at, blockInput, box, fit, fmtCoins, img, onTap, opacity, textWidth, tint } from '../../ui/kit';
 import { Screen } from '../../ui/screen';
 import { Page, reportError, ui } from '../../ui/shell';
-import { banner, bigButton, bubble, buttonContent, caps, capsSmall, capsTitle, circleKey, closeKey, comboChip, darkCaps, darkPill, heroLabel, iconOn, itemButton, K, label, panel, pauseKey, progressBar, ray, toggle, Tone } from './skin';
+import { banner, bigButton, bubble, buttonContent, capsSmall, capsTitle, circleKey, closeKey, comboChip, darkCaps, darkPill, heroLabel, iconOn, itemButton, K, label, panel, pauseKey, progressBar, ray, toggle, Tone } from './skin';
 import { World3D } from './world3d';
 
 export interface HerdArg {
@@ -26,7 +26,7 @@ const PROPS: readonly Prop[] = ['remove', 'shuffle', 'flip'];
 const PROP_NAME: Record<Prop, string> = { remove: 'HERD_REMOVE', shuffle: 'HERD_SHUFFLE', flip: 'HERD_FLIP' };
 /** 顶栏、底栏占的高度（设计单位）：3D 场地放在它们之间 */
 const TOP_BAR = 170;
-const BOTTOM_BAR = 260;
+const BOTTOM_BAR = 214;
 
 let cfg: HerdConfig | null = null;
 export async function herdConfig(): Promise<HerdConfig> {
@@ -172,8 +172,8 @@ export class HerdPage extends Page {
 
     // 底下三个道具
     PROPS.forEach((id, k) => {
-      const b = itemButton(stage, 200, 168, `herd2/icon_${id}`, tr(PROP_NAME[id]));
-      at(b.node, (k - 1) * 226, Screen.bottom + 120);
+      const b = itemButton(stage, 184, 150, `herd2/icon_${id}`, tr(PROP_NAME[id]));
+      at(b.node, (k - 1) * 212, Screen.bottom + 98);
       this.badges.set(id, b.badge);
       onTap(b.node, () => this.useProp(id));
     });
@@ -545,7 +545,7 @@ export class HerdPage extends Page {
 
     // 飘带、金币、欢呼的牛、进度条、提示字是一组，放在顶栏和底下两个键之间的正中；放不下（矮屏）整组缩小
     // 两个键在底下道具栏的上面（道具栏顶在 bottom + 204），不压住道具
-    const by = Screen.bottom + 306;
+    const by = Screen.bottom + 290;
     const g = box('win', o);
     const groupTop = 210;
     const groupBottom = -790;
@@ -565,9 +565,9 @@ export class HerdPage extends Page {
     fx.popIn(rays, 0.25, 0.3);
     const ribbon = img(g, 'herd2/ribbon_gold', 680, 252, 'ribbon');
     fx.popIn(ribbon, 0.05, 0.35);
-    const title = heroLabel(ribbon, caps(tr('HERD_GREAT')), 104, new Color(178, 70, 8, 255), new Color(120, 44, 0, 255));
-    if (textWidth(title) > 500) fit(title, 500);
-    at(title.node, 0, 18);
+    // 「GREAT!」是图（client/tools/title_art.py），沿飘带的弧排字；常见的庆祝词各语言都不翻
+    const title = img(ribbon, 'herd2/title_great', 680, 252, 'title');
+    fx.popIn(title, 0.2, 0.3);
 
     const plus = heroLabel(g, `+${got}`, 88, new Color(110, 52, 12, 255), new Color(80, 34, 4, 255));
     const coinW = 118;

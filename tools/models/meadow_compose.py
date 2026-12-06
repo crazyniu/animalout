@@ -13,7 +13,7 @@ from math import radians
 
 import numpy as np
 
-from game_camera import ROAD, cell_px, lean, projector, unprojector
+from game_camera import EDGE, cell_px, lean, projector, unprojector
 from meadow_check import BUTTONS, OVERHANG, _points, _rotation
 from meadow_layout import FENCES_12x19, HAY_12x19, LAYOUT_12x19
 
@@ -38,14 +38,14 @@ class Transfer:
         self.w, self.h = w, h
         self.src, self.dst, self.ground = projector(W0, H0), projector(w, h), unprojector(w, h)
         self.k = cell_px(W0, H0) / cell_px(w, h)
-        self.rt0, self.rb0 = self.src((W0 / 2, ROAD, 0))[1], self.src((W0 / 2, -H0 - ROAD, 0))[1]
-        self.rt, self.rb = self.dst((w / 2, ROAD, 0))[1], self.dst((w / 2, -h - ROAD, 0))[1]
+        self.rt0, self.rb0 = self.src((W0 / 2, EDGE, 0))[1], self.src((W0 / 2, -H0 - EDGE, 0))[1]
+        self.rt, self.rb = self.dst((w / 2, EDGE, 0))[1], self.dst((w / 2, -h - EDGE, 0))[1]
 
     def kind(self, name, x, y):
-        if y > ROAD:
+        if y > EDGE:
             return "top"
-        if x < -ROAD or x > W0 + ROAD:
-            return "side" if y >= -H0 - ROAD else "bottom"
+        if x < -EDGE or x > W0 + EDGE:
+            return "side" if y >= -H0 - EDGE else "bottom"
         return "bottom"
 
     def move(self, x, y, kind):
@@ -61,10 +61,10 @@ class Transfer:
     # 两侧：往里推到树冠刚好盖住环道最外 OVERHANG（屏幕上量）
     def fit_side(self, name, y, s, side):
         w, h, P = self.w, self.h, self.dst
-        edge = -ROAD + OVERHANG if side < 0 else w + ROAD - OVERHANG
+        edge = -EDGE + OVERHANG if side < 0 else w + EDGE - OVERHANG
 
         def bad(x):
-            ex = P((edge, np.clip(y, -h - ROAD, ROAD), 0))[0]
+            ex = P((edge, np.clip(y, -h - EDGE, EDGE), 0))[0]
             for sx, sy in _screen_box(P, w, h, name, x, y, s):
                 if self.rt < sy < self.rb and ((side < 0 and sx > ex + 2) or (side > 0 and sx < ex - 2)):
                     return True
@@ -80,7 +80,7 @@ class Transfer:
 
     # 键后面的树：深浅定到树顶落在 top（屏幕 y）
     def solve_depth(self, name, x, s, top):
-        lo, hi = -self.h - 25.0, -self.h - ROAD
+        lo, hi = -self.h - 25.0, -self.h - EDGE
         for _ in range(36):
             m = (lo + hi) / 2
             if _screen_box(self.dst, self.w, self.h, name, x, m, s)[:, 1].min() < top:
@@ -111,7 +111,7 @@ def compose(w, h, rng):
             gx = t.fit_side(name, gy, s * k, -1 if x < 0 else 1)
         objects.append((name, gx, gy, 0, s * k, rng.uniform(0, 360)))
     for x, y, z, s in HAY_12x19:
-        gx, gy = t.move(x, y, "top" if y > ROAD else "front")
+        gx, gy = t.move(x, y, "top" if y > EDGE else "front")
         objects.append(("hay_round", gx, gy, z * k, s * k, 0))
     objects += [("milk_can", w - 1.37, 3.13, 0, 1, 0), ("milk_can", w - 1.64, 3.33, 0, 1, 0)]
     fences = []
@@ -121,7 +121,7 @@ def compose(w, h, rng):
             kind = "front"
         pa, pb = t.move(*a, kind), t.move(*b, kind)
         if kind == "side":
-            x = -ROAD - .27 * k if a[0] < 0 else w + ROAD + .27 * k
+            x = -EDGE - .27 * k if a[0] < 0 else w + EDGE + .27 * k
             pa, pb = (x, pa[1]), (x, pb[1])
         fences.append((pa, pb, n, k))
     _clear_house(t, objects)
@@ -152,7 +152,7 @@ def _clear_house(t, objects):
         q = a + np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1) * (b - a)
         return np.linalg.norm(p - q) < .65 + r
     for i, (name, x, y, z, s, r) in enumerate(objects):
-        if name == "milk_can" or y <= ROAD - 1:
+        if name == "milk_can" or y <= EDGE - 1:
             continue
         while hit(name, x, y, s):
             x -= .1
@@ -162,7 +162,7 @@ def _clear_house(t, objects):
 def _clear_top(t, objects):
     """顶上一带按屏幕对过去以后，有树冠盖到环道上沿的，往上挪到不盖为止"""
     for i, (name, x, y, z, s, r) in enumerate(objects):
-        if y <= ROAD or not (-ROAD - 3 < x < t.w + ROAD + 3) or name == "milk_can":
+        if y <= EDGE or not (-EDGE - 3 < x < t.w + EDGE + 3) or name == "milk_can":
             continue
         for _ in range(40):
             if _screen_box(t.dst, t.w, t.h, name, x, y, s, z)[:, 1].max() <= t.rt - 6:

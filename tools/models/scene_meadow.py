@@ -288,7 +288,7 @@ def level_of_size(w,h):
 
 
 def place_cows(scene,level):
-    """把这一关的牛按游戏里的样子摆上（游戏里模型放大 1.08 倍）"""
+    """把这一关的牛按游戏里的样子摆上（缩放和 world3d.ts 的 COW_SCALE 一样：宽 .70、长 .86（小牛 .80）、高 .80）"""
     groups = {}
     for x,y,direction,kind,skin in level["units"]:
         name = "calf" if kind==1 else ("cow_holstein","cow_black","cow_brown")[skin]
@@ -302,7 +302,7 @@ def place_cows(scene,level):
         cow.instance_collection = groups[name]
         cow.location = (x+cw/2,-y-ch/2,.03)
         cow.rotation_euler.z = radians(-90*direction)
-        cow.scale = (1.08,)*3
+        cow.scale = (.70,.80 if kind==1 else .86,.80)
 
 
 def preview(w,h,out,percent):
