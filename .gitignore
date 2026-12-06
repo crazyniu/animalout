@@ -10,6 +10,7 @@ client/.levels_lab_stash/
 # 美术原始产出与工具的中间产物
 art/raw/
 client/tools/audio/.synth/
+client/tools/audio/.farm/
 __pycache__/
 
 # 系统与编辑器

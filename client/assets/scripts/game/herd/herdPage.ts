@@ -7,7 +7,7 @@ import { decode, LevelFile } from '../../core/herd/level';
 import { exitable, GameEvent, GameState, HerdLevel, Status, tap, useFlip, useRemove, useShuffle } from '../../core/herd/rules';
 import { spendTool } from '../../core/meta/wallet';
 import { App } from '../../services/app';
-import { buzz, sfx } from '../../services/audio';
+import { ambienceTick, buzz, setAmbience, sfx } from '../../services/audio';
 import { loadJson } from '../../services/config';
 import * as fx from '../../ui/fx';
 import { tr } from '../../ui/i18n';
@@ -93,6 +93,8 @@ export class HerdPage extends Page {
   }
 
   override hide(): void {
+    // 出局换回背景音乐
+    setAmbience(null);
     this.run++;
     this.world?.destroy();
     this.world = null;
@@ -109,6 +111,8 @@ export class HerdPage extends Page {
     const run = ++this.run;
     try {
       this.cfg = await herdConfig();
+      // 局内不放背景音乐，换成农场环境声（照参考游戏）
+      setAmbience(this.cfg.ambience);
       const file = levelFile(this.cfg, level);
       const lv = decode(await loadJson<LevelFile>(`config/levels/level_${String(file).padStart(4, '0')}`));
       if (run !== this.run) return;
@@ -235,6 +239,8 @@ export class HerdPage extends Page {
   }
 
   private tick(): void {
+    // 农场的鸟叫、鸡叫：暂停、结算时也照常（只是背景）
+    ambienceTick(1);
     if (this.ended || this.overlay) return;
     // 场上隔 6–10 秒有牛叫一声
     if (--this.mooIn <= 0) {

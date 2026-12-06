@@ -157,3 +157,32 @@ describe('关卡', () => {
     }
   });
 });
+
+describe('局内环境声', () => {
+  it('按 herd.json 的间隔响：每种都会响、文件名在版本数以内、开局第一声按 first', async () => {
+    const { AmbienceClock } = await import('../assets/scripts/core/herd/ambience');
+    const { Rng } = await import('../assets/scripts/core/rng/rng');
+    const cfg = JSON.parse(readFileSync(join(__dirname, '../assets/resources/config/herd.json'), 'utf8'));
+    const a = cfg.ambience;
+    const clock = new AmbienceClock(a, new Rng(7));
+    const heard = new Map<string, number[]>();
+    for (let t = 1; t <= 600; t++) {
+      for (const d of clock.tick(1)) {
+        const name = d.file.replace(/_\d+$/, '');
+        const shot = a.shots.find((s: { name: string }) => s.name === name);
+        assert.ok(shot, d.file);
+        assert.ok(Number(d.file.slice(name.length + 1)) < shot.count, d.file);
+        heard.set(name, [...(heard.get(name) ?? []), t]);
+      }
+    }
+    for (const s of a.shots) {
+      const times = heard.get(s.name) ?? [];
+      assert.ok(times[0] <= Math.ceil((s.first ?? s.every)[1]), `${s.name} 第一声太晚`);
+      for (let i = 1; i < times.length; i++) {
+        const gap = times[i] - times[i - 1];
+        assert.ok(gap >= Math.floor(s.every[0]) && gap <= Math.ceil(s.every[1]) + 1, `${s.name} 间隔 ${gap}`);
+      }
+      assert.ok(times.length >= Math.floor(600 / s.every[1]) - 1, `${s.name} 响得太少`);
+    }
+  });
+});

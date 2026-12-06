@@ -1,4 +1,6 @@
 // 出圈玩法的数值（config/herd.json）。
+import type { Ambience } from './ambience';
+
 export interface HerdConfig {
   /** 做好的关卡文件有几关；打完以后从 loopFrom 起循环 */
   levels: number;
@@ -15,6 +17,8 @@ export interface HerdConfig {
   hintIdle: number;
   /** 场上隔多少秒有一只叫一声：[最少, 最多] */
   mooEvery: [number, number];
+  /** 局内的农场环境声：循环的底 + 隔一阵随机一声（鸟、母鸡、公鸡） */
+  ambience: Ambience;
   /** 跑的速度（格 / 秒），场地里和环道上一样 */
   cellsPerSec: number;
   /** 小牛沿路一格格跳，每格多少秒 */

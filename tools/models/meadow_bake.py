@@ -5,7 +5,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from game_camera import game_camera
+from game_camera import FOV, game_camera
 from geometry import linear_color, material
 from studio import sun
 
@@ -62,10 +62,10 @@ def daylight_camera(width, height):
     scene.world = sky
     # 太阳暖一点、影子边软一点（设计图的影子是柔的）
     sun("Morning sun", sun_vector(), 1.75, linear_color("FFEED4"), 9)
-    camera = bpy.data.cameras.new("Portrait 30 degrees")
+    camera = bpy.data.cameras.new(f"Portrait {FOV} degrees")
     camera.type = "PERSP"
     camera.sensor_fit = "VERTICAL"
-    camera.lens = camera.sensor_height / (2 * tan(radians(15)))
+    camera.lens = camera.sensor_height / (2 * tan(radians(FOV / 2)))
     obj = bpy.data.objects.new("Game camera", camera)
     scene.collection.objects.link(obj)
     # 和游戏里同一台相机（game_camera.py 复刻 world3d.ts 的取景）

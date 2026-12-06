@@ -1,10 +1,21 @@
-// 音效、背景音乐与震动。音效短，启动时一起读；背景音乐用到时再读。开关在存档 settings 里（docs/01）。
+// 音效、背景音乐、局内环境声与震动。音效短，启动时一起读；背景音乐、环境声用到时再读。开关在存档 settings 里（docs/01）。
+// 「音乐」那一路：局外放背景音乐；局内照参考游戏不放音乐，放农场环境声（setAmbience），一样跟「音乐」开关走。
 import { AudioClip, AudioSource, Input, Node, input, resources } from 'cc';
+import { Ambience, AmbienceClock } from '../core/herd/ambience';
+import { Rng } from '../core/rng/rng';
 import { App } from './app';
 
 const clips = new Map<string, AudioClip>();
 let fx: AudioSource | null = null;
 let music: AudioSource | null = null;
+/** 环境声里隔一阵响一声的（鸟叫、鸡叫）走这一路，不占音效那一路 */
+let amb: AudioSource | null = null;
+/** 背景音乐、环境声的底和零星的叫声：用到时再读，读过就留着 */
+const longClips = new Map<string, AudioClip>();
+const MUSIC_VOLUME = 0.45;
+/** 现在是局内的环境声（非空）还是局外的背景音乐（空） */
+let ambience: Ambience | null = null;
+let clock: AmbienceClock | null = null;
 
 /** 名字 → 文件（assets/resources/audio） */
 const MAP: Record<string, string> = {
@@ -55,7 +66,10 @@ export async function initAudio(root: Node): Promise<void> {
   root.addChild(musicNode);
   music = musicNode.addComponent(AudioSource);
   music.loop = true;
-  music.volume = 0.45;
+  music.volume = MUSIC_VOLUME;
+  const ambNode = new Node('ambience');
+  root.addChild(ambNode);
+  amb = ambNode.addComponent(AudioSource);
   const names = Array.from(new Set(Object.values(MAP))).concat(
     Array.from({ length: HITS }, (_, i) => `hit_${i}`),
     Array.from({ length: 4 }, (_, i) => `tier_${i + 1}`),
@@ -96,17 +110,60 @@ export function buzz(kind: 'light' | 'medium' | 'heavy'): void {
   App.platform.vibrate(kind);
 }
 
+function loadLong(name: string, done: (c: AudioClip) => void): void {
+  const c = longClips.get(name);
+  if (c) {
+    done(c);
+    return;
+  }
+  resources.load(`audio/${name}`, AudioClip, (err: Error | null, clip: AudioClip) => {
+    if (err) return;
+    longClips.set(name, clip);
+    done(clip);
+  });
+}
+
+/** 「音乐」那一路现在该放的：局内是环境声的底，局外是背景音乐 */
 export function playMusic(): void {
   if (!music || !App.save.data.settings.music) return;
-  if (music.clip) {
+  const want = ambience ? ambience.bed : 'bgm';
+  const volume = ambience ? ambience.bedVolume : MUSIC_VOLUME;
+  if (music.clip && music.clip === longClips.get(want)) {
+    music.volume = volume;
     if (!music.playing) music.play();
     return;
   }
-  resources.load('audio/bgm', AudioClip, (err: Error | null, c: AudioClip) => {
-    if (err || !music) return;
+  loadLong(want, (c) => {
+    if (!music || (ambience ? ambience.bed : 'bgm') !== want) return;
+    music.stop();
     music.clip = c;
+    music.volume = volume;
     if (App.save.data.settings.music) music.play();
   });
+}
+
+/**
+ * 进局：换成农场环境声（a 来自 config/herd.json 的 ambience）；出局：传 null 换回背景音乐。
+ * 零星的叫声要调用方每秒调一次 ambienceTick
+ */
+export function setAmbience(a: Ambience | null): void {
+  if (a === ambience) return;
+  ambience = a;
+  clock = a ? new AmbienceClock(a, new Rng(Date.now() >>> 0)) : null;
+  if (a) for (const s of a.shots) for (let i = 0; i < s.count; i++) loadLong(`${s.name}_${i}`, () => undefined);
+  if (App.save.data.settings.music) playMusic();
+  else stopMusic();
+}
+
+/** 局内每秒调一次：到点的鸟叫、鸡叫响一声（「音乐」关着就不响） */
+export function ambienceTick(dt: number): void {
+  if (!clock || !amb) return;
+  const due = clock.tick(dt);
+  if (!App.save.data.settings.music) return;
+  for (const d of due) {
+    const c = longClips.get(d.file);
+    if (c) amb.playOneShot(c, d.volume);
+  }
 }
 
 /**
@@ -117,8 +174,7 @@ export function startMusic(): void {
   playMusic();
   const kick = (): void => {
     if (!music || !App.save.data.settings.music) return;
-    if (!music.clip) playMusic();
-    else if (!music.playing) music.play();
+    if (!music.clip || !music.playing) playMusic();
   };
   input.once(Input.EventType.TOUCH_START, kick);
   input.once(Input.EventType.TOUCH_END, kick);

@@ -1,0 +1,14 @@
+局内农场环境声（farm.py → assets/resources/audio/farm_*.mp3）用到的录音
+全部来自 Wikimedia Commons，许可都是 CC0 或公有领域：可商用、可改、不用署名（下面照样记下作者）。
+鸣禽 farm_bird_0..2 和底里的微风是 farm.py 用代码合成的（原创）。
+
+文件                       作者              许可            出处
+rooster_chardonnet.wav     DenisChardonnet   CC0 1.0         https://commons.wikimedia.org/wiki/File:Coq_qui_chante_(DenisChardonnet).wav
+rooster_medium.ogg         alys              Public domain   https://commons.wikimedia.org/wiki/File:Medium_rooster_crowing.ogg
+rooster_small.ogg          alys              Public domain   https://commons.wikimedia.org/wiki/File:Small_rooster_crowing.ogg
+hen_egg.ogg                alys              Public domain   https://commons.wikimedia.org/wiki/File:Hen_announcing_shes_lain_an_egg.ogg
+sparrow.oga                Joseph Sardin     CC0 1.0         https://commons.wikimedia.org/wiki/File:Joseph_Sardin_-_Passer_domesticus_tschilp_call.oga
+birds_waking.ogg           Joseph Sardin     CC0 1.0         https://commons.wikimedia.org/wiki/File:R%C3%A9veil_des_oiseaux.ogg
+
+许可核对：2026-12-06 在各文件的 Commons 页面（imageinfo 的 LicenseShortName）上看过。
+CC0 1.0：https://creativecommons.org/publicdomain/zero/1.0/
