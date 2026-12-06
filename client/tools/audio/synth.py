@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用代码合成的一套音效（原创、无版权问题）。背景音乐不在这里：是一首现成的 CC0 曲子，见 bgm.py。
+"""用代码合成的一套音效（原创、无版权问题）。背景音乐不在这里，见 bgm.py。
 这里只出中间产物（同目录 .synth/*.wav，不进仓库）；进包的文件由 prepare.py 从里面挑、变调后写出。
 
 用法: python3 client/tools/audio/synth.py（一般不用单独跑，prepare.py 会先调它）
