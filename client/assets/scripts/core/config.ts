@@ -284,6 +284,8 @@ export interface LevelsConfig {
 export interface GameUiConfig {
   /** 进度还在第几关（含）以前：打开游戏直接进当前关，不停在主页（docs/01 第 6 节）；0 = 总是停在主页 */
   directStart?: number;
+  /** 第一页（新玩家直接是那一关）还在搭 3D 场景时，加载页盖着等它最多几秒（页面有 whenReady() 才等，Boot.ts）；0 = 不等 */
+  firstPageWait?: number;
   /** 试玩包：金币、技能加满，所有关都能点（真机测关卡用；上架包必须是 false，打包预检会拦，docs/10 第 9 节） */
   playtest?: boolean;
   /** 点中的块飞进暂存槽几秒；三个消掉前停几秒 */

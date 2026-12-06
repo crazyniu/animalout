@@ -313,6 +313,11 @@ export class Shell {
     return this.current?.name ?? '';
   }
 
+  /** 现在开着的页面：启动时 Boot 看它有没有 whenReady()，有就让加载页盖着等它准备好 */
+  get currentPage(): Page | null {
+    return this.current?.page ?? null;
+  }
+
   /** 这一页建好了、现在没开着：丢掉，下次进时重建（入口有没有是建页面时定的，比如商店价钱后来才查到） */
   stale(name: string): void {
     if (this.current?.name === name) return;

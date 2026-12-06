@@ -43,6 +43,9 @@ const TIP_SECONDS = 3;
 const BAR_SPEED = 1.25;
 /** 落后多少就按它的几倍追（每秒），和 BAR_SPEED 取大的：启动画面淡出时真实进度往往已经过半，从 0 追上去先快后慢，0 到满约 0.7 秒 */
 const CATCH_UP = 4;
+/** 资源读完、等第一页搭 3D 场景的时候（creep）：目标进度自己往 CREEP_TO 挪，越近越慢（时间常数 CREEP_TIME 秒），条不停在一处 */
+const CREEP_TO = 0.97;
+const CREEP_TIME = 1.5;
 /** 收尾淡出时整页的透明度（0–1）：Graphics 不跟着 UIOpacity 淡，画的时候直接乘进颜色（不然淡出时底色、光芒和进度条不淡，闪一下） */
 let fade = 1;
 
@@ -104,6 +107,8 @@ export class LoadingView {
   private target = 0;
   private shown = 0;
   private finishing: (() => void) | null = null;
+  /** 等第一页的时候目标进度自己慢慢往前挪 */
+  private creeping = false;
   /** 被启动画面盖着：画出来的进度停在 0，也不收尾，logo 先不弹 */
   private held = false;
   /** 底色（背景图读到之前露着）：收尾淡出时按透明度重画 */
@@ -268,6 +273,17 @@ export class LoadingView {
     this.target = Math.max(this.target, Math.min(1, p));
   }
 
+  /** 等第一页准备好的时候开着：进度条往 CREEP_TO 慢慢挪；等完关掉 */
+  creep(on: boolean): void {
+    this.creeping = on;
+  }
+
+  /** 挪到最上层，盖住下面已经搭起来的页面（等第一页准备好、收尾淡出时） */
+  cover(): void {
+    const parent = this.root.parent;
+    if (parent) this.root.setSiblingIndex(parent.children.length - 1);
+  }
+
   /** 下载失败：进度条换成一行提示和「重试」，点了调 retry */
   showFail(retry: () => void): void {
     this.barNode.active = false;
@@ -300,8 +316,7 @@ export class LoadingView {
 
   /** 进度条走到头、停一下，整页淡出后销毁（主页已经在下面搭好，加载页先挪到最上层盖着它） */
   finish(): Promise<void> {
-    const parent = this.root.parent;
-    if (parent) this.root.setSiblingIndex(parent.children.length - 1);
+    this.cover();
     this.setProgress(1);
     return new Promise((resolve) => {
       this.finishing = () => {
@@ -355,6 +370,7 @@ export class LoadingView {
 
   private step(dt: number): void {
     if (this.held) return;
+    if (this.creeping && this.target < CREEP_TO) this.target += (CREEP_TO - this.target) * (1 - Math.exp(-dt / CREEP_TIME));
     if (this.shown < this.target) {
       this.shown = Math.min(this.target, this.shown + Math.max(BAR_SPEED, CATCH_UP * (this.target - this.shown)) * dt);
       this.drawBar();
