@@ -108,7 +108,11 @@ let fontLoading: Promise<Font> | null = null;
 let baseFont: Font | null = null;
 /** 另用一套字体的语言：游戏字体（荆南麦圆体）没有这些文字（字体是哪款见 client/tools/font_subset.py 的 LANG_FONTS，docs/10 第 8 节）。
  * 放在 resources 而不是 boot 包：微信版不带这些语言，不占微信的主包 */
-const LANG_FONT: Record<string, string> = Object.fromEntries(['ko', 'bn', 'hi', 'vi', 'ar', 'th'].map((l) => [l, `font/game_${l}`]));
+const LANG_FONT: Record<string, string> = {
+  ...Object.fromEntries(['ko', 'bn', 'hi', 'ar', 'th', 'ru'].map((l) => [l, `font/game_${l}`])),
+  // 拉丁字母的几种语言共用一套粗圆体（Baloo 2 ExtraBold）：设计图的字是又宽又粗的圆体，游戏字体的拉丁字母太细
+  ...Object.fromEntries(['en', 'de', 'fr', 'es', 'pt', 'it', 'tr', 'id', 'vi'].map((l) => [l, 'font/game_latin'])),
+};
 const langFonts = new Map<string, Font>();
 
 /** 读游戏字体（boot 包的 game.ttf）；加载页和启动步骤都会调，只读一次 */

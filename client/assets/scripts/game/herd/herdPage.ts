@@ -14,7 +14,7 @@ import { tr } from '../../ui/i18n';
 import { at, blockInput, box, fmtCoins, img, onTap, opacity, tint } from '../../ui/kit';
 import { Screen } from '../../ui/screen';
 import { Page, reportError, ui } from '../../ui/shell';
-import { bigButton, darkPill, g, itemButton, K, label, panel, pauseKey, round, toggle } from './skin';
+import { banner, bigButton, bubble, buttonContent, caps, capsSmall, capsTitle, circleKey, closeKey, comboChip, darkCaps, darkPill, iconOn, itemButton, K, label, panel, pauseKey, progressBar, toggle, Tone } from './skin';
 import { World3D } from './world3d';
 
 export interface HerdArg {
@@ -163,12 +163,12 @@ export class HerdPage extends Page {
     at(pill, Screen.left + 214, hudY);
     this.coinIcon = img(stage, 'herd2/coin', 66, 66, 'coin');
     at(this.coinIcon, Screen.left + 134, hudY);
-    this.coinLabel = label(pill, '', 34);
+    this.coinLabel = label(pill, '', 34, K.olive);
     at(this.coinLabel.node, 18, 0);
     this.refreshCoins();
-    const lvPill = darkPill(stage, 230, 60, 'level');
+    const lvPill = darkPill(stage, 236, 64, 'level');
     at(lvPill, 70, hudY);
-    at(label(lvPill, tr('UI_LEVEL', this.level), 38).node, 0, 0);
+    at(label(lvPill, tr('UI_LEVEL', this.level), 38, K.olive).node, 0, 1);
 
     // 底下三个道具
     PROPS.forEach((id, k) => {
@@ -369,16 +369,9 @@ export class HerdPage extends Page {
     // 放在提示条、引导气泡（顶栏下 -10、-70，高 70～80）的下面，两样同时出现时不叠
     const y = Screen.top - TOP_BAR - 150;
     if (!this.comboNode?.isValid) {
-      const n = box('combo', stage, 220, 74);
-      const bg = g(n, 'bg');
-      round(bg, -110, -37, 220, 74, 26, K.dark);
-      const bar = box('bar', n, 180, 10);
-      at(bar, 0, -24);
-      const fill = g(bar, 'fill');
-      round(fill, -90, -5, 180, 10, 5, K.yellow);
-      this.comboBar = fill.node;
-      this.comboLabel = label(n, '', 34, K.brown, K.yellow);
-      at(this.comboLabel.node, 0, 8);
+      const { node: n, label: cl, fill } = comboChip(stage);
+      this.comboBar = fill;
+      this.comboLabel = cl;
       n.setPosition(Screen.left - 140, y, 0);
       tween(n).to(0.3, { position: new Vec3(Screen.left + 126, y, 0) }, { easing: 'backOut' }).start();
       this.comboNode = n;
@@ -386,12 +379,16 @@ export class HerdPage extends Page {
     this.comboLabel!.string = `${tr('HERD_COMBO')} x${this.combo}`;
     fx.punch(this.comboLabel!.node, 1.15, 0.12);
     this.comboBar!.setScale(1, 1, 1);
+    this.comboBar!.setPosition(0, 0, 0);
   }
 
   private tickCombo(dt: number): void {
     if (this.comboLeft <= 0 || !this.comboNode?.isValid) return;
     this.comboLeft -= dt;
-    this.comboBar?.setScale(Math.max(0, this.comboLeft / this.cfg.comboSec), 1, 1);
+    // 剩余时间条往左缩（左端不动）
+    const k = Math.max(0, this.comboLeft / this.cfg.comboSec);
+    this.comboBar?.setScale(k, 1, 1);
+    this.comboBar?.setPosition(-88 * (1 - k), 0, 0);
     if (this.comboLeft > 0) return;
     this.combo = 0;
     const n = this.comboNode;
@@ -418,11 +415,7 @@ export class HerdPage extends Page {
       .repeatForever(tween(h).to(0.35, { position: new Vec3(x + 22, y - 44, 0) }).to(0.35, { position: new Vec3(x + 30, y - 58, 0) }))
       .start();
     if (msg) {
-      const b = box('bubble', n, 600, 80);
-      at(b, 0, Screen.top - TOP_BAR - 70);
-      const bg = g(b, 'bg');
-      round(bg, -300, -40, 600, 80, 30, K.white, K.panelEdge, 4);
-      label(b, msg, 32, K.white, K.brown, 560);
+      at(bubble(n, 600, 84, msg), 0, Screen.top - TOP_BAR - 70);
     }
     return n;
   }
@@ -462,11 +455,7 @@ export class HerdPage extends Page {
     tween(h)
       .repeatForever(tween(h).to(0.5, { scale: new Vec3(1.12, 1.12, 1) }).to(0.5, { scale: new Vec3(1, 1, 1) }))
       .start();
-    const b = box('bubble', n, 520, 80);
-    at(b, c.x, c.y + 190);
-    const bg = g(b, 'bg');
-    round(bg, -260, -40, 520, 80, 30, K.white, K.panelEdge, 4);
-    label(b, tr('HERD_PINCH'), 32, K.white, K.brown, 480);
+    at(bubble(n, 520, 84, tr('HERD_PINCH')), c.x, c.y + 190);
     this.guide = n;
     fx.delay(n, 4, () => {
       if (this.guide === n) this.clearGuide();
@@ -499,10 +488,7 @@ export class HerdPage extends Page {
   /** 开局横幅「难度提升」：从右边滑进来，停一下，滑出去（参考游戏 GameUI.DoDifficultyTipShowAction） */
   private harder(tier: number): void {
     const stage = this.stage!;
-    const n = box('harder', stage, 620, 120);
-    const bg = g(n, 'bg');
-    round(bg, -310, -60, 620, 120, 40, tier >= 3 ? new Color(230, 60, 60, 255) : K.orange, K.white, 6);
-    label(n, tr('HERD_HARDER'), 50, K.brown);
+    const n = banner(stage, 620, 110, tier >= 3 ? 'red' : 'amber', tr('HERD_HARDER'), 52);
     const y = 160;
     n.setPosition(Screen.right + 400, y, 0);
     tween(n)
@@ -532,17 +518,10 @@ export class HerdPage extends Page {
     this.overlay = null;
   }
 
-  private bigBtn(parent: Node, x: number, y: number, w: number, h: number, tone: 'green' | 'blue' | 'amber', text: string, icon: string | null, fn: () => void): Node {
-    const b = bigButton(parent, w, h, tone);
+  private bigBtn(parent: Node, x: number, y: number, w: number, h: number, tone: Tone, text: string, icon: string | null, fn: () => void, r?: number): Node {
+    const b = bigButton(parent, w, h, tone, 'btn', r);
     at(b, x, y);
-    const outline = tone === 'green' ? K.greenDark : tone === 'blue' ? K.blueDark : K.amberDark;
-    if (icon) {
-      const ic = img(b, icon, h * 0.5, h * 0.5, 'icon');
-      at(ic, -w / 2 + h * 0.5, 4);
-      at(label(b, text, Math.round(h * 0.38), outline).node, h * 0.2, 4);
-    } else {
-      at(label(b, text, Math.round(h * 0.42), outline).node, 0, 4);
-    }
+    buttonContent(b, w, h, tone, text, icon);
     onTap(b, fn);
     return b;
   }
@@ -569,12 +548,12 @@ export class HerdPage extends Page {
     const ribbon = img(o, 'herd2/ribbon_gold', 620, 230, 'ribbon');
     at(ribbon, 0, top - 250);
     fx.popIn(ribbon, 0.05, 0.35);
-    const title = label(ribbon, tr('HERD_GREAT'), 72, new Color(200, 90, 0, 255));
-    at(title.node, 0, 12);
+    const title = label(ribbon, caps(tr('HERD_GREAT')), 76, new Color(184, 78, 0, 255));
+    at(title.node, 0, 14);
 
-    const coin = img(o, 'herd2/coin', 72, 72, 'coin');
-    at(coin, -60, top - 420);
-    at(label(o, `+${got}`, 56).node, 40, top - 420);
+    const coin = img(o, 'herd2/coin', 84, 84, 'coin');
+    at(coin, -66, top - 420);
+    at(label(o, `+${got}`, 64, K.brown).node, 44, top - 420);
 
     const mascot = img(o, 'herd2/mascot_cheer', 420, 420, 'mascot');
     at(mascot, 0, top - 680);
@@ -583,26 +562,25 @@ export class HerdPage extends Page {
 
     if (prog.need > 0) {
       const y = top - 940;
-      const bar = box('bar', o, 480, 46);
+      const bar = progressBar(o, 500, 52, prog.have / prog.need);
       at(bar, -30, y);
-      const bb = g(bar, 'bg');
-      round(bb, -240, -23, 480, 46, 23, new Color(80, 60, 30, 200), K.white, 4);
-      const fill = g(bar, 'fill');
-      const fw = Math.max(46, (480 * prog.have) / prog.need);
-      round(fill, -240, -23, fw, 46, 23, K.green);
-      at(label(bar, `${prog.have}/${prog.need}`, 30).node, 0, 0);
-      const chest = img(o, 'herd2/chest', 110, 110, 'chest');
-      at(chest, 250, y + 6);
+      at(label(bar, `${prog.have}/${prog.need}`, 34, K.greenDark).node, 0, 1);
+      const chest = img(o, 'herd2/chest', 124, 124, 'chest');
+      at(chest, 250, y + 8);
       const left = prog.need - prog.have;
       const tip = prog.got ? `+${this.cfg.milestoneCoins}` : left === 1 ? tr('HERD_REWARD_IN_1') : tr('HERD_REWARD_IN', left);
-      at(label(o, tip, 30, K.brown, K.yellow, 600).node, 0, y - 60);
+      at(label(o, tip, 32, K.brown, K.white, 600).node, 0, y - 64);
       if (prog.got) fx.punch(chest, 1.3, 0.3);
     }
 
+    // 主页：蓝色圆角方块，图标在上、字在下；下一关：绿色大胶囊（win.jpg）
     const by = Screen.bottom + 230;
-    this.bigBtn(o, -200, by, 150, 130, 'blue', '', 'herd2/icon_home', () => ui.go('home'));
-    at(label(o, tr('HERD_HOME'), 26, K.blueDark).node, -200, by - 48);
-    const next = this.bigBtn(o, 90, by, 340, 130, 'green', tr('HERD_NEXT'), null, () => void this.start(this.level + 1));
+    const home = bigButton(o, 150, 136, 'blue', 'home', 34);
+    at(home, -186, by);
+    iconOn(home, 'herd2/icon_home', 70, 'blue', 0, 16);
+    at(capsSmall(home, tr('HERD_HOME'), 'blue').node, 0, -38);
+    onTap(home, () => ui.go('home'));
+    const next = this.bigBtn(o, 86, by, 340, 128, 'green', tr('HERD_NEXT'), null, () => void this.start(this.level + 1));
     fx.breathe(next, 0.04, 1.2);
   }
 
@@ -611,37 +589,33 @@ export class HerdPage extends Page {
     if (this.overlay || this.ended) return;
     this.touched();
     const o = this.cover();
-    const p = panel(o, 560, 720);
-    at(p, 0, 40);
+    // 尺寸、位置按 pause.jpg 量的（设计图 941 宽 → 750 设计单位）
+    const p = panel(o, 546, 790);
+    at(p, 0, 0);
     fx.popIn(p, 0, 0.25);
-    const rib = img(p, 'herd2/ribbon_green', 440, 130, 'ribbon');
-    at(rib, 0, 360);
-    at(label(rib, tr('HERD_PAUSED'), 50, K.greenDark).node, 0, 10);
-    const close = bigButton(p, 76, 76, 'amber', 'close');
-    at(close, 250, 330);
-    img(close, 'herd2/icon_close', 40, 40, 'x');
-    onTap(close, () => this.closeOverlay());
+    const rib = img(p, 'herd2/ribbon_green', 450, 122, 'ribbon');
+    at(rib, 0, 400);
+    at(capsTitle(rib, tr('HERD_PAUSED'), 60, 'green').node, 0, 14);
+    at(closeKey(p, 78, () => this.closeOverlay()), 256, 392);
 
     const set = App.save.data.settings;
     const row = (x: number, icon: string, name: string, on: boolean, fn: (v: boolean) => void): void => {
-      const ic = bigButton(p, 96, 96, 'green', 'icon');
-      at(ic, x, 210);
-      img(ic, icon, 54, 54, 'i');
-      at(label(p, name, 28, K.greenDark).node, x, 138);
-      at(toggle(p, on, tr('HERD_ON'), tr('HERD_OFF'), fn), x, 84);
+      at(circleKey(p, 124, 'green', icon), x, 250);
+      at(darkCaps(p, name, 38).node, x, 164);
+      at(toggle(p, on, tr('HERD_ON'), tr('HERD_OFF'), fn), x, 104);
     };
-    row(-120, 'herd2/icon_sound', tr('HERD_SOUND'), set.sound, (v) => {
+    row(-114, 'herd2/icon_sound', tr('HERD_SOUND'), set.sound, (v) => {
       set.sound = v;
       App.save.write();
       applySettings();
     });
-    row(120, 'herd2/icon_music', tr('HERD_MUSIC'), set.music, (v) => {
+    row(114, 'herd2/icon_music', tr('HERD_MUSIC'), set.music, (v) => {
       set.music = v;
       App.save.write();
       applySettings();
     });
-    this.bigBtn(p, 0, -40, 420, 100, 'green', tr('HERD_RESUME'), 'herd2/icon_play', () => this.closeOverlay());
-    this.bigBtn(p, 0, -170, 420, 100, 'amber', tr('HERD_RESTART'), 'herd2/icon_restart', () => void this.start(this.level));
-    this.bigBtn(p, 0, -300, 420, 100, 'blue', tr('HERD_HOME'), 'herd2/icon_home', () => ui.go('home'));
+    this.bigBtn(p, 0, -12, 450, 92, 'green', tr('HERD_RESUME'), 'herd2/icon_play', () => this.closeOverlay());
+    this.bigBtn(p, 0, -146, 450, 92, 'amber', tr('HERD_RESTART'), 'herd2/icon_restart', () => void this.start(this.level));
+    this.bigBtn(p, 0, -280, 450, 92, 'blue', tr('HERD_HOME'), 'herd2/icon_home', () => ui.go('home'));
   }
 }
