@@ -796,6 +796,7 @@ export class HerdPage extends Page {
       onClose: () => {
         this.paused = false;
         this.restBanner();
+        this.showKeys(true);
       },
       onHome: () => {
         // 机器人代打：暂停 → 回主页就停
@@ -808,9 +809,18 @@ export class HerdPage extends Page {
         void this.start(this.level);
       },
     });
-    // 暂停弹窗底下放横幅（docs/01 第 7 节，和底座一样；前几关不出）。没拉到、会挨着弹窗的不放
+    // 暂停弹窗底下放横幅（docs/01 第 7 节，和底座一样；前几关不出）。没拉到、会挨着弹窗的不放。
+    // 横幅正好盖在道具键那一排上（压暗了、这会儿也用不上）：压着半截不好看，收起来，关掉弹窗再放回去
     const top = bannerTop(this.level);
-    if (top !== null && top + BANNER_GAP <= -PAUSE_H / 2) showBanner('bn_result', 1);
+    if (top !== null && top + BANNER_GAP <= -PAUSE_H / 2) {
+      showBanner('bn_result', 1);
+      if (!this.bannerOn) this.showKeys(false);
+    }
+  }
+
+  /** 道具键整排收起 / 放回去（暂停弹窗、过关页底下放横幅时收起） */
+  private showKeys(on: boolean): void {
+    for (const [, key] of this.keys) key.node.active = on;
   }
 
   /** 中途离开、重来：记一笔没过关 */
@@ -869,7 +879,7 @@ export class HerdPage extends Page {
     const bn = this.bannerOn ? null : bannerTop(this.level);
     if (bn !== null && bn + BANNER_GAP <= rowB - 46) {
       showBanner('bn_result');
-      for (const [, key] of this.keys) key.node.active = false;
+      this.showKeys(false);
     }
 
     // 飘带、金币、欢呼的牛、进度条、提示字是一组，放在顶栏和按钮之间的正中；放不下（矮屏）整组缩小
