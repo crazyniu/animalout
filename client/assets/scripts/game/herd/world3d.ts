@@ -657,6 +657,9 @@ export class World3D {
   private dist = 20;
   private zoom = 1;
   private pan = new Vec3();
+  /** 尚未完整播完的离场动作（进棚或飞碟移除），跨多次点按累计。 */
+  private departures = 0;
+  private fieldCleared: (() => void) | null = null;
   private catcher: Node;
   private touches = new Map<number, Vec2>();
   private pinchFrom = 0;
@@ -1993,6 +1996,19 @@ export class World3D {
       .start();
   }
 
+  afterDepartures(done: () => void): void {
+    if (this.departures === 0) done();
+    else this.fieldCleared = done;
+  }
+
+  private finishDeparture(): void {
+    this.departures--;
+    if (this.departures !== 0) return;
+    const done = this.fieldCleared;
+    this.fieldCleared = null;
+    done?.();
+  }
+
   /** 最后一只进了棚：门砰地关上，房子一弹、门口扬土。返回到关好要几秒（没有门的场景返回 0） */
   closeDoors(delay: number): number {
     if (this.doors.length === 0) return 0;
@@ -2021,6 +2037,7 @@ export class World3D {
 
   /** 走出场地，上环道，挑近的方向跑到分岔，进农舍门。返回总时长 */
   private exit(i: number, wait: number, path?: number[]): number {
+    this.departures++;
     const v = this.views[i];
     v.gone = true;
     // 拴在木桩上的、拴在一起的：一走绳子就崩断
@@ -2086,6 +2103,7 @@ export class World3D {
         this.bounceHouse();
         this.o.onHome(i);
         this.drop(v);
+        this.finishDeparture();
       })
       .start();
     return total + 0.15;
@@ -2363,6 +2381,7 @@ export class World3D {
 
   /** 道具「移除」：飞碟飞来、把牛吸上去、飞走（参考游戏 GameManager.showUFO）。返回总时长 */
   private abduct(i: number): number {
+    this.departures++;
     const v = this.views[i];
     v.gone = true;
     v.tether?.snap();
@@ -2392,7 +2411,10 @@ export class World3D {
         if (beam) beam.active = false;
       })
       .to(0.45, { position: new Vec3(p.x - 8, 7, p.z - 10) }, { easing: 'quadIn' })
-      .call(() => ufo.destroy())
+      .call(() => {
+        ufo.destroy();
+        this.finishDeparture();
+      })
       .start();
     tween(v.node)
       .delay(0.5)
