@@ -35,3 +35,7 @@ client/build-config/.android.local.json
 # Cocos 的类型声明（从 Mac 的 Cocos 取，不进仓库，run.sh check 有就用）
 client/.cc-types/
 .orca-specs/
+
+# 上架图按商店尺寸导出的成品（python3 tools/store/export.py 从 store/posters/ 生成，一套近百兆）；图标照常进仓库
+store/images/*
+!store/images/icon/
