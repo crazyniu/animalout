@@ -100,10 +100,10 @@ class Brush:
     def flower(self,x,y,petals,pollen):
         def scallops(dx,dy):
             a = np.arctan2(dy,dx)
-            return np.hypot(dx,dy)-.065*(.88+.12*np.cos(7*a))
-        self.dab(x+.015,y-.015,.07,rgb("7FA82E"),scallops,.30)
-        self.dab(x,y,.07,rgb(petals),scallops)
-        self.circle(x,y,.025,rgb(pollen))
+            return np.hypot(dx,dy)-.117*(.47+.53*(.5+.5*np.cos(7*a))**.48)
+        self.dab(x+.014,y-.022,.122,rgb("769C37"),scallops,.36)
+        self.dab(x,y,.122,rgb(petals),scallops)
+        self.circle(x,y,.037,rgb(pollen))
 
 
 def decorate(canvas,xx,yy,w,h,objects,fences):
@@ -159,12 +159,12 @@ def decorate(canvas,xx,yy,w,h,objects,fences):
         x,y = ax+r*cos(a),ay+r*sin(a)
         if not clear(x,y) or any((x-u)**2+(y-v)**2<.83**2 for u,v in centers):
             continue
-        count = rng.randint(5,14)
+        count = rng.randint(3,5)
         drift = []
         for _ in range(320):
-            a,r = rng.uniform(0,2*pi),.9*rng.random()**.80
+            a,r = rng.uniform(0,2*pi),.48*rng.random()**.72
             u,v = x+r*cos(a),y+r*sin(a)
-            if clear(u,v) and all((u-p)**2+(v-q)**2>.135**2 for p,q in drift):
+            if clear(u,v) and all((u-p)**2+(v-q)**2>.215**2 for p,q in drift):
                 drift.append((u,v))
                 if len(drift)==count:
                     break

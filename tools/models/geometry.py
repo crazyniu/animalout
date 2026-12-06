@@ -6,9 +6,9 @@ from mathutils import Euler, Vector
 
 
 PALETTE = {
-    "cow_white": "FFFAEF", "cow_black": "2E2E36", "cow_coal": "474755", "cow_brown": "D9822B",
-    "muzzle_pink": "FFACA7", "muzzle_smoke": "CEABB6", "ear_inner": "F3948E",
-    "eye": "201C22", "nostril": "824C52", "hoof": "4A393A", "horn": "FFE4A6",
+    "cow_white": "FFF6E7", "cow_black": "413B3B", "cow_coal": "474755", "cow_brown": "C17A49",
+    "muzzle_pink": "F8AA96", "muzzle_smoke": "CEABB6", "ear_inner": "F4A58F",
+    "eye": "201C22", "nostril": "97594F", "hoof": "4A393A", "horn": "FFE4A6",
     "timber": "784527", "timber_light": "AC713C", "plaster": "FFE4AC",
     "roof": "D95D3D", "roof_light": "EA754A", "roof_dark": "BC5038",
     "roof_ridge": "EF8054", "door_wood": "CB8C47", "interior": "362321",

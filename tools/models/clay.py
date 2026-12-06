@@ -1,6 +1,4 @@
 """Round-edged meshes carrying their matte paint in glTF vertex colours."""
-from math import cos, pi, sin
-
 import bpy
 from mathutils import Euler, Vector
 from geometry import Mesh, linear_color
@@ -62,7 +60,7 @@ class Clay(Mesh):
         self.shading.extend(other.shading)
 
     def box(self,center,size,color,bevel=0,rotation=(0,0,0)):
-        if bevel or color not in ("7E4A2B","FFF1D8"):
+        if bevel or color not in ("88502E","FFDFAC"):
             return super().box(center,size,color,bevel,rotation)
         # A clipped cuboid has just 44 triangles, including the eight
         # rounded corner triangles. Keep the large plaster/beam faces flat.
@@ -120,63 +118,3 @@ class Clay(Mesh):
 
 def tint(color,factor):
     return ''.join(f'{min(255,round(int(color[i:i+2],16)*factor)):02X}' for i in (0,2,4))
-
-
-def metaballs(mesh,balls,extent,color,target):
-    field = bpy.data.metaballs.new("Clay union")
-    field.resolution = field.render_resolution = .055
-    obj = bpy.data.objects.new("Clay union",field)
-    bpy.context.collection.objects.link(obj)
-    for x,y,z,r in balls:
-        e = field.elements.new()
-        e.co = (x,y,z)
-        e.radius = r*1.27
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.convert(target="MESH")
-    obj = bpy.context.object
-    obj.data.calc_loop_triangles()
-    mod = obj.modifiers.new("Silhouette budget","DECIMATE")
-    mod.ratio = min(1,(target-3)/len(obj.data.loop_triangles))
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    verts = [v.co.copy() for v in obj.data.vertices]
-    lo = Vector([min(p[i] for p in verts) for i in range(3)])
-    hi = Vector([max(p[i] for p in verts) for i in range(3)])
-    width,bottom,top = extent
-    scale = width/max(hi.x-lo.x,hi.y-lo.y)
-    points = [((p.x-(lo.x+hi.x)/2)*scale,(p.y-(lo.y+hi.y)/2)*scale,
-               bottom+(p.z-lo.z)*(top-bottom)/(hi.z-lo.z)) for p in verts]
-    mesh.add(points,[tuple(p.vertices) for p in obj.data.polygons],color,True)
-    bpy.data.objects.remove(obj,do_unlink=True)
-
-
-def crown_uv(obj,mesh,leaf_colors,zc,radius,halfheight):
-    """Two continuous stereographic crown charts. Their gutters survive JPEG filtering."""
-    from math import atan2
-    uv = obj.data.uv_layers.new(name="BakeUV")
-    for poly,(color,_) in zip(obj.data.polygons,mesh.shading):
-        top = poly.center.z >= zc
-        leaf = color in leaf_colors
-        coords = []
-        for i in poly.vertices:
-            p = obj.data.vertices[i].co
-            if leaf:
-                d = Vector((p.x/radius,p.y/radius,(p.z-zc)/halfheight)).normalized()
-                den = 1+(d.z if top else -d.z)
-                u = (.25 if top else .75)+.198*d.x/den
-                v = .58+.345*d.y/den
-                coords.append([u,v])
-            else:
-                coords.append([atan2(p.y,p.x)/(2*pi)+.5,p.z])
-        if not leaf:
-            if max(c[0] for c in coords)-min(c[0] for c in coords)>.5:
-                coords = [[u+1 if u<.5 else u,z] for u,z in coords]
-            if abs(poly.normal.z)>.99:
-                cx = .78 if poly.normal.z<0 else .94
-                coords = [[cx+obj.data.vertices[i].co.x*.18,.09+obj.data.vertices[i].co.y*.18]
-                          for i in poly.vertices]
-            else:
-                coords = [[.03+.65*u,.035+.125*z] for u,z in coords]
-        for loop,p in zip(poly.loop_indices,coords):
-            uv.uv[loop].vector = p
