@@ -240,7 +240,9 @@ class MascotView extends Component {
     const rad = (f.pitch * Math.PI) / 180;
     const dist = f.height / 2 / Math.tan((f.fov * Math.PI) / 360);
     camNode.setPosition(f.target.x, f.target.y + Math.sin(rad) * dist, f.target.z + Math.cos(rad) * dist);
-    camNode.lookAt(f.target);
+    // lookAt 要的是世界坐标：舞台挪开了，瞄的点也跟着挪
+    const o = stage.worldPosition;
+    camNode.lookAt(new Vec3(o.x + f.target.x, o.y + f.target.y, o.z + f.target.z));
     const cam = camNode.addComponent(Camera);
     cam.projection = Camera.ProjectionType.PERSPECTIVE;
     cam.fovAxis = Camera.FOVAxis.VERTICAL;
@@ -258,7 +260,7 @@ class MascotView extends Component {
     // 光从左上前方照过来（和局内的太阳同一个颜色）
     const sun = new Node('sun');
     stage.addChild(sun);
-    sun.lookAt(new Vec3(0.45, -0.8, -0.55));
+    sun.lookAt(new Vec3(o.x + 0.45, o.y - 0.8, o.z - 0.55));
     const light = sun.addComponent(DirectionalLight);
     light.color = new Color(255, 246, 228, 255);
     light.shadowEnabled = false;
