@@ -196,6 +196,8 @@ export interface PrizeItem {
   name?: string;
   /** 收藏卡：稀有度框 */
   rarity?: string;
+  /** 横的图（出圈的道具图）：按宽放、高跟着比例，不压成方的 */
+  wide?: boolean;
 }
 
 /** 卡名走多语言（cards.json 里的 name 只是中文备注）：文案键 CARD_<id> */
@@ -284,7 +286,7 @@ export function prizeCell(parent: Node, it: PrizeItem, s = 110): Node {
     return n;
   }
   const n = box('prize', parent, s, s + 40);
-  const icon = img(n, it.icon, s * 0.86, s * 0.86, 'icon');
+  const icon = img(n, it.icon, s * 0.86, it.wide ? undefined : s * 0.86, 'icon');
   at(icon, 0, 16);
   const l = text(n, it.amount, Math.max(28, Math.round(s * 0.28)));
   at(l.node, 0, -s / 2 - 8);
@@ -327,7 +329,7 @@ export function rewardPopup(
     const glow = fx.rays(p.body, 360);
     at(glow, 0, iy);
     const it = items[0];
-    const icon = it.rarity ? prizeCell(p.body, it, 220) : img(p.body, it.icon, 220, 220, 'icon');
+    const icon = it.rarity ? prizeCell(p.body, it, 220) : img(p.body, it.icon, 220, it.wide ? undefined : 220, 'icon');
     at(icon, 0, iy);
     fx.popIn(icon, 0.15, 0.35);
     fx.sparkle(p.body, 0, iy, 10, 160, COLOR.yellow);

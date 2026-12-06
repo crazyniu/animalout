@@ -11,17 +11,16 @@ import { hurry } from '../game/herd/pool3d';
 import { App } from '../services/app';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, blockInput, box, button, Capsule, fmtCoins, img, keyButton, redDot, sizeOf, text, tint } from '../ui/kit';
+import { at, blockInput, box, button, Capsule, fmtCoins, img, keyButton, opacity, redDot, sizeOf, text, tint } from '../ui/kit';
 import { openPopup } from '../ui/popup';
 import { settingsPopup } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { Page, ui } from '../ui/shell';
+import { arriveHome, openSide, sideState, SideId } from './herdSide';
 
 /** 新档第一次打开直接进第 1 关（一次启动只跳一回） */
 let jumped = false;
 
-/** 两边的入口键：签到、礼包、集市、装扮 */
-type SideId = 'signin' | 'gift' | 'market' | 'dress';
 /** 入口键的边长 */
 const SIDE = 124;
 /**
@@ -40,6 +39,8 @@ export class HerdHomePage extends Page {
   private testLevel = 0;
   /** 入口键右上角的红点 */
   private dots = new Map<SideId, Node>();
+  /** 入口键：还没开放的压暗图标、右下角一把小锁 */
+  private sides = new Map<SideId, { glyph: Node; lock: Node }>();
   private root!: Node;
   /** 正等着进关（这一关要用的还在读）：再点不进第二遍 */
   private entering = false;
@@ -65,12 +66,16 @@ export class HerdHomePage extends Page {
     this.testKey = test.node;
     at(this.testKey, Screen.right - 78, hudY - 84);
 
-    // 两边的入口键：签到、礼包、集市、装扮。底座的蓝色方键（keyButton，下面一道深色粗边，和设置键、局内道具键一家），
-    // 上面的图标是从原来的黄色圆牌里抠出来的（client/tools/home_icons.py）。右上角一个红点，有东西可领时亮（setDot）。
-    // 还没接上功能的先提示「敬请期待」
+    // 两边的入口键：签到、礼包、集市、装扮（docs/01 第 3.1 节，pages/herdSide.ts）。底座的蓝色方键（keyButton，下面一道深色粗边，
+    // 和设置键、局内道具键一家），上面的图标是从原来的黄色圆牌里抠出来的（client/tools/home_icons.py）。
+    // 右上角一个红点，有东西可领时亮（setDot）；还没开放的图标压暗、右下角一把小锁，点了提示第几关开放
     const side = (id: SideId, x: number, y: number): void => {
-      const b = keyButton(root, 'blue', `herd2/home_${id}`, SIDE, () => this.openSide(id), 0.72);
+      const b = keyButton(root, 'blue', `herd2/home_${id}`, SIDE, () => void openSide(id, () => this.sideChanged()), 0.72);
       at(b, x, y);
+      const lock = img(b, 'kit/ic_lock', 46, 46, 'lock');
+      at(lock, SIDE / 2 - 18, -SIDE / 2 + 22);
+      lock.active = false;
+      this.sides.set(id, { glyph: b.getChildByName('glyph')!, lock });
       const dot = redDot(b, SIDE / 2 - 8, SIDE / 2 - 6, 28);
       dot.active = false;
       this.dots.set(id, dot);
@@ -101,6 +106,8 @@ export class HerdHomePage extends Page {
       return;
     }
     jumped = true;
+    // 入口键的锁和红点；补发该有的饰品，有新饰品弹「新饰品」，今天没签到自动弹签到（pages/herdSide.ts）
+    void arriveHome(() => this.sideChanged());
     // 当前这一关要用的在后台备好（关卡、模型、整景读进来，牛的模型在池子里补够）：点「开始」当场进
     const level = App.save.data.level;
     void prepareLevel(level);
@@ -159,9 +166,19 @@ export class HerdHomePage extends Page {
     this.testKey.active = TestMode.isOn();
   }
 
-  /** 点了两边的入口键：功能接上了的开它的页面，没接的提示「敬请期待」 */
-  private openSide(_id: SideId): void {
-    ui.toast(tr('HERD_SOON'));
+  /** 入口弹窗里存档变了：金币、入口键的锁和红点跟着刷新 */
+  private sideChanged(): void {
+    if (!this.root?.isValid) return;
+    this.refresh();
+    void herdConfig().then((c) => {
+      if (!this.root?.isValid) return;
+      for (const [id, n] of this.sides) {
+        const st = sideState(c, id);
+        n.lock.active = !st.open;
+        opacity(n.glyph).opacity = st.open ? 255 : 120;
+        this.setDot(id, st.dot);
+      }
+    });
   }
 
   /** 入口键的红点：有东西可领时亮 */

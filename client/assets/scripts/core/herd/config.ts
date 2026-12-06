@@ -1,6 +1,7 @@
 // 出圈玩法的数值（config/herd.json）。
 import type { Ambience } from './ambience';
 import type { ComboBonus } from './combo';
+import type { HomeConfig } from './home';
 
 export interface HerdConfig {
   /** 做好的关卡文件有几关；打完以后从 loopFrom 起循环 */
@@ -43,6 +44,8 @@ export interface HerdConfig {
   milestones: number[];
   /** 到了进度奖励给几个金币（参考游戏给皮肤，皮肤做了以后换掉） */
   milestoneCoins: number;
+  /** 主页两边四个入口：签到、免费礼包、集市、装扮（core/herd/home.ts，docs/01 第 3.1 节） */
+  home: HomeConfig;
 }
 
 /** 第 n 关读哪个关卡文件：做好的打完了从 loopFrom 起循环 */
