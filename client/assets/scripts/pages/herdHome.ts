@@ -1,4 +1,5 @@
-// 主页：牧场背景、logo、中间的 3D 吉祥物牛、左上金币、右上设置、两边各两个入口键、底下开始键和关号。
+// 主页：牧场背景、中间的 3D 吉祥物牛、左上金币、右上设置、两边各两个入口键、底下开始键和关号。
+// 不放游戏名的标题图（用户 2026-12-06 定），上半边就是背景里的天、山坡和牛棚。
 // 版式是这款游戏自己的（不用底座的主页版式），部件用底座的（ui/kit.ts，docs/09）：金币条、设置键、开始键是平面按钮（底下一道深色粗边），
 // 设置是底座的设置弹窗。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
@@ -51,10 +52,6 @@ export class HerdHomePage extends Page {
     // 背景 1080×1920，按高铺满
     const h = Math.max(Screen.H, 1334) + 40;
     img(root, 'herd2/home_bg', (h * 1080) / 1920, h, 'bg');
-
-    const logo = img(root, 'herd2/logo', 520, 418, 'logo');
-    at(logo, 0, Screen.top - 300);
-    fx.popIn(logo, 0.05, 0.4);
 
     // 3D 吉祥物（game/herd/mascot3d.ts）：站着呼吸、甩尾，隔几秒随机做个动作；点它跳起来转一圈、哞一声
     at(mascot3d(root, 'home', 640, 680, { w: 400, h: 380, dy: -62 }), 30, 21);
