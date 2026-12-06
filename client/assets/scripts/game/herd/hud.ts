@@ -3,14 +3,23 @@
 // 金币条下面的连击条、底栏的道具键。
 import { Color, Label, Node, Sprite, tween, Tween, UITransform, Vec3 } from 'cc';
 import * as fx from '../../ui/fx';
-import { at, box, button, capsule, Capsule, COINS_SHOWN_MAX, COLOR, fit, hex, img, keyButton, opacity, plate, resizePlate, text, TextOpts, textWidth, tint } from '../../ui/kit';
+import { at, box, button, capsule, Capsule, COINS_SHOWN_MAX, COLOR, fit, hex, img, keyButton, onTap, opacity, plate, resizePlate, sizeOf, text, TextOpts, textWidth, tint } from '../../ui/kit';
 
 /** 顶栏金币条的高 */
 export const COIN_H = 60;
 
 /** 金币条：深色半透明的信息条（和底座各页页头的金币条是同一个部件），左边金币、右边白字 */
-export function coinBar(parent: Node, s: string): Capsule {
-  return capsule(parent, 0, COIN_H, 'herd2/coin', s, 32, 'skin/f_hud', String(COINS_SHOWN_MAX));
+export function coinBar(parent: Node, s: string, onShop?: () => void): Capsule {
+  const c = capsule(parent, 0, COIN_H, 'herd2/coin', s, 32, 'skin/f_hud', String(COINS_SHOWN_MAX));
+  if (!onShop) return c;
+  // 主页的金币条能点：右头加底座顶栏那个绿色加号（ui/shell.ts 的金币条），整条点了进充值页。条加宽，图标和数字跟着往左挪
+  const PLUS = 46;
+  const { w, h } = sizeOf(c.node);
+  resizePlate(c.node, w + PLUS, h);
+  for (const n of [c.icon, c.label.node]) if (n) n.setPosition(n.position.x - PLUS / 2, n.position.y, 0);
+  at(keyButton(c.node, 'green', 'kit/ic_plus', 48, null, 0.5), (w + PLUS) / 2 - 30, 0);
+  onTap(c.node, onShop);
+  return c;
 }
 
 /** 顶栏中间的关号：白字、深绿描边，直接压在场景上；太长（别的语言）缩到 maxW */

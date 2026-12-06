@@ -60,7 +60,7 @@ describe('充值', () => {
     for (const p of all) {
       const gives = (p.coins ?? 0) > 0 || Object.keys(p.skills ?? {}).length > 0;
       assert.equal(gives, !p.noAds, p.id);
-      for (const skill of Object.keys(p.skills ?? {})) assert.ok(Skills.ids(ECO).includes(skill), `${p.id} 的道具 ${skill}`);
+      for (const skill of Object.keys(p.skills ?? {})) assert.ok(Iap.toolIds(ECO).includes(skill), `${p.id} 的道具 ${skill}`);
     }
     const coinsOnly = all.filter((p) => !p.once && p.coins && !p.skills).map((p) => p.coins! / Number(p.price.slice(1)));
     for (let i = 1; i < coinsOnly.length; i++) assert.ok(coinsOnly[i] > coinsOnly[i - 1], '越贵的一块钱买到的越多');
@@ -69,11 +69,11 @@ describe('充值', () => {
   it('买到了发金币道具；同一笔单号只发一次；没有的商品不发；礼包只卖一次', () => {
     const s = fresh(ECO, 30);
     const pack = Iap.find(ECO, 'pack_starter')!;
-    const before = Skills.count(s, 'undo');
+    const before = Skills.count(s, 'herd_remove');
     assert.ok(Iap.deliver(s, ECO, pack.id, 'T1'));
     assert.equal(Iap.deliver(s, ECO, pack.id, 'T1'), null);
     assert.equal(s.coins, pack.coins);
-    assert.equal(Skills.count(s, 'undo'), before + pack.skills!.undo);
+    assert.equal(Skills.count(s, 'herd_remove'), before + pack.skills!.herd_remove);
     assert.equal(Iap.deliver(s, ECO, 'nope', 'T2'), null);
     assert.ok(!Iap.forSale(s, ECO).some((p) => p.id === pack.id));
     for (let i = 0; i < 100; i++) Iap.deliver(s, ECO, 'coins_s', `M${i}`);
@@ -176,16 +176,16 @@ describe('云存档：充过的钱不能被另一份盖掉', () => {
 
   it('充的道具用掉了：只带没用的', () => {
     const { save } = device(12, 0);
-    save.data.tools.undo = 2;
+    save.data.tools.herd_remove = 2;
     buy(save, 'pack_tools', 'T7');
-    Wallet.spendTool(save.data, 'undo', Iap.find(ECO, 'pack_tools')!.skills!.undo);
+    Wallet.spendTool(save.data, 'herd_remove', Iap.find(ECO, 'pack_tools')!.skills!.herd_remove);
     save.write();
     const other = device(20, 0, 1000).save.data;
-    other.tools.undo = 2;
+    other.tools.herd_remove = 2;
     const cloud = new Cloud();
     save.attachCloud(cloud);
     cloud.send(other);
-    assert.equal(save.data.tools.undo, 2);
+    assert.equal(save.data.tools.herd_remove, 2);
   });
 });
 

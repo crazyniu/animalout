@@ -208,6 +208,8 @@ export function skillName(id: string): string {
 }
 
 export function skillIcon(id: string): string {
+  // 出圈玩法自己的道具（存档键 herd_remove 等，充值页礼包里列出来）用局内道具键上的图标
+  if (id.startsWith('herd_')) return `herd2/icon_${id.slice(5)}`;
   return `icon/skill_${id}`;
 }
 

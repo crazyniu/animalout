@@ -58,7 +58,8 @@ export class HerdHomePage extends Page {
 
     // 左上金币条、右上设置键：和局内顶栏同一套（game/herd/hud.ts）
     const hudY = Screen.top - 64;
-    this.coins = coinBar(root, '');
+    // 金币条点了进充值页（金币包、礼包、去广告、恢复购买都在那页，pages/store.ts）
+    this.coins = coinBar(root, '', () => ui.go('store'));
     at(this.coins.node, Screen.left + 20 + sizeOf(this.coins.node).w / 2, hudY);
     at(keyButton(root, 'blue', 'kit/ic_gear', 76, () => this.settings()), Screen.right - 58, hudY);
     const test = button(root, { color: 'blue', w: 116, h: 64, label: '测试', fontSize: 28, onTap: () => void this.testPopup() });
