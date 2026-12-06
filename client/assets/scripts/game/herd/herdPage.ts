@@ -543,7 +543,8 @@ export class HerdPage extends Page {
     if (!msg) return;
     const h = PROP_HEAD - 12;
     const n = textPill(this.stage!, 'skin/f_hud', msg, 28, h, Screen.innerW - EDGE * 2, 300);
-    at(n, 0, this.propTop + 8 + h / 2);
+    // 道具键右上角的数量牌比键顶高出 14，提示条让开它
+    at(n, 0, this.propTop + 18 + h / 2);
     fx.popIn(n, 0, 0.2);
     this.prompt = n;
   }

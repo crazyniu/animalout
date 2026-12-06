@@ -84,6 +84,8 @@ const COL = {
 const BLADES = [new Color(226, 246, 140, 255), new Color(204, 236, 106, 255), new Color(104, 166, 38, 255), new Color(84, 150, 34, 255)];
 /** 影子往哪边偏（世界坐标，格）：整景里太阳在左上方，树影落在右下 */
 const SHADOW_SHIFT = new Vec3(0.12, 0, 0.16);
+/** 同一时间最多飘着几片草叶 */
+const BLADE_MAX = 140;
 /** 同一时间最多几成的牛在低头吃草、最多几只 */
 const GRAZE_SHARE = 0.12;
 const GRAZE_MAX = 8;
@@ -457,6 +459,8 @@ export class World3D {
   private smokeIn = 0.4;
   /** 离下一个待机小动作还有几秒（整群一个节拍：一次只有一只做，不是每只各做各的） */
   private actIn = 1.2;
+  /** 天上还飘着几片草叶（封顶 BLADE_MAX：机器人代打、手快连点的时候不让一下子多出几百个小东西要画） */
+  private blades = 0;
 
   constructor(ui: Node, private lv: HerdLevel, private state: () => GameState, private o: WorldOpts) {
     this.rng = new Rng(lv.id * 7919 + 17);
@@ -1297,16 +1301,17 @@ export class World3D {
 
   /**
    * 草叶飞起来：从地上的 at 带起 count 片，往四周散开 spread 格、飘到 up 格高，顺风往右偏着、转着慢慢落下来，缩没。
-   * 叶片是压扁的圆锥（一头尖），约 0.14 格宽、0.3–0.42 格长——再小在手机上就只是几道细线，看不出是草；
+   * 叶片是压扁的圆锥（一头尖），约 0.16 格宽、0.34–0.48 格长——再小在手机上就只是几道细线，看不出是草；
    * size 是大小的倍数（吃草带起来的小一点）
    */
   private grassBits(at: Vec3, count: number, spread: number, up: number, size = 1): void {
-    for (let k = 0; k < count; k++) {
+    for (let k = 0; k < count && this.blades < BLADE_MAX; k++) {
+      this.blades++;
       const c = BLADES[Math.floor(Math.random() * BLADES.length)];
       const a = Math.random() * Math.PI * 2;
       const r = spread * (0.35 + Math.random() * 0.65);
-      const len = (0.3 + Math.random() * 0.12) * size;
-      const n = part(this.fxRoot, 'blade', CONE(), c, new Vec3(at.x, 0.08, at.z), new Vec3(0.14 * size, len, 0.03), false);
+      const len = (0.34 + Math.random() * 0.14) * size;
+      const n = part(this.fxRoot, 'blade', CONE(), c, new Vec3(at.x, 0.08, at.z), new Vec3(0.16 * size, len, 0.03), false);
       n.setRotationFromEuler(Math.random() * 360, Math.random() * 360, Math.random() * 360);
       const h = up * (0.75 + Math.random() * 0.5);
       const t1 = 0.2 + Math.random() * 0.06;
@@ -1323,7 +1328,10 @@ export class World3D {
       tween(n)
         .delay(t1 + t2 * 0.6)
         .to(t2 * 0.4, { scale: new Vec3(0.01, 0.01, 0.01) })
-        .call(() => n.destroy())
+        .call(() => {
+          this.blades--;
+          n.destroy();
+        })
         .start();
     }
   }
