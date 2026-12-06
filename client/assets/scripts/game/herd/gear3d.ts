@@ -22,6 +22,8 @@ export interface GearKit {
  * Blender 里相对牛原点的 (x, y, z) 换成这里的 (x, z, -y)，再乘牛的缩放 0.84
  */
 const SCALE = 0.84;
+/** 拖拉机模型约 0.76 宽、0.9 长，放大到差不多占满一格（照牛的 0.84 缩，真机上只有大半格，看不清） */
+const TRACTOR_SCALE = 1.06;
 const AT = {
   /** 锁挂在背上（锁底中心），整把锁转到正对相机 */
   lock: new Vec3(0, 0.861 * SCALE, 0.28 * SCALE),
@@ -68,8 +70,8 @@ const COL = {
   capBlue: new Color(92, 132, 220, 255),
   snore: new Color(236, 244, 255, 255),
   leash: new Color(226, 170, 92, 255),
-  lasso: new Color(214, 158, 84, 255),
-  lassoKnot: new Color(186, 128, 62, 255),
+  lasso: new Color(244, 200, 92, 255),
+  lassoKnot: new Color(196, 132, 52, 255),
   tractor: new Color(221, 80, 60, 255),
   tractorDark: new Color(101, 88, 89, 255),
   smoke: new Color(214, 210, 204, 255),
@@ -714,8 +716,8 @@ function findDeep(n: Node, name: string): Node | null {
   return null;
 }
 
-/** 拴在一起的绳子挂在背上的点：比木桩绳高一点，前后拴着的两只绳子搭在背上不陷进身子 */
-const LASSO_AT = new Vec3(0, 0.5, 0.05);
+/** 拴在一起的绳子挂在背上的点：贴着背脊上面（背脊约高 0.74），从上往下看绳子搭在两只的背上，不埋进身子只在缝里露一点（真机上原来只看得见一小截） */
+const LASSO_AT = new Vec3(0, 0.8, 0.14);
 
 /**
  * 拴在一起的两只牛（docs/01「拴在一起的牛」）：两只背上各一个点，中间一根粗绳子、正中一个绳结。
@@ -735,8 +737,8 @@ export class Lasso {
     private one: Node,
     private two: Node,
   ) {
-    this.rope = kit.part(parent, 'lasso', kit.cyl(), COL.lasso, new Vec3(), new Vec3(0.08, 0.01, 0.08), false);
-    this.knot = kit.part(parent, 'knot', kit.sphere(), COL.lassoKnot, new Vec3(), new Vec3(0.17, 0.13, 0.17), false);
+    this.rope = kit.part(parent, 'lasso', kit.cyl(), COL.lasso, new Vec3(), new Vec3(0.11, 0.01, 0.11), false);
+    this.knot = kit.part(parent, 'knot', kit.sphere(), COL.lassoKnot, new Vec3(), new Vec3(0.22, 0.16, 0.22), false);
     kit.layer(this.rope, false);
     kit.layer(this.knot, false);
     this.tick();
@@ -755,7 +757,7 @@ export class Lasso {
     this.rope.setPosition(mid);
     Quat.rotationTo(this.q, Vec3.UNIT_Y, d.multiplyScalar(1 / len));
     this.rope.setRotation(this.q);
-    this.rope.setScale(0.075, len, 0.075);
+    this.rope.setScale(0.11, len, 0.11);
     this.knot.setPosition(mid);
   }
 
@@ -796,7 +798,7 @@ export class Tractor {
     const m = kit.models.get('tractor');
     if (m) {
       const body = instantiate(m);
-      body.setScale(SCALE, SCALE, SCALE);
+      body.setScale(TRACTOR_SCALE, TRACTOR_SCALE, TRACTOR_SCALE);
       n.addChild(body);
       for (const name of ['wheel_rear_l', 'wheel_rear_r', 'wheel_front_l', 'wheel_front_r']) {
         const wh = findDeep(body, name);

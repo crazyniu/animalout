@@ -82,7 +82,12 @@ const COL = {
   star: new Color(255, 214, 40, 255),
   dust: new Color(250, 240, 220, 255),
   smoke: new Color(252, 252, 255, 255),
+  // 拖拉机压出来的车辙：比场地的草深一点、偏一点土色
+  rut: new Color(112, 140, 48, 255),
 };
+
+/** 车辙：两道各多宽、离路线中线多远、贴地多高（牛的影子在 0.045，车辙在它下面） */
+const RUT = { width: 0.09, gap: 0.22, y: 0.04 };
 
 /** 飞起来的草叶的颜色（场地上草叶的那几种绿，tools/models/meadow_paint.py 的 PAD_BLADE、PAD_TIP 一路）：比场地底色浅的、深的各一半，哪一种格子上都看得见 */
 const BLADES = [new Color(226, 246, 140, 255), new Color(204, 236, 106, 255), new Color(104, 166, 38, 255), new Color(84, 150, 34, 255)];
@@ -652,6 +657,7 @@ export class World3D {
     });
     // 拖拉机：开局停在路线的起点
     this.tractors = (this.lv.movers ?? []).map((m) => new Tractor(this.gearKit(), this.units, route(m.path, this.lv.w), this.lv.w, 0));
+    for (const m of this.lv.movers ?? []) this.ruts(route(m.path, this.lv.w));
     this.collectSway(this.root);
     // 开局：牛蹦出来的时候棚门打开
     if (intro) this.openDoors(0.35);
@@ -667,6 +673,29 @@ export class World3D {
     holder.addChild(n);
     n.setScale(COW_SCALE, COW_SCALE, COW_SCALE);
     return holder;
+  }
+
+  /** 拖拉机的路线上压两道车辙（docs/01「拖拉机」）：玩家看得出它会往哪开。贴地、比牛的影子低，影子盖在上面 */
+  private ruts(cells: number[]): void {
+    const { w } = this.lv;
+    const quads: { p: number[]; c: Color }[] = [];
+    const half = RUT.width / 2;
+    const ext = RUT.gap + half;
+    for (let k = 0; k + 1 < cells.length; k++) {
+      const ax = (cells[k] % w) + 0.5;
+      const az = Math.floor(cells[k] / w) + 0.5;
+      const bx = (cells[k + 1] % w) + 0.5;
+      const bz = Math.floor(cells[k + 1] / w) + 0.5;
+      for (const o of [-RUT.gap, RUT.gap]) {
+        // 横的一段：沿 x 拉长、两道在 z 上错开；竖的反过来。两头各多伸出一点，拐角处接上
+        const r =
+          az === bz
+            ? [Math.min(ax, bx) - ext, az + o - half, Math.max(ax, bx) + ext, az + o + half]
+            : [ax + o - half, Math.min(az, bz) - ext, ax + o + half, Math.max(az, bz) + ext];
+        quads.push({ p: [r[0], r[1], r[2], r[1], r[2], r[3], r[0], r[3]], c: COL.rut });
+      }
+    }
+    if (quads.length) flatNode(this.units, 'ruts', flatMesh(quads, RUT.y));
   }
 
   // ---------------------------------------------------------------- 地面
