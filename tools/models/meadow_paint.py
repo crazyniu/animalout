@@ -11,10 +11,14 @@ from mathutils.geometry import delaunay_2d_cdt
 from game_camera import EDGE, PAD_M, PAD_R, ROAD, footprint
 from meadow_layout import entrance, house_origin, house_scale, pads, pond_circles
 
-# 场地（牛站的那块草地）：两种绿的方格加一圈浅色格线，一眼看清一格一格；比外面的草地绿、深，像一块垫子
-CELL_A, CELL_B, CELL_LINE = "74C238", "7EC940", "97DA5C"
-PAD_FILL, PAD_EDGE = "79C63C", "5EA92C"
-LINE_W = .05
+# 场地（牛站的那块草地）：和外面是同一片草，只是修剪过，绿一点、深一点（色相往外面的黄绿靠，不再是一块冷绿的垫子）。
+# 深浅两种草色的方格，像球场上来回剪出来的格子：深格的草纹竖着、浅格的横着；格和格之间一道浅浅的暗缝，
+# 一眼看清一格一格（不画亮格线，亮线像界面上的网格，和场景不是一回事）。上面有草叶和深浅不匀；
+# 边上一圈草稍深，边沿不齐、有草叶探到沙路上
+CELL_A, CELL_B, CELL_GAP = "8BC437", "A0D347", "70AE2C"
+PAD_FILL, PAD_EDGE = "92C83C", "6EA92B"
+PAD_BLADE, PAD_TIP = "72B02A", "C4E662"
+GAP_W = .05
 
 
 SIZE = (2048,4096)
@@ -106,13 +110,13 @@ class Brush:
     def circle(self,x,y,r,color,opacity=1):
         self.dab(x,y,r,color,lambda dx,dy: np.hypot(dx,dy)-r,opacity)
 
-    def blade(self,x,y,angle,length):
+    def blade(self,x,y,angle,length,color="97BE17",tip="C6DD3A",width=.010,opacity=1):
         ux,uy = sin(angle),cos(angle)
         def stroke(dx,dy):
             t = np.clip(dx*ux+dy*uy,0,length)
-            return np.hypot(dx-t*ux,dy-t*uy)-.010*(1-.60*t/length)
-        self.dab(x,y,length+.02,rgb("97BE17"),stroke)
-        self.circle(x+ux*length*.88,y+uy*length*.88,.006,rgb("C6DD3A"))
+            return np.hypot(dx-t*ux,dy-t*uy)-width*(1-.60*t/length)
+        self.dab(x,y,length+.02,rgb(color),stroke,opacity)
+        self.circle(x+ux*length*.88,y+uy*length*.88,width*.6,rgb(tip),opacity)
 
     def flower(self,x,y,petals,pollen):
         def scallops(dx,dy):
@@ -121,6 +125,36 @@ class Brush:
         self.dab(x+.014,y-.022,.122,rgb("7F9C23"),scallops,.36)
         self.dab(x,y,.122,rgb(petals),scallops)
         self.circle(x,y,.037,rgb(pollen))
+
+
+def paddock_grass(brush,xx,yy,w,h,rng):
+    """场地上的草：每格几撮草叶（和外面草地同一种画法，颜色跟着场地），边上一圈草叶探到沙路上"""
+    for iy in range(h):
+        for ix in range(w):
+            for _ in range(rng.choice((3,3,4,5))):
+                x,y = ix+rng.uniform(.10,.90),-iy-rng.uniform(.10,.90)
+                tilt = rng.uniform(-.2,.2)
+                # 多数是深一点的草叶，隔几撮有一撮浅的（新冒出来的嫩草）
+                color,tip = (PAD_TIP,"DDF28A") if rng.random()<.28 else (PAD_BLADE,PAD_TIP)
+                for a in (-.55,0,.55)[rng.randrange(2):]:
+                    brush.blade(x,y,tilt+a,rng.uniform(.09,.16),color,tip,.011,.8)
+    # 边沿：沿圆角矩形一圈，每隔一小段一撮，朝外
+    x0,x1,y0,y1,r = -PAD_M,w+PAD_M,-h-PAD_M,PAD_M,PAD_R
+    straight = [((x0+r,y1),(x1-r,y1),0),((x1,y1-r),(x1,y0+r),pi/2),((x1-r,y0),(x0+r,y0),pi),((x0,y0+r),(x0,y1-r),-pi/2)]
+    sites = []
+    for (ax,ay),(bx,by),out in straight:
+        n = int(((bx-ax)**2+(by-ay)**2)**.5/.16)
+        sites += [(ax+(bx-ax)*(i+rng.random())/n,ay+(by-ay)*(i+rng.random())/n,out) for i in range(n)]
+    for j,(cx,cy) in enumerate([(x1-r,y1-r),(x1-r,y0+r),(x0+r,y0+r),(x0+r,y1-r)]):
+        n = int(r*pi/2/.16)
+        for i in range(n):
+            a = j*pi/2+(i+rng.random())/n*pi/2
+            sites.append((cx+r*sin(a),cy+r*cos(a),a))
+    for x,y,out in sites:
+        inset = rng.uniform(.0,.05)
+        x,y = x-sin(out)*inset,y-cos(out)*inset
+        for a in (-.6,0,.6)[rng.randrange(2):]:
+            brush.blade(x,y,out+a+rng.uniform(-.25,.25),rng.uniform(.07,.13),PAD_EDGE,PAD_BLADE,.013)
 
 
 def decorate(canvas,xx,yy,w,h,objects,fences):
@@ -139,6 +173,8 @@ def decorate(canvas,xx,yy,w,h,objects,fences):
         tilt = rng.uniform(-.15,.15)
         for a in (-.53,0,.53):
             brush.blade(x,y,tilt+a,rng.uniform(.10,.16))
+    # 场地上的草用自己的随机序列：外面的花、石子摆在哪不跟着变
+    paddock_grass(brush,xx,yy,w,h,Random(5519))
     pebbles = positions(sand)
     colors = ["FCE6BE"]*196+["D9A35E"]*84
     rng.shuffle(colors)
@@ -229,16 +265,24 @@ def paint(w,h,objects,fences,directory):
     gx,gy = xx+0*yy,-yy+0*xx
     ix,iy = np.floor(gx),np.floor(gy)
     in_grid = (ix>=0)&(ix<w)&(iy>=0)&(iy<h)
-    tile = np.where((((ix+iy)%2)==0)[...,None],rgb(CELL_A),rgb(CELL_B))
+    dark = ((ix+iy)%2)==0
+    tile = np.where(dark[...,None],rgb(CELL_A),rgb(CELL_B))
     tile = np.where(in_grid[...,None],tile,rgb(PAD_FILL))
-    # 格线：离最近的整数线不到 LINE_W / 2 的地方；外框那一圈也画（落在场地多出来的边上）
+    # 草纹：细细的一道道深浅，深格竖着、浅格横着（来回剪出来的）；外加和外面草地一样的大块、小块深浅不匀
+    comb_v = value_noise(xx*9,yy*.9,.5,rng)
+    comb_h = value_noise(xx*.9,yy*9,.5,rng)
+    comb = np.where(dark,comb_v,comb_h)*in_grid
+    tile = tile*(1+.030*comb+.045*large+.035*mid+.014*grain)[...,None]
+    # 格缝：离最近的整数线近的地方暗一道，边是软的；每格中间略亮一点，像一块块鼓起来的草皮
     fx,fy = gx-ix,gy-iy
     near = np.minimum(np.minimum(fx,1-fx),np.minimum(fy,1-fy))
-    framed = (gx>-LINE_W)&(gx<w+LINE_W)&(gy>-LINE_W)&(gy<h+LINE_W)
-    tile = mix(tile,rgb(CELL_LINE),(1-smooth(LINE_W/2-PIXEL*.7,LINE_W/2+PIXEL*.7,near))*framed)
-    # 靠边一圈稍深，场地和环道分得开
-    tile = mix(rgb(PAD_EDGE),tile,smooth(0,.09,-field))*(1+.012*grain+.02*large)[...,None]
-    canvas = mix(canvas,tile,1-smooth(-PIXEL/2,PIXEL/2,field))
+    framed = (gx>-GAP_W)&(gx<w+GAP_W)&(gy>-GAP_W)&(gy<h+GAP_W)
+    tile = mix(tile,rgb(CELL_GAP),(1-smooth(GAP_W*.2,GAP_W*1.5,near))*framed*.55)
+    tile = tile*(1+.030*smooth(.08,.40,near)*in_grid)[...,None]
+    # 边沿不齐（一小段一小段的起伏），靠边一圈草稍深，和沙路分得开
+    ragged = field+.030*value_noise(xx,yy,.21,rng)+.012*mid
+    tile = mix(rgb(PAD_EDGE)*(1+.03*mid)[...,None],tile,smooth(0,.11,-ragged))
+    canvas = mix(canvas,tile,1-smooth(-PIXEL*.7,PIXEL*.7,ragged))
     pond = pond_sdf(xx,yy,h,w)
     water = mix(rgb("42B2DC"),rgb("5FC9E9"),smooth(-.60,0,pond))
     water = mix(water,rgb("C4F0F8"),smooth(-.068,-.055,pond))

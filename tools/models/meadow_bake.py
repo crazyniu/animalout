@@ -275,6 +275,8 @@ def herd_render(scene, level, models, bare, output, ground, scenery):
         cow.instance_collection = groups[name]
         cow.location = (x + w/2, -y - h/2, .03)
         cow.rotation_euler.z = radians(-90 * direction)
+        # 和游戏里一样大（world3d.ts 的 COW_SCALE）
+        cow.scale = (.84, .84, .84)
 
     group = bpy.data.node_groups.new("Herd comparison", "CompositorNodeTree")
     scene.compositing_node_group = group
