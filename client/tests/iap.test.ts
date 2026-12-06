@@ -1,12 +1,13 @@
 // 充值和付费去广告（core/meta/iap.ts、wallet.ts）：发货、不重复发、去广告以后不出插屏横幅、云存档合并不丢也不凭空多出钱。
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it, mock } from 'node:test';
 import * as Iap from '../assets/scripts/core/meta/iap';
 import * as Meta from '../assets/scripts/core/meta/meta';
 import * as Skills from '../assets/scripts/core/meta/skills';
 import * as Wallet from '../assets/scripts/core/meta/wallet';
 import { Save, type CloudStore, type SaveStore } from '../assets/scripts/services/save';
-import { ads, eco, fresh } from './helpers';
+import { ads, CONFIG, eco, fresh, readJson } from './helpers';
 
 const ECO = eco();
 const coinsOf = (id: string) => Iap.find(ECO, id)!.coins!;
@@ -60,7 +61,7 @@ describe('充值', () => {
     for (const p of all) {
       const gives = (p.coins ?? 0) > 0 || Object.keys(p.skills ?? {}).length > 0;
       assert.equal(gives, !p.noAds, p.id);
-      for (const skill of Object.keys(p.skills ?? {})) assert.ok(Skills.ids(ECO).includes(skill), `${p.id} 的道具 ${skill}`);
+      for (const skill of Object.keys(p.skills ?? {})) assert.ok(Iap.toolIds(ECO).includes(skill), `${p.id} 的道具 ${skill}`);
     }
     const coinsOnly = all.filter((p) => !p.once && p.coins && !p.skills).map((p) => p.coins! / Number(p.price.slice(1)));
     for (let i = 1; i < coinsOnly.length; i++) assert.ok(coinsOnly[i] > coinsOnly[i - 1], '越贵的一块钱买到的越多');
@@ -69,15 +70,53 @@ describe('充值', () => {
   it('买到了发金币道具；同一笔单号只发一次；没有的商品不发；礼包只卖一次', () => {
     const s = fresh(ECO, 30);
     const pack = Iap.find(ECO, 'pack_starter')!;
-    const before = Skills.count(s, 'undo');
+    const before = Skills.count(s, 'herd_remove');
     assert.ok(Iap.deliver(s, ECO, pack.id, 'T1'));
     assert.equal(Iap.deliver(s, ECO, pack.id, 'T1'), null);
     assert.equal(s.coins, pack.coins);
-    assert.equal(Skills.count(s, 'undo'), before + pack.skills!.undo);
+    assert.equal(Skills.count(s, 'herd_remove'), before + pack.skills!.herd_remove);
     assert.equal(Iap.deliver(s, ECO, 'nope', 'T2'), null);
     assert.ok(!Iap.forSale(s, ECO).some((p) => p.id === pack.id));
     for (let i = 0; i < 100; i++) Iap.deliver(s, ECO, 'coins_s', `M${i}`);
     assert.ok(s.iap.length <= 60 && s.iap.includes('M99'));
+  });
+
+  it('从主页买两个礼包后首次进关：保留初始库存，三种道具都能消耗，重复回执不重复发', () => {
+    const s = fresh(ECO, 1);
+    const ids = ['herd_remove', 'herd_shuffle', 'herd_flip'];
+    const defaults = readJson<{ props: Record<string, number> }>(join(CONFIG, 'herd.json')).props;
+    assert.deepEqual(Object.fromEntries(Object.entries(defaults).map(([id, n]) => [`herd_${id}`, n])), Object.fromEntries(ids.map((id) => [id, ECO.toolStart[id]])));
+    const counts = () => ids.map((id) => Skills.count(s, id));
+    assert.deepEqual(counts(), [1, 1, 1]);
+    Iap.deliver(s, ECO, 'pack_starter', 'starter');
+    assert.equal(s.coins, 500);
+    assert.deepEqual(counts(), [2, 2, 2]);
+    Iap.deliver(s, ECO, 'pack_tools', 'tools');
+    assert.deepEqual(counts(), [7, 7, 7]);
+    for (const id of ids) Wallet.spendTool(s, id);
+    assert.equal(Iap.deliver(s, ECO, 'pack_tools', 'tools'), null);
+    assert.deepEqual(counts(), [6, 6, 6]);
+    assert.deepEqual(ids.map((id) => s.paidTools[`tools|${id}`]), [4, 4, 4]);
+  });
+
+  it('旧礼包只迁移有账可查的余额，局内库存、已花道具和单号在重读时仍正确', () => {
+    const { store, save } = device(14, 382);
+    const s = save.data;
+    s.iap = ['old'];
+    s.bought.old = 'pack_tools';
+    s.paid.old = 0;
+    s.tools = { undo: 6, hint: 1, shuffle: 3, herd_remove: 0 };
+    s.paidTools = { 'old|undo': 4, 'old|hint': 1, 'old|shuffle': 3 };
+    save.commit();
+    const again = new Save(store);
+    for (let i = 0; i < 2; i++) {
+      again.load(ECO, { boost: false, level: 0 });
+      assert.deepEqual(again.data.tools, { undo: 2, hint: 0, shuffle: 0, herd_remove: 4, herd_flip: 2, herd_shuffle: 4 });
+      assert.deepEqual(again.data.paidTools, { 'old|herd_remove': 4, 'old|herd_flip': 1, 'old|herd_shuffle': 3 });
+      assert.equal(Iap.deliver(again.data, ECO, 'pack_tools', 'old'), null);
+      assert.equal(again.data.coins, 382);
+      again.commit();
+    }
   });
 
   it('去广告：买了以后不弹插屏、不出横幅、不再摆出来卖；商店再交一次（换单号、恢复购买）不当新买的', () => {
@@ -176,16 +215,16 @@ describe('云存档：充过的钱不能被另一份盖掉', () => {
 
   it('充的道具用掉了：只带没用的', () => {
     const { save } = device(12, 0);
-    save.data.tools.undo = 2;
+    save.data.tools.herd_remove = 2;
     buy(save, 'pack_tools', 'T7');
-    Wallet.spendTool(save.data, 'undo', Iap.find(ECO, 'pack_tools')!.skills!.undo);
+    Wallet.spendTool(save.data, 'herd_remove', Iap.find(ECO, 'pack_tools')!.skills!.herd_remove);
     save.write();
     const other = device(20, 0, 1000).save.data;
-    other.tools.undo = 2;
+    other.tools.herd_remove = 2;
     const cloud = new Cloud();
     save.attachCloud(cloud);
     cloud.send(other);
-    assert.equal(save.data.tools.undo, 2);
+    assert.equal(save.data.tools.herd_remove, 2);
   });
 });
 

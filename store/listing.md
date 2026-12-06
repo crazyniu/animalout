@@ -642,7 +642,7 @@ Animal Out مجانية وتعرض إعلانات. مشتريات اختياري
 
 ### 应用内购买（每件商品在两个商店各建一次，编号和 `config/economy.json` 的 `iap.products` 一样）
 
-> **还不能上（2026-12-06 查）**：① 主页上没有进充值页、去广告的入口（左右四个入口键现在都只提示「敬请期待」，金币条点了也没反应），审核员找不到内购，会被拒；② 两个礼包（`pack_starter`、`pack_tools`）给的还是底座的 undo / hint / shuffle，这款游戏的道具是存档里的 `herd_remove` / `herd_shuffle` / `herd_flip`，买了用不上。两件都要先改（经济的改动先讲给用户），改完再按下表建商品；下表的「内容」写的是改完以后的样子。
+主页左上金币条的加号进入充值页。商品按商店返回的当地价格展示，充值页和主页设置都有「恢复购买」。提交前用沙盒确认下表七个商品的购买、到账和恢复。
 
 | 编号 | 类型 | 价钱（美元） | 内容 | 名称（en） | 说明（en） | 审核截图 |
 |---|---|---|---|---|---|---|
@@ -682,7 +682,7 @@ Animal Out مجانية وتعرض إعلانات. مشتريات اختياري
 ```
 No account or login is needed. Tap PLAY on the home screen to start a level: tap a cow to walk it out of the pen.
 
-In-app purchases: [充值页入口做好后写清楚：从主页哪个键进去]. Products: Starter Pack, Remove Ads, Booster Pack and four coin packs. Restore Purchases is on the Store page and in Settings (gear icon, top right of the home screen).
+In-app purchases: tap the plus on the coin counter at the top left of the home screen to open the Store. Products: Starter Pack, Remove Ads, Booster Pack and four coin packs. Restore Purchases is on the Store page and in Settings (gear icon, top right of the home screen).
 
 Ads: a banner on the level-complete screen, sometimes an interstitial when leaving it, and optional rewarded videos (for example double coins). Remove Ads turns off banners and interstitials; rewarded videos stay optional.
 

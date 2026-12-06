@@ -124,15 +124,38 @@ function repairAll(raw: Record<string, unknown>, eco: EconomyConfig, bad: string
   repair(raw, create(eco) as unknown as Record<string, unknown>, '', bad);
 }
 
+/** 旧礼包的余额按订单转到实局道具。免费领的旧技能不动，同一份存档重读也不会重复发。 */
+function migratePaidTools(save: SaveData, eco: EconomyConfig): void {
+  const aliases = eco.iap?.legacyPaidTools;
+  if (!aliases) return;
+  for (const token of save.iap) {
+    const product = eco.iap?.products.find((p) => p.id === save.bought[token]);
+    for (const [old, id] of Object.entries(aliases)) {
+      const oldKey = `${token}|${old}`;
+      const left = save.paidTools[oldKey];
+      if (left === undefined || !product?.skills?.[id]) continue;
+      const key = `${token}|${id}`;
+      const balance = save.tools[old] ?? 0;
+      const n = Math.max(0, Math.min(left, balance, product.skills[id] - (save.paidTools[key] ?? 0)));
+      save.tools[old] = balance - n;
+      save.tools[id] = (save.tools[id] ?? 0) + n;
+      save.paidTools[key] = (save.paidTools[key] ?? 0) + n;
+      delete save.paidTools[oldKey];
+    }
+  }
+}
+
 /**
  * 读本机的档：不是对象、版本不对（包括旧版本）就开新档；版本对就把缺的字段补成默认值（开发中加了字段的存档照样能读）、
  * 类型不对的字段改好（金币写成 "60" 就当 60；null、负数用默认值）、路径记进 bad，别的字段照旧。
- * 不做任何数据换算。会就地修改并返回同一个对象。
+ * 旧礼包仍未花掉的付费道具迁到实局库存。会就地修改并返回同一个对象。
  */
 export function load(raw: unknown, eco: EconomyConfig, bad: string[] = []): SaveData {
   if (!isObject(raw) || raw.version !== VERSION) return create(eco);
   repairAll(raw, eco, bad);
-  return raw as unknown as SaveData;
+  const save = raw as unknown as SaveData;
+  migratePaidTools(save, eco);
+  return save;
 }
 
 /** 读云端的档：缺的字段照样补；版本不对、有一个字段类型不对就整份不用（返回 null），不拿坏的换掉本机好的 */
