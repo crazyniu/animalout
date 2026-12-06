@@ -8,6 +8,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from catalog import ART, ASSETS, MODELS
+from field_objects import FIELD_OBJECTS
 
 
 def export(name, builder):
@@ -21,7 +22,7 @@ def export(name, builder):
     high = Vector([max(v[i] for v in coords) for i in range(3)])
     extent = high-low
     shift = Vector((-(low.x+high.x)/2,-(low.y+high.y)/2,-low.z))
-    if name in {"farmhouse", "mascot_cow"}:
+    if name in {"farmhouse", "mascot_cow", "pen_wood", "pen_hedge", "stake"}:
         shift = Vector((0,0,0))
     if root.type == "MESH":
         root.data.transform(Matrix.Translation(shift))
@@ -38,8 +39,13 @@ def export(name, builder):
     nodes = root.name
     if children:
         nodes += " → " + "、".join(sorted(o.name for o in children))
+    if name.startswith("pen_"):
+        nodes = f"{name} → side_n、side_e、side_s、side_w<br>side_s → sign"
     direction = "头朝 +Y" if root.name=="cow" else "门朝 −Y" if name=="farmhouse" else (
         "横杆沿 X" if name=="fence_2m" else "光束向下" if name=="ufo" else "—")
+    if name in FIELD_OBJECTS:
+        direction = {"pen_wood":"牌朝 −Y 斜上，5 × 5 中心地面", "pen_hedge":"牌朝 −Y 斜上，5 × 5 中心地面",
+                     "stake":"桩顶朝 +Z，桩底中心", "tractor":"车头朝 +Y，占地中心地面"}[name]
     if name == "mascot_cow":
         direction = "脸朝 −Y"
         nodes = "mascot → body<br>body → head、leg_fl、leg_fr、leg_bl、leg_br、tail<br>head → ear_l、ear_r、eyes_happy、eyes_open、mouth"
@@ -49,32 +55,23 @@ def export(name, builder):
 
 MODELS.mkdir(parents=True,exist_ok=True)
 ART.mkdir(parents=True,exist_ok=True)
+if "--field-only" in sys.argv:
+    for name,builder in FIELD_OBJECTS.items():
+        print(export(name,builder))
+    sys.exit(0)
 if "--mascot-only" in sys.argv:
     print(export("mascot_cow", ASSETS["mascot_cow"]))
     sys.exit(0)
 if "--scenery-only" in sys.argv:
     for name, builder in ASSETS.items():
-        if name not in {"cow_holstein", "cow_black", "cow_brown", "calf", "mascot_cow", "ufo"}:
+        if name not in {"cow_holstein", "cow_black", "cow_brown", "calf", "mascot_cow", "ufo"} and name not in FIELD_OBJECTS:
             export(name, builder)
     sys.exit(0)
 rows = [export(name, builder) for name,builder in ASSETS.items()]
-(ART/"README.md").write_text(
-    "# Animal Out 模型\n\n"
-    "1 Blender 单位为 1 格，表内占地和高度按实际网格外接尺寸计算。"
-    "原点在地面、占格中心。GLB 使用 glTF 默认 Y 向上，局内牛在 Cocos 局部坐标中朝 −Z，吉祥物和牛棚入口朝 +Z。\n\n"
-    "| 资源 | GLB 三角面 | GLB 字节 | 占地 X × Y | 高度 Z | Blender 朝向 | 节点 |\n"
-    "| --- | ---: | ---: | --- | ---: | --- | --- |\n" + "\n".join(rows) +
-    "\n\n牛的头部原点在颈部，尾巴原点在尾根。牛棚的 `door` 在门槛中点，"
-    "开口宽 1.55 格，`path_start` 在门外小路起点。飞碟的 `beam` 可独立显隐，锥底接地。\n\n"
-    "吉祥物用 `mascot` 做整体跳跃和转圈，用 `body` 做呼吸。"
-    "`leg_fl/fr/bl/br` 在腿根绕局部 X 轴摆动，l/r 按牛自身左右。"
-    "`ear_l/r` 在耳根扇动。默认显示 `eyes_happy`，`eyes_open` 的初始缩放为零。"
-    "切换到睁眼时将其缩放设为 (1, 1, 1)，同时隐藏笑眼。"
-    "单独导出此模型时，在导出命令末尾加 `-- --mascot-only`。"
-    "`tools/models/mascot_previews.py` 从 GLB 渲染[动作图](previews/mascot_poses.png)和[设计对照](previews/mascot_vs_design.png)。\n\n"
-    "单件由 Blender 5.2 运行 `tools/models/export_models.py` 导出。三种整景分别用 `scene_meadow.py` 的 `--width` 和 `--height` 生成。\n\n"
-    "茅草牛棚预览：[单件](previews/barn_thatch.png) · [游戏相机](previews/barn_thatch_game.png) · "
-    "[开门与关门](previews/barn_thatch_doors.png)。\n\n"
-    "圆树 A 保留素冠，B 开白花，C 结红苹果。浆果灌木、蘑菇丛、草簇、向日葵、木水槽和树桩为独立模型。见[植被与道具改前改后](previews/foliage_before_after.png)和[12 × 19 整景预览](previews/foliage_meadow_12x19.png)。\n\n"
-    "早期牛群、农舍与牧场的设计对照见[模型打磨报告](model-polish.md)。\n",
-    encoding="utf-8")
+# Keep authored mounting instructions and preview links alongside the measured rows.
+readme = ART/"README.md"
+lines = readme.read_text(encoding="utf-8").splitlines(keepends=True)
+start = next(i for i, line in enumerate(lines) if line.startswith("| 资源 |")) + 2
+end = next(i for i in range(start, len(lines)) if not lines[i].startswith("|"))
+lines[start:end] = [row+"\n" for row in rows]
+readme.write_text("".join(lines), encoding="utf-8")

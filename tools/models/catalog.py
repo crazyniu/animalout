@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from cattle import make_cow
+from field_objects import FIELD_OBJECTS
 from farmhouse import make_farmhouse
 from farm_props import bush, fence_run, hay_round, milk_can, pine, pond, rock, round_tree
 from mascot import make_mascot
@@ -25,3 +26,4 @@ ASSETS = {
     "mushrooms": mushrooms, "grass_tuft": grass_tuft, "sunflowers": sunflowers,
     "trough": trough, "stump": stump, "pond": lambda _: pond(), "ufo": lambda _: ufo(),
 }
+ASSETS.update(FIELD_OBJECTS)
