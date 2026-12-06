@@ -9,7 +9,7 @@ from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 from game_camera import footprint
-from meadow_layout import HOUSE_SCALE, house_origin, pads, pond_circles
+from meadow_layout import house_origin, house_scale, pads, pond_circles
 
 
 SIZE = (2048,4096)
@@ -55,8 +55,8 @@ def outer_sdf(x,y,w,h):
     return np.minimum(ring,path)-fillet*fillet/2
 
 
-def pond_sdf(x,y,h):
-    return np.minimum.reduce([np.hypot(x-cx,y-cy)-r for cx,cy,r in pond_circles(h)])
+def pond_sdf(x,y,h,w=12):
+    return np.minimum.reduce([np.hypot(x-cx,y-cy)-r for cx,cy,r in pond_circles(h,w)])
 
 
 def value_noise(x,y,period,rng):
@@ -105,14 +105,14 @@ class Brush:
 def decorate(canvas,xx,yy,w,h,objects,fences):
     rng = Random(7921)
     brush = Brush(canvas,xx,yy)
-    lawn = (outer_sdf(xx,yy,w,h)>.09) & (pond_sdf(xx,yy,h)>.16)
+    lawn = (outer_sdf(xx,yy,w,h)>.09) & (pond_sdf(xx,yy,h,w)>.16)
     sand = (outer_sdf(xx,yy,w,h)<-.065) & (field_sdf(xx,yy,w,h,0)>.07)
     def positions(mask):
         rows,cols = np.where(mask)
         order = np.random.default_rng(4213).permutation(len(rows))
         for i in order:
             yield float(xx[0,cols[i]]),float(yy[rows[i],0])
-    tuft_sites = positions(lawn & (outer_sdf(xx,yy,w,h)>.22) & (pond_sdf(xx,yy,h)>.30))
+    tuft_sites = positions(lawn & (outer_sdf(xx,yy,w,h)>.22) & (pond_sdf(xx,yy,h,w)>.30))
     for _ in range(1100):
         x,y = next(tuft_sites)
         tilt = rng.uniform(-.15,.15)
@@ -136,10 +136,11 @@ def decorate(canvas,xx,yy,w,h,objects,fences):
                    "pine_a":.95,"pine_b":.808,"bush":.55,"bush_flowering":.55,
                    "rock_a":.30,"rock_b":.25,"milk_can":.16,"hay_round":.71}[name])*size
         allowed &= (xx-x)**2+(yy-y)**2 > (radius+.09)**2
-    hx,hy = house_origin(w)
+    hx,hy = house_origin(w,h)
+    hs = house_scale(w,h)
     dx,dy = xx-hx,yy-hy
-    allowed &= (np.abs(.8*dx-.6*dy)>2.58*HOUSE_SCALE) | (np.abs(.6*dx+.8*dy)>2.15*HOUSE_SCALE)
-    for a,b,_ in fences:
+    allowed &= (np.abs(.8*dx-.6*dy)>2.58*hs) | (np.abs(.6*dx+.8*dy)>2.15*hs)
+    for a,b,*_ in fences:
         vx,vy = b[0]-a[0],b[1]-a[1]
         t = np.clip(((xx-a[0])*vx+(yy-a[1])*vy)/(vx*vx+vy*vy),0,1)
         allowed &= (xx-a[0]-t*vx)**2+(yy-a[1]-t*vy)**2>.15**2
@@ -173,7 +174,7 @@ def decorate(canvas,xx,yy,w,h,objects,fences):
     rng.shuffle(varieties)
     for (x,y),(petals,pollen) in zip(flowers,varieties):
         brush.flower(x,y,petals,pollen)
-    for (x,y,r),angle in zip(pads(h),(.43,-.27,.17)):
+    for (x,y,r),angle in zip(pads(h,w),(.43,-.27,.17)):
         def ripple(dx,dy):
             u,v = dx*cos(angle)+dy*sin(angle),-dx*sin(angle)+dy*cos(angle)
             return np.abs(np.hypot(u,v*1.33)-(r+.11))-.008
@@ -205,7 +206,7 @@ def paint(w,h,objects,fences,directory):
     tile = np.where(even[...,None],rgb("86C23A"),rgb("92CA44"))
     tile = mix(rgb("78B533"),tile,smooth(0,.12,-field))*(1+.015*grain)[...,None]
     canvas = mix(canvas,tile,1-smooth(-PIXEL/2,PIXEL/2,field))
-    pond = pond_sdf(xx,yy,h)
+    pond = pond_sdf(xx,yy,h,w)
     water = mix(rgb("42B2DC"),rgb("5FC9E9"),smooth(-.60,0,pond))
     water = mix(water,rgb("C4F0F8"),smooth(-.068,-.055,pond))
     canvas = mix(canvas,rgb("84B533"),1-smooth(.112,.132,pond))

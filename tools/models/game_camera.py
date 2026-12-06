@@ -107,6 +107,31 @@ def projector(w, h, margin=MARGIN):
     return project
 
 
+def unprojector(w, h, margin=MARGIN):
+    """返回函数：测试机屏幕像素 (x, y) → 地面（Z=0）上的 Blender 坐标 (X, Y)"""
+    import numpy as np
+    c, t = game_camera(w, h, margin)
+    C = np.array(c)
+    f = (np.array(t) - C) / np.linalg.norm(np.array(t) - C)
+    r = np.cross(f, [0, 0, 1.0])
+    r /= np.linalg.norm(r)
+    u = np.cross(r, f)
+    tv = tan(radians(FOV) / 2)
+    th = tv * VIS_W / VIS_H
+
+    def ground(sx, sy):
+        ray = f + (sx / 1080 * 2 - 1) * th * r + (1 - sy / 2340 * 2) * tv * u
+        p = C + ray * (-C[2] / ray[2])
+        return float(p[0]), float(p[1])
+    return ground
+
+
+def cell_px(w, h, margin=MARGIN):
+    """场地中间一行一格在屏幕上多宽（像素）"""
+    P = projector(w, h, margin)
+    return (P((w, -h / 2, 0))[0] - P((0, -h / 2, 0))[0]) / w
+
+
 if __name__ == "__main__":
     for size in [(6, 8), (12, 19), (14, 21)]:
         for m in (0.012, MARGIN):

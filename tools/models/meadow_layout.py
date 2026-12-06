@@ -1,5 +1,6 @@
 """Authored placement in Blender cells. Border groups follow the paddock size."""
 from math import atan2, degrees, hypot, sqrt
+from functools import lru_cache
 from random import Random
 
 
@@ -14,9 +15,18 @@ def entrance(w):
     return (w-1.40, .675), (w-.02, 2.515)
 
 
-def house_origin(w):
+def house_scale(w, h):
+    """12 x 19 是 HOUSE_SCALE；别的尺寸让农舍在屏幕上和 12 x 19 差不多大（按一格在屏幕上的大小），
+    但门洞（每单位缩放约 1.22 宽）至少要让牛（约 0.97 宽）进得去，所以不小于 0.85"""
+    if (w, h) == (12, 19):
+        return HOUSE_SCALE
+    from game_camera import cell_px
+    return min(max(HOUSE_SCALE*cell_px(12, 19)/cell_px(w, h), .85), 1.45)
+
+
+def house_origin(w, h=19):
     dx, dy = entrance(w)[1]
-    d = 1.8*HOUSE_SCALE
+    d = 1.8*house_scale(w, h)
     return dx-FRONT[0]*d, dy-FRONT[1]*d
 
 
@@ -66,45 +76,9 @@ def layout_for(w, h):
         objects += [("hay_round", x, y, z, s, 0) for x, y, z, s in HAY_12x19]
         objects += [("milk_can", 10.63, 3.13, 0, 1, 0), ("milk_can", 10.36, 3.33, 0, 1, 0)]
         return objects, list(FENCES_12x19)
-    return _generic(w, h, rng)
-
-
-def _generic(w, h, rng):
-    # 别的尺寸还没定稿：先按 12 x 19 的旧摆法按宽度缩放（之后每种尺寸单独定）
-    # North and south use absolute offsets from their respective grid edges.
-    # Left and right use the same authored distances from the sides.
-    north = [
-        ("pine_a",6.60,4.90,1.05),("pine_b",7.70,5.90,.90),
-        ("tree_round_a",-2,3.9,1.20),("tree_round_b",-.4,6.4,1),
-        ("tree_round_c",8.90,5.20,.95),("bush",.90,3.55,.9),
-        ("bush",9.20,2.30,.8),("bush_flowering",14.60,.20,.9),
-        ("rock_a",3,1.90,.8),("rock_b",3.35,2.05,.55),
-    ]
-    sides = [
-        ("pine_a",-2.45,.50,.95),("tree_round_a",-2.75,-2.60,1.10),
-        ("bush",-2.2,-10.2,1),("tree_round_b",-2.7,-12.8,1.15),
-        ("pine_a",w+2.50,-2.20,.95),("tree_round_a",w+2.90,-10,1.20),
-        ("bush",w+2.20,-13.20,1),
-    ]
-    south = [
-        ("tree_round_c",4.20,-3.40,.9),("bush",6.6,-2.60,.7),
-        ("pine_a",8.6,-3.30,.85),("pine_b",9.4,-3.60,.75),
-        ("tree_round_a",-1.6,-7.60,1),("tree_round_a",14.4,-7.80,1.1),
-        ("bush",6,-8.40,.9),
-    ]
-    objects = [(name,x,y,0,s,rng.uniform(0,360)) for name,x,y,s in
-               [(n,x*w/12,y,s) for n,x,y,s in north]+sides+
-               [(n,x*w/12,y-h,s) for n,x,y,s in south]]
-    for x,y,z in [(3.9,3.30,0),(4.90,3.30,0),(4.40,3.30,sqrt(.75)),
-                  (11.4,-h-2.55,0),(12.45,-h-2.65,0)]:
-        objects.append(("hay_round",x*w/12,y,z,1,0))
-    objects += [("milk_can",w-1.37,3.13,0,1,0),("milk_can",w-1.64,3.33,0,1,0)]
-    fences = [((-1,2.55),(2.8,2.95),4),((-1.95,-4.6),(-1.95,-8.6),4),
-              ((-1.6,-14.6),(-1.6,-18.6),4),((w+1.95,-5),(w+1.95,-8),3),
-              ((w+1.75,-15),(w+1.75,-19),4),((1.6,-h-2.2),(3.6,-h-2.2),2)]
-    return objects, fences
-
-
+    # 别的尺寸：按屏幕把 12 x 19 的摆法对过去（meadow_compose）
+    from meadow_compose import compose
+    return compose(w, h, rng)
 
 
 def fence_transform(a,b):
@@ -112,25 +86,49 @@ def fence_transform(a,b):
             degrees(atan2(b[1]-a[1],b[0]-a[0])))
 
 
-def pond_circles(h):
-    return [(-.30,-h-3.25,1.15),(.75,-h-3.55,.85),(-1,-h-2.75,.70)]
+# 水塘（12 x 19 里的样子，相对场地左下角 (0, -h)）。别的尺寸按屏幕对过去：跟着环道下沿走，大小按一格在屏幕上的大小缩
+POND_12x19 = [(-.30, -3.25, 1.15), (.75, -3.55, .85), (-1, -2.75, .70)]
+PADS_12x19 = [(-.6, -3.1, .23), (.4, -3.7, .26), (.9, -3.2, .18)]
+POND_CENTER = (-.12, -3.26)
 
 
-def pads(h):
-    return [(-.6,-h-3.1,.23),(.4,-h-3.7,.26),(.9,-h-3.2,.18)]
+@lru_cache(maxsize=None)
+def pond_frame(h, w=12):
+    """(中心 X, 中心 Y, 缩放)"""
+    if (w, h) == (12, 19) or w == 12:
+        return POND_CENTER[0], -h+POND_CENTER[1], 1.0
+    from game_camera import ROAD, cell_px, projector, unprojector
+    src, dst, ground = projector(12, 19), projector(w, h), unprojector(w, h)
+    sx, sy = src((POND_CENTER[0], -19+POND_CENTER[1], 0))
+    sy += dst((w/2, -h-ROAD, 0))[1]-src((6, -19-ROAD, 0))[1]
+    cx, cy = ground(sx, sy)
+    return cx, cy, cell_px(12, 19)/cell_px(w, h)
 
 
-def shore(h):
+def _pond(points, h, w):
+    cx, cy, k = pond_frame(h, w)
+    return [(cx+k*(x-POND_CENTER[0]), cy+k*(y-POND_CENTER[1]), r*k) for x, y, r in points]
+
+
+def pond_circles(h, w=12):
+    return _pond(POND_12x19, h, w)
+
+
+def pads(h, w=12):
+    return _pond(PADS_12x19, h, w)
+
+
+def shore(h, w=12):
     # The three circles overlap. Intersect a radial ray with the outermost
     # circle, then distribute stones by arc length along that actual outline.
     from math import cos, pi, sin
     from mathutils import Vector
-    center = Vector((-.12,-h-3.26))
+    center = Vector(pond_frame(h, w)[:2])
     poly = []
     for j in range(720):
         d = Vector((cos(j*pi/360),sin(j*pi/360)))
         hits = []
-        for x,y,r in pond_circles(h):
+        for x,y,r in pond_circles(h, w):
             v = Vector((x,y))-center
             disc = v.dot(d)**2-v.length_squared+r*r
             if disc >= 0:

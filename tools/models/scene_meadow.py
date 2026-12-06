@@ -21,8 +21,8 @@ from game_camera import lean
 from geometry import empty
 from meadow_bake import (apply_unlit,bake,cow_collection,daylight_camera,herd_render,join_meshes,
                          layout,map_chart,select,sun_vector)
-from meadow_layout import (HOUSE_SCALE,HOUSE_YAW,entrance,fence_transform,house_origin,
-                           layout_for,pads,shore)
+from meadow_layout import (HOUSE_YAW,entrance,fence_transform,house_origin,house_scale,
+                           layout_for,pads,pond_frame,shore)
 from meadow_paint import BAKE_HEIGHT,SIZE,bounds,ground_mesh,outer_sdf,paint,pond_sdf
 from studio import render
 
@@ -56,19 +56,24 @@ def scenery(w,h,placements,fences):
             obj.name = f"sway_{family}_{counts[family]:02d}"
             moving.append(obj)
         atlas.append((obj,chart[family]*s**.75))
-    for a,b,n in fences:
+    for a,b,n,*rest in fences:
+        # 别的尺寸的篱笆按一格在屏幕上的大小缩（meadow_compose），长度不变
+        k = rest[0] if rest else 1
         x,y,length,angle = fence_transform(a,b)
-        obj = fence_run(length,n,"Fence")
+        obj = fence_run(length/k,n,"Fence")
+        obj.scale = (k,)*3
         obj.location = (x,y,0)
         obj.rotation_euler.z = radians(angle)
         atlas.append((obj,95*n**.5))
-    _,stones = shore(h)
+    _,stones = shore(h,w)
+    stone_scale = pond_frame(h,w)[2]
     for i,point in enumerate(stones):
         obj = shore_stone(i)
         obj.location = (*point,0)
+        obj.scale = (stone_scale,)*3
         obj.rotation_euler.z = i*2.399963
         atlas.append((obj,55))
-    for i,(x,y,r) in enumerate(pads(h)):
+    for i,(x,y,r) in enumerate(pads(h,w)):
         obj = lily_pad(r,flower=i==1)
         obj.location = (x,y,0)
         obj.rotation_euler.z = (.72,-.40,2.02)[i]
@@ -76,9 +81,9 @@ def scenery(w,h,placements,fences):
     layout(atlas)
     fixed = join_meshes([obj for obj,_ in atlas if obj not in moving],"Farm scenery")
     house = make_farmhouse()
-    house.location = (*house_origin(w),0)
+    house.location = (*house_origin(w,h),0)
     house.rotation_euler.z = radians(HOUSE_YAW)
-    house.scale = (HOUSE_SCALE,)*3
+    house.scale = (house_scale(w,h),)*3
     left,right = bpy.data.objects["door_left"],bpy.data.objects["door_right"]
     for obj,rect in [(house,(8,8,1008,1760)),(left,(8,1784,496,256)),(right,(520,1784,496,256))]:
         map_chart(obj,rect,(1024,2048))
@@ -96,7 +101,7 @@ def light_samples(w,h):
     xmin,xmax,ymin,ymax = bounds(w,h)
     for y in np.arange(ymin+.3,ymax-.3,.23):
         for x in np.arange(xmin+.3,xmax-.3,.23):
-            if outer_sdf(x,y,w,h)<.38 or pond_sdf(x,y,h)<.3:
+            if outer_sdf(x,y,w,h)<.38 or pond_sdf(x,y,h,w)<.3:
                 continue
             p = Vector((x,y,.045))
             if scene.ray_cast(deps,p,Vector((0,0,1)),distance=8)[0]:
