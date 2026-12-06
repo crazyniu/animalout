@@ -23,6 +23,8 @@ export interface HerdConfig {
   cellsPerSec: number;
   /** 小牛沿路一格格跳，每格多少秒 */
   hopSec: number;
+  /** 机器人代打（测试模式）每隔几秒点一只 */
+  botStep: number;
   /** 连击：放走一只后几秒内再放走算连上 */
   comboSec: number;
   /** 开局出「难度提升」横幅的关：关号 → 档（1、2 难，3 很难） */

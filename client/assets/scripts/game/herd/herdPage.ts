@@ -5,6 +5,7 @@ import { Color, Label, Node, Vec3, tween } from 'cc';
 import { HerdConfig, levelFile, milestoneProgress } from '../../core/herd/config';
 import { decode, LevelFile } from '../../core/herd/level';
 import { exitable, GameEvent, GameState, HerdLevel, Status, tap, useFlip, useRemove, useShuffle } from '../../core/herd/rules';
+import { hint } from '../../core/herd/solver';
 import { spendTool } from '../../core/meta/wallet';
 import { App } from '../../services/app';
 import { ambienceTick, buzz, setAmbience, sfx } from '../../services/audio';
@@ -184,6 +185,18 @@ export class HerdPage extends Page {
     });
     this.refreshProps();
 
+    // 机器人代打：隔一会儿点一只
+    if (App.flags.autoplay) {
+      tween(stage)
+        .delay(1.2)
+        .repeatForever(
+          tween(stage)
+            .call(() => this.botTap())
+            .delay(this.cfg.botStep),
+        )
+        .start();
+    }
+
     // 每秒：计闲置、叫一声；每 0.1 秒：连击条
     tween(stage)
       .repeatForever(
@@ -205,6 +218,8 @@ export class HerdPage extends Page {
   private opening(): void {
     const hard = this.cfg.hardLevels[String(this.level)];
     if (hard) this.harder(hard);
+    // 机器人代打不出引导
+    if (App.flags.autoplay) return;
     if (this.level === 1) {
       this.tutorialStep = 0;
       this.pointNext();
@@ -257,6 +272,34 @@ export class HerdPage extends Page {
       this.world?.hint(can[0]);
       this.hinting = true;
     }
+  }
+
+  /**
+   * 机器人代打（测试模式设置里的「机器人代打」、网页版 ?autoplay=1，docs/10 第 9 节）：点求解器给的那一只；
+   * 求解器说没路了就重打这一关
+   */
+  private botTap(): void {
+    if (!App.flags.autoplay || this.ended || this.overlay || this.mode) return;
+    const i = hint(this.s);
+    if (i < 0) {
+      void this.start(this.level);
+      return;
+    }
+    this.tapUnit(i);
+  }
+
+  /** 代打过关：过一会儿自动下一关；打到 autoTo（不给就是做好的最后一关）回主页、停下 */
+  private botNext(): void {
+    const level = this.level;
+    const last = App.flags.autoTo || this.cfg.levels;
+    const run = this.run;
+    fx.delay(this.root, 2.4, () => {
+      if (run !== this.run || !App.flags.autoplay) return;
+      if (level >= last) {
+        App.flags.autoplay = false;
+        ui.go('home');
+      } else void this.start(level + 1);
+    });
   }
 
   private touched(): void {
@@ -535,6 +578,7 @@ export class HerdPage extends Page {
 
   /** 过关（照 win.jpg）：金色飘带「太棒了」、这一关的金币、欢呼的牛、进度奖励条、主页和下一关 */
   private win(): void {
+    if (App.flags.autoplay) this.botNext();
     // 先结算、写存档，再出面板：出面板的时候划掉游戏，这一关不白打
     const d = App.save.data;
     const got = this.earned;

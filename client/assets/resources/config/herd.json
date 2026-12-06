@@ -1,5 +1,5 @@
 {
-  "_comment": "出圈玩法的数值（core/herd/config.ts）。levels = 做好的关卡文件数，打完从 loopFrom 起循环；props = 新档每种道具送几个。速度、提示、叫声间隔、移除只数照参考游戏（docs/14）。comboSec 连击窗口；hardLevels 开局出「难度提升」横幅的关（值是档：1、2 难，3 很难，照参考游戏的难关表）；milestones 过关进度奖励的关号（照参考游戏 LvReword）；milestoneCoins 到了进度奖励先给的金币（参考游戏给的是皮肤，皮肤系统做了以后换掉）；ambience 局内的农场环境声（照参考游戏：局内不放背景音乐，跟「音乐」开关走）：bed 循环的底和音量，shots 每种隔 every 秒随机挑一个版本放（first 是开局后第一次的间隔）",
+  "_comment": "出圈玩法的数值（core/herd/config.ts）。levels = 做好的关卡文件数，打完从 loopFrom 起循环；props = 新档每种道具送几个。速度、提示、叫声间隔、移除只数照参考游戏（docs/14）。comboSec 连击窗口；hardLevels 开局出「难度提升」横幅的关（值是档：1、2 难，3 很难，照参考游戏的难关表）；milestones 过关进度奖励的关号（照参考游戏 LvReword）；milestoneCoins 到了进度奖励先给的金币（参考游戏给的是皮肤，皮肤系统做了以后换掉）；ambience 局内的农场环境声（照参考游戏：局内不放背景音乐，跟「音乐」开关走）：bed 循环的底和音量，shots 每种隔 every 秒随机挑一个版本放（first 是开局后第一次的间隔）；botStep 机器人代打（测试模式）每隔几秒点一只",
   "levels": 5,
   "loopFrom": 2,
   "coinPerExit": 1,
@@ -62,6 +62,7 @@
   },
   "cellsPerSec": 13.3,
   "hopSec": 0.12,
+  "botStep": 0.6,
   "comboSec": 5,
   "hardLevels": {
     "2": 1,

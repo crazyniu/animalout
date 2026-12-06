@@ -71,6 +71,9 @@ export class HerdHomePage extends Page {
   }
 
   override show(): void {
+    // 试关、机器人代打用的临时存档回到主页就换回真存档，代打也停下（docs/10 第 9 节）
+    App.save.leaveSandbox();
+    App.flags.autoplay = false;
     this.refresh();
     if (!jumped && App.save.data.level <= 1) {
       jumped = true;

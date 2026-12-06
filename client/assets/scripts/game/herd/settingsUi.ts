@@ -147,9 +147,15 @@ export function settingsSheet(parent: Node, close: () => void, reopen: () => voi
   }
   if (test) {
     y -= 10;
-    y = testKeys(p, y, '跳到第几关', 'blue', (k) => (close(), ui.go('game', { level: k })));
+    // 试关、代打用临时存档（Save.sandbox，docs/10 第 9 节）：进度、金币只在内存里，回主页换回真存档
+    y = testKeys(p, y, '跳到第几关', 'blue', (k) => {
+      close();
+      App.save.sandbox();
+      ui.go('game', { level: k });
+    });
     y = testKeys(p, y, '机器人代打（从这关起）', 'green', (k) => {
       close();
+      App.save.sandbox();
       App.flags.autoplay = true;
       ui.go('game', { level: k });
     });
