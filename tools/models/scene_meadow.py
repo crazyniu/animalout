@@ -146,13 +146,14 @@ def light_ground(ground,albedo,samples,dir):
     ratios = lighting_measurement(probe,albedo,samples)
     lit,shade = ratios[:,3]
     print("Initial linear RGB ratios",ratios,flush=True)
-    if max(abs(ratios[0]-1))>.045 or abs(shade-.62)>.025:
+    # 阴影比原来（.62）深一点：设计图的树荫、房檐下的影子更重，明暗对比更足
+    if max(abs(ratios[0]-1))>.045 or abs(shade-.55)>.025:
         # The fully covered patch receives only sky and bounced light.
         # An open Lambertian patch receives the sky's cosine-weighted mean.
-        sky_open = sky.default_value*np.dot([.80,.89,1.],weights)
+        sky_open = sky.default_value*np.dot(scene.world.node_tree.nodes["Background"].inputs["Color"].default_value[:3],weights)
         # The quarter-resolution exposure probe includes a little penumbra
         # in its fully covered samples. The final-resolution umbra is darker.
-        factor = .63/shade
+        factor = .56/shade
         sky.default_value *= factor
         # The warm key and cool sky converge at slightly different RGB
         # levels. Centre the three daylight channels inside the ±5% interval.

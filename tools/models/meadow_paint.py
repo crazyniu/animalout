@@ -94,14 +94,14 @@ class Brush:
         def stroke(dx,dy):
             t = np.clip(dx*ux+dy*uy,0,length)
             return np.hypot(dx-t*ux,dy-t*uy)-.010*(1-.60*t/length)
-        self.dab(x,y,length+.02,rgb("8BBE33"),stroke)
-        self.circle(x+ux*length*.88,y+uy*length*.88,.006,rgb("B8DD55"))
+        self.dab(x,y,length+.02,rgb("97BE17"),stroke)
+        self.circle(x+ux*length*.88,y+uy*length*.88,.006,rgb("C6DD3A"))
 
     def flower(self,x,y,petals,pollen):
         def scallops(dx,dy):
             a = np.arctan2(dy,dx)
             return np.hypot(dx,dy)-.117*(.47+.53*(.5+.5*np.cos(7*a))**.48)
-        self.dab(x+.014,y-.022,.122,rgb("769C37"),scallops,.36)
+        self.dab(x+.014,y-.022,.122,rgb("7F9C23"),scallops,.36)
         self.dab(x,y,.122,rgb(petals),scallops)
         self.circle(x,y,.037,rgb(pollen))
 
@@ -194,7 +194,7 @@ def paint(w,h,objects,fences,directory):
     large = value_noise(xx,yy,5,rng)
     mid = value_noise(xx,yy,.8,rng)
     grain = rng.uniform(-1,1,(ny,nx)).astype('f')
-    canvas = rgb("A6D13C")*(1+.07*large+.04*mid+.015*grain)[...,None]
+    canvas = rgb("B2D12E")*(1+.07*large+.04*mid+.015*grain)[...,None]
     canvas[:,:,0] += .012*large
     canvas[:,:,2] -= .010*large
     field = field_sdf(xx,yy,w,h,.22)
@@ -204,11 +204,11 @@ def paint(w,h,objects,fences,directory):
     road = mix(rgb("F9C676"),rgb("FDD188"),smooth(.10,.50,edge))
     road = mix(rgb("E9A95C"),road,smooth(0,.10,edge))
     road *= (1+.02*grain)[...,None]
-    canvas = mix(canvas,rgb("8FC035"),1-smooth(.025,.048,np.maximum(outside,0)))
+    canvas = mix(canvas,rgb("9EC21E"),1-smooth(.025,.048,np.maximum(outside,0)))
     canvas = mix(canvas,road,1-smooth(-PIXEL,PIXEL,outside))
     even = ((np.floor(xx).astype(int)+np.floor(-yy).astype(int))%2==0)
-    tile = np.where(even[...,None],rgb("86C23A"),rgb("92CA44"))
-    tile = mix(rgb("78B533"),tile,smooth(0,.12,-field))*(1+.015*grain)[...,None]
+    tile = np.where(even[...,None],rgb("B4D234"),rgb("C4DD3E"))
+    tile = mix(rgb("94B51E"),tile,smooth(0,.12,-field))*(1+.015*grain)[...,None]
     canvas = mix(canvas,tile,1-smooth(-PIXEL/2,PIXEL/2,field))
     pond = pond_sdf(xx,yy,h,w)
     water = mix(rgb("42B2DC"),rgb("5FC9E9"),smooth(-.60,0,pond))
