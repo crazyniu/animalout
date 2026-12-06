@@ -1,6 +1,6 @@
 // 主页和过关页的 3D 吉祥物（resources/models/mascot_cow.glb；节点和用法见 art/approved/models/README.md）。
 // 单独一台相机把它画进一张 RenderTexture，再当一张图放进界面：和按钮、飘带一样按界面的先后叠放，不用管 3D 相机的顺序。
-// home：侧身站着（照 home.jpg），呼吸、甩尾、扇耳朵、晃脑袋，隔几秒随机跳一下、东张西望、扭一扭、跺脚、朝玩家挥手；点它跳起来转一圈、哞一声。
+// home：身子侧着、头转回来看着玩家（照 home.jpg 和模型的 3/4 定妆图），呼吸、甩尾，隔几秒随机跳一下、歪头、扭一扭、扇耳朵、朝玩家挥手；点它跳起来转一圈、哞一声。
 // cheer：过关时后腿站起来，两只前腿举高轮流挥，一蹦一蹦（照 win.jpg）。
 // 模型没读到就换回原来的平面图（herd2/mascot_home、herd2/mascot_cheer）。
 import {
@@ -38,9 +38,12 @@ export type MascotMode = 'home' | 'cheer';
 /** 3D 吉祥物单独一层：界面相机（UI_2D）和局内相机（DEFAULT）都不画它 */
 const LAYER = Layers.Enum.UI_3D;
 
-/** 画面取景（世界单位，模型高约 1.6）：看向的点、竖直方向看多高、相机抬高的角度、整只的朝向 */
+/**
+ * 画面取景（世界单位，模型高约 1.6）：看向的点、竖直方向看多高、相机抬高的角度、整只的朝向。
+ * 主页照 home.jpg 和模型的 3/4 定妆图（art/approved/models/previews/mascot_34.png）：身子侧着（60°），头转回来看着玩家、微微歪着
+ */
 const FRAME: Record<MascotMode, { target: Vec3; height: number; pitch: number; yaw: number; fov: number }> = {
-  home: { target: new Vec3(0, 1.12, 0), height: 3.0, pitch: 12, yaw: -32, fov: 20 },
+  home: { target: new Vec3(0, 1.0, 0), height: 2.72, pitch: 6, yaw: -60, fov: 20 },
   cheer: { target: new Vec3(0, 1.0, 0), height: 2.7, pitch: 8, yaw: -14, fov: 20 },
 };
 
@@ -159,13 +162,13 @@ function zero(): Pose {
   return { y: 0, yaw: 0, squash: 1, rear: 0, roll: 0, headX: 0, headY: 0, headZ: 0, earL: 0, earR: 0, fl: 0, fr: 0, bl: 0, br: 0, spreadL: 0, spreadR: 0, tailY: 0, tailZ: 0, mouth: 1, eyesOpen: false };
 }
 
-type ActKind = 'hop' | 'look' | 'wiggle' | 'flap' | 'stomp' | 'wave' | 'spin';
+type ActKind = 'hop' | 'tilt' | 'wiggle' | 'flap' | 'wave' | 'spin';
 interface Act {
   kind: ActKind;
   t: number;
   dur: number;
 }
-const ACT_DUR: Record<ActKind, number> = { hop: 0.75, look: 2.6, wiggle: 1.1, flap: 0.7, stomp: 1.0, wave: 1.8, spin: 1.0 };
+const ACT_DUR: Record<ActKind, number> = { hop: 0.75, tilt: 1.8, wiggle: 1.1, flap: 0.6, wave: 1.8, spin: 1.0 };
 
 const ease = (u: number): number => u * u * (3 - 2 * u);
 /** 0 → 1 → 0 的包络，进出各占 edge */
@@ -336,22 +339,21 @@ class MascotView extends Component {
   private home(dt: number): Pose {
     const t = this.t;
     const p = zero();
+    // 头一直转回来看着玩家、往一边歪一点，下巴微抬；呼吸时头跟着轻轻点（不乱晃，乱晃显得傻）
     const b = Math.sin((TAU * t) / 2.6);
     p.squash = 1 + 0.012 * b;
-    p.headX = 3 * Math.sin(t * 1.1);
-    p.headY = 6 * Math.sin(t * 0.7);
-    p.headZ = 5 * Math.sin(t * 0.9 + 1);
-    p.earL = 5 * Math.sin(t * 2.3);
-    p.earR = 5 * Math.sin(t * 2.3 + 0.8);
-    p.tailY = 22 * Math.sin(t * 2.4);
-    p.tailZ = 8 * Math.sin(t * 1.3);
+    p.headY = 30;
+    p.headZ = -6;
+    p.headX = -4 + 1.5 * b;
+    p.tailY = 18 * Math.sin(t * 2.6);
+    p.tailZ = 6 * Math.sin(t * 1.3);
 
     if (!this.act) {
       this.nextAct -= dt;
       if (this.nextAct <= 0) {
-        this.nextAct = 3 + Math.random() * 4;
+        this.nextAct = 2.5 + Math.random() * 3;
         const r = Math.random();
-        this.begin(r < 0.22 ? 'hop' : r < 0.42 ? 'look' : r < 0.58 ? 'wiggle' : r < 0.72 ? 'flap' : r < 0.86 ? 'stomp' : 'wave');
+        this.begin(r < 0.25 ? 'hop' : r < 0.5 ? 'tilt' : r < 0.65 ? 'wiggle' : r < 0.85 ? 'flap' : 'wave');
       }
     }
     const a = this.act;
@@ -360,22 +362,23 @@ class MascotView extends Component {
     const u = Math.min(1, a.t / a.dur);
     switch (a.kind) {
       case 'hop':
-        this.jump(p, u, 0.3);
+        this.jump(p, u, 0.26);
+        p.mouth = 1 + 0.15 * Math.sin(Math.PI * u);
         break;
       case 'spin': {
-        this.jump(p, u, 0.55);
+        this.jump(p, u, 0.35);
         p.yaw += 360 * ease(Math.min(1, Math.max(0, (u - 0.12) / 0.7)));
-        p.mouth = 1 + 0.6 * Math.sin(Math.PI * u);
+        p.mouth = 1 + 0.4 * Math.sin(Math.PI * u);
         p.earL += 25 * Math.sin(u * TAU * 2);
         p.earR += 25 * Math.sin(u * TAU * 2);
         break;
       }
-      case 'look': {
-        // 转过头来看一眼玩家，睁开眼睛
-        const e = env(u, 0.22);
-        p.headY += 30 * e;
-        p.headX -= 6 * e;
-        p.eyesOpen = u > 0.18 && u < 0.82;
+      case 'tilt': {
+        // 歪头卖萌：头歪到另一边停一下再回来
+        const e = env(u, 0.3);
+        p.headZ += 18 * e;
+        p.headX -= 3 * e;
+        p.earR += 10 * e;
         break;
       }
       case 'wiggle': {
@@ -389,14 +392,6 @@ class MascotView extends Component {
         const e = 28 * Math.sin(u * TAU * 2) * (1 - u * 0.5);
         p.earL += e;
         p.earR += e;
-        break;
-      }
-      case 'stomp': {
-        // 前腿一只一只轻轻跺两下
-        const s = Math.sin(u * TAU);
-        p.fl -= 34 * Math.max(0, s);
-        p.fr -= 34 * Math.max(0, -s);
-        p.roll = 3 * s;
         break;
       }
       case 'wave': {
@@ -449,9 +444,10 @@ class MascotView extends Component {
     p.headX = 40 * up + 4 * Math.sin(TAU * ph);
     p.headZ = 9 * Math.sin(t * 2.2);
     // 前腿举高，两只错开半拍挥
-    p.fl = -120 * up + 20 * Math.sin(TAU * ph) * up;
-    p.fr = -120 * up + 20 * Math.sin(TAU * ph + Math.PI) * up;
-    p.spreadL = p.spreadR = (26 + 8 * Math.sin(TAU * ph)) * up;
+    p.fl = -124 * up + 18 * Math.sin(TAU * ph) * up;
+    p.fr = -124 * up + 18 * Math.sin(TAU * ph + Math.PI) * up;
+    // 往外张开，举在头的两边（「好耶」），不贴着脸
+    p.spreadL = p.spreadR = (44 + 10 * Math.sin(TAU * ph)) * up;
     // 一蹦一蹦
     if (r >= 1) {
       p.y = 0.14 * Math.sin(Math.PI * ph);
