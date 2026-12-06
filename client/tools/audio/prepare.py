@@ -7,7 +7,7 @@
 - 界面点击 tap、底栏切页 tab、开关 toggle_on / toggle_off：都出自 click（一声很短的上扬音），只是音高不同
 - 进暂存槽 buffer、落地 land、撤销 undo、提示 hint：原样
 
-背景音乐不在这里：是一首现成的 CC0 曲子，见 bgm.py。
+背景音乐不在这里，见 bgm.py。
 
 用法：python3 client/tools/audio/prepare.py
 依赖：numpy

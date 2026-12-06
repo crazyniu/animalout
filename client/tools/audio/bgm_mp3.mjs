@@ -1,4 +1,4 @@
-// 长的声音转 MP3：背景音乐 bgm.wav（tools/audio/bgm.py，wav 7.6 MB → mp3 约 0.7 MB）和局内的农场环境声 farm_*.wav（tools/audio/farm.py）。
+// 长的声音转 MP3：背景音乐 bgm.wav（tools/audio/bgm.py，wav 6 MB → mp3 约 0.55 MB）和局内的农场环境声 farm_*.wav（tools/audio/farm.py）。
 // 音效短、要低延迟，仍用 wav。在 bgm.py / farm.py 之后跑：node tools/audio/bgm_mp3.mjs（./run.sh art-compress 会跑）
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
