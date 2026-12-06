@@ -80,6 +80,14 @@ const COL = {
   smoke: new Color(252, 252, 255, 255),
 };
 
+/** 飞起来的草叶的颜色（场地上草叶的那几种绿，tools/models/meadow_paint.py 的 PAD_BLADE、PAD_TIP 一路）：浅的多一点，在草地上才看得见 */
+const BLADES = [new Color(226, 246, 140, 255), new Color(204, 236, 106, 255), new Color(204, 236, 106, 255), new Color(104, 166, 38, 255)];
+/** 影子往哪边偏（世界坐标，格）：整景里太阳在左上方，树影落在右下 */
+const SHADOW_SHIFT = new Vec3(0.09, 0, 0.12);
+/** 同一时间最多几成的牛在低头吃草、最多几只 */
+const GRAZE_SHARE = 0.12;
+const GRAZE_MAX = 8;
+
 /** 风吹树：最大歪几度、每秒转几弧度（圆树软、松树硬、灌木更硬） */
 const SWAY: [RegExp, number, number][] = [
   [/^(sway_tree|tree_round)/, 1.6, 1.15],
@@ -131,12 +139,15 @@ interface View {
   /** 站着时的小动作叠在一直在动的待机上（缓动改的是这几个数，每帧合到头和身子上）：
    *  nod 低头（负）抬头（正）、turn 转头、twist 身子扭、hop 身子往上颠 */
   act: { nod: number; turn: number; twist: number; hop: number };
-  /** 离下一个小动作还有几秒 */
-  actIn: number;
   /** 各只待机的快慢略有不同 */
   rate: number;
   /** 身子节点原来的位置（颠一下以它为准） */
   bodyPos: Vec3;
+  /** 脚下的影子（挂在牛的节点下，每帧挪到右下、贴回地面） */
+  shadow: Node;
+  /** 正在低头吃草，还要吃几秒（0 = 没在吃）；下一口草叶还有几秒 */
+  graze: number;
+  biteIn: number;
 }
 
 interface Sway {
@@ -183,7 +194,10 @@ function mat(c: Color, vertexColor = false): Material {
   return m;
 }
 
-/** 脚下的软影子：一张代码生成的圆形渐变图，贴在地面上（不受光照、半透明） */
+/**
+ * 脚下的软影子：一张代码生成的椭圆渐变图，贴在地面上（不受光照、半透明）。
+ * 比身子大一圈、往右下偏一点（跟整景里的树影一个方向），牛才像站在草地上，不像贴上去的
+ */
 let blobMat: Material | null = null;
 function blobMaterial(): Material {
   if (blobMat) return blobMat;
@@ -194,11 +208,13 @@ function blobMaterial(): Material {
       const dx = (x + 0.5) / n - 0.5;
       const dy = (y + 0.5) / n - 0.5;
       const d = Math.min(1, Math.sqrt(dx * dx + dy * dy) * 2);
-      const a = Math.pow(1 - d, 1.4);
+      // 中间一大片是实的，靠边 45% 软软地淡出去
+      const t = Math.min(1, Math.max(0, (1 - d) / 0.45));
+      const a = t * t * (3 - 2 * t);
       const k = (y * n + x) * 4;
-      data[k] = 24;
-      data[k + 1] = 72;
-      data[k + 2] = 14;
+      data[k] = 34;
+      data[k + 1] = 62;
+      data[k + 2] = 16;
       data[k + 3] = Math.round(a * 255);
     }
   }
@@ -208,7 +224,7 @@ function blobMaterial(): Material {
   blobMat = new Material();
   blobMat.initialize({ effectName: 'builtin-unlit', technique: 1, defines: { USE_TEXTURE: true } });
   blobMat.setProperty('mainTexture', tex);
-  blobMat.setProperty('mainColor', new Color(255, 255, 255, 140));
+  blobMat.setProperty('mainColor', new Color(255, 255, 255, 120));
   return blobMat;
 }
 
@@ -439,6 +455,8 @@ export class World3D {
   private chimney: Node | null = null;
   private time = 0;
   private smokeIn = 0.4;
+  /** 离下一个待机小动作还有几秒（整群一个节拍：一次只有一只做，不是每只各做各的） */
+  private actIn = 1.2;
 
   constructor(ui: Node, private lv: HerdLevel, private state: () => GameState, private o: WorldOpts) {
     this.rng = new Rng(lv.id * 7919 + 17);
@@ -528,7 +546,8 @@ export class World3D {
       const body = this.cowModel(u.kind, u.skin);
       node.addChild(body);
       setLayer(node, false);
-      blob(node, 0.8, u.kind === 1 ? 0.8 : 1.7);
+      // 比身子（等比缩过，约 0.88 × 1.61 格）大一圈
+      const shadow = blob(node, u.kind === 1 ? 1.02 : 1.08, u.kind === 1 ? 1.02 : 1.86);
       const parts = { body: findNode(body, 'body'), head: findNode(body, 'head'), tail: findNode(body, 'tail') };
       parts.head?.setRotationFromEuler(0, 0, 0);
       const v: View = {
@@ -546,20 +565,27 @@ export class World3D {
         dizzy: null,
         parts,
         phase: this.rng.randf() * Math.PI * 2,
-        swishIn: 1 + this.rng.randf() * 6,
+        swishIn: 2 + this.rng.randf() * 12,
         swishT: 0,
         running: false,
         act: { nod: 0, turn: 0, twist: 0, hop: 0 },
-        actIn: 1 + this.rng.randf() * 10,
         rate: 0.85 + this.rng.randf() * 0.3,
         bodyPos: parts.body ? parts.body.position.clone() : new Vec3(),
+        shadow,
+        graze: 0,
+        biteIn: 0,
       };
       if (intro) {
+        // 开局一只只蹦出来；影子跟着一起长出来（不然牛还没出来，地上先是一片影子）
+        const wait = 0.05 + ((u.x + u.y) / (this.lv.w + this.lv.h)) * 0.45;
         body.setScale(0.01, 0.01, 0.01);
         tween(body)
-          .delay(0.05 + ((u.x + u.y) / (this.lv.w + this.lv.h)) * 0.45)
+          .delay(wait)
           .to(0.28, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
           .start();
+        const full = shadow.scale.clone();
+        shadow.setScale(0.01, 1, 0.01);
+        tween(shadow).delay(wait).to(0.28, { scale: full }, { easing: 'quadOut' }).start();
       }
       return v;
     });
@@ -1045,6 +1071,8 @@ export class World3D {
       w.node.setRotation(out);
     }
     this.idleCows(dt, t);
+    this.herdActs(dt);
+    this.dropShadows();
     if (this.chimney?.isValid) {
       this.smokeIn -= dt;
       if (this.smokeIn <= 0) {
@@ -1054,10 +1082,11 @@ export class World3D {
     }
   }
 
-  /** 牛闲着（照参考游戏：每只一直放着待机动作，隔一阵换一个小动作）：
-   *  一直在动的：喘气（肚子一鼓一收，俯视也看得出）、身子左右轻轻晃、头慢慢左右看、尾巴轻摆；
-   *  每只隔 6–24 秒各自挑一个小动作：左右张望、低头吃草、甩甩头、甩尾巴、挪一下身子。
-   *  跑起来尾巴翘着、头一点一点 */
+  /**
+   * 牛闲着：整群看上去是安静的，只有零星几只在动（用户 2026-12-06：动作随机加，但整体不要乱）。
+   * 每只一直在动的只有很轻的几样：喘气（肚子一鼓一收，俯视也看得出）、身子和头极慢地晃一点、尾巴轻摆，隔十来秒甩一下；
+   * 看得出来的小动作由 herdActs 整群排着来。跑起来尾巴翘着、头一点一点
+   */
   private idleCows(dt: number, t: number): void {
     for (const v of this.views) {
       if (v.gone && !v.running) continue;
@@ -1072,20 +1101,34 @@ export class World3D {
         head?.setRotationFromEuler(-3 + 5 * Math.sin(t * 45 + ph), 0, 0);
         continue;
       }
+      // 低头吃草：头埋着一嚼一嚼，隔一会儿嘴边带起一两片草叶；被点走、被撞、轮到提示就抬头
+      let chew = 0;
+      if (v.graze > 0) {
+        if (v.moving !== 0 || v === this.hintView) this.stopGraze(v);
+        else {
+          v.graze -= dt;
+          chew = 3.5 * Math.sin(t * 9 + ph);
+          v.biteIn -= dt;
+          if (v.biteIn <= 0) {
+            v.biteIn = 0.9 + Math.random() * 1.1;
+            this.munch(v);
+          }
+          if (v.graze <= 0) this.stopGraze(v);
+        }
+      }
+      // 吃草的时候头不东张西望
+      const look = v.graze > 0 ? 0.25 : 1;
       const breath = Math.sin(t * 2.4 * r + ph);
       if (body) {
         body.setScale(1 + 0.03 * breath, 1 + 0.035 * breath, 1 + 0.012 * breath);
-        body.setRotationFromEuler(1.2 * Math.sin(t * 1.1 * r + ph * 1.3), a.twist + 1.8 * Math.sin(t * 0.7 * r + ph), 2.4 * Math.sin(t * 1.5 * r + ph * 0.7));
+        body.setRotationFromEuler(0.6 * Math.sin(t * 1.1 * r + ph * 1.3), a.twist + 1.0 * Math.sin(t * 0.7 * r + ph), 1.2 * Math.sin(t * 1.5 * r + ph * 0.7));
         body.setPosition(v.bodyPos.x, v.bodyPos.y + a.hop, v.bodyPos.z);
       }
-      head?.setRotationFromEuler(a.nod + 3 * Math.sin(t * 1.4 * r + ph * 1.7), a.turn + 8 * Math.sin(t * 0.5 * r + ph * 2.1), 3 * Math.sin(t * 0.9 * r + ph));
+      head?.setRotationFromEuler(a.nod + chew + 2 * look * Math.sin(t * 1.4 * r + ph * 1.7), a.turn + 4.5 * look * Math.sin(t * 0.5 * r + ph * 2.1), 2 * look * Math.sin(t * 0.9 * r + ph));
       if (tail) {
         v.swishIn -= dt;
-        if (v.swishIn <= 0) {
-          v.swishT = 0.8;
-          v.swishIn = 3 + Math.random() * 5;
-        }
-        let yaw = 9 * Math.sin(t * 1.3 * r + ph);
+        if (v.swishIn <= 0) this.swish(v);
+        let yaw = 6 * Math.sin(t * 1.3 * r + ph);
         if (v.swishT > 0) {
           v.swishT -= dt;
           const k = 1 - Math.max(0, v.swishT) / 0.8;
@@ -1093,24 +1136,76 @@ export class World3D {
         }
         tail.setRotationFromEuler(0, yaw, 0);
       }
-      if (v.moving !== 0 || v === this.hintView) continue;
-      v.actIn -= dt;
-      if (v.actIn <= 0) {
-        v.actIn = 6 + Math.random() * 18;
-        this.idleAct(v);
-      }
     }
   }
 
-  /** 一个待机小动作 */
+  /** 甩一下尾巴；下一次自己甩在 8–20 秒以后 */
+  private swish(v: View): void {
+    v.swishT = 0.8;
+    v.swishIn = 8 + Math.random() * 12;
+  }
+
+  /**
+   * 整群的小动作一个节拍排着来：隔一小会儿挑一只站着没事的牛做一个——牛多了排得密一点（0.6 秒一个），牛少了 2.5 秒一个，
+   * 同一时间在动的也就两三只。先把吃草的补够（站着的牛里大约 12%、最多 8 只，吃几秒抬头，换别的牛吃），
+   * 其余的在甩尾巴、张望、甩头、挪身子里随机挑
+   */
+  private herdActs(dt: number): void {
+    this.actIn -= dt;
+    if (this.actIn > 0) return;
+    const idle = this.views.filter((v) => !v.gone && v.moving === 0 && v !== this.hintView && v.parts.head);
+    this.actIn = Math.min(2.5, Math.max(0.6, 40 / Math.max(1, idle.length))) * (0.6 + Math.random() * 0.8);
+    const free = idle.filter((v) => v.graze <= 0);
+    if (free.length === 0) return;
+    const v = free[Math.floor(Math.random() * free.length)];
+    const want = idle.length >= 3 ? Math.min(GRAZE_MAX, Math.max(1, Math.round(idle.length * GRAZE_SHARE))) : 0;
+    if (idle.length - free.length < want && Math.random() < 0.6) this.startGraze(v);
+    else this.idleAct(v);
+  }
+
+  /** 低头吃草 3.5–8 秒 */
+  private startGraze(v: View): void {
+    const a = v.act;
+    Tween.stopAllByTarget(a);
+    v.graze = 3.5 + Math.random() * 4.5;
+    v.biteIn = 0.5 + Math.random() * 0.4;
+    tween(a)
+      .to(0.45, { nod: -28, turn: (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 6), twist: 0, hop: 0 }, { easing: 'sineInOut' })
+      .start();
+  }
+
+  /** 不吃了，抬头 */
+  private stopGraze(v: View): void {
+    if (v.graze <= 0 && v.act.nod === 0) return;
+    v.graze = 0;
+    const a = v.act;
+    Tween.stopAllByTarget(a);
+    tween(a).to(0.4, { nod: 0, turn: 0, twist: 0, hop: 0 }, { easing: 'sineInOut' }).start();
+  }
+
+  /** 吃了一口：嘴边带起一两片草叶 */
+  private munch(v: View): void {
+    if (!v.node.isValid) return;
+    const at = new Vec3();
+    Vec3.transformQuat(at, new Vec3((Math.random() - 0.5) * 0.2, 0, v.kind === 1 ? -0.5 : -0.88), v.node.rotation);
+    at.add(v.node.position);
+    this.grassBits(at, Math.random() < 0.4 ? 2 : 1, 0.16, 0.34, 0.75);
+  }
+
+  /** 一个待机小动作：甩尾巴（顺便扭一下身子）、左右张望、甩甩头、挪一下身子 */
   private idleAct(v: View): void {
     const a = v.act;
     Tween.stopAllByTarget(a);
     const back = { nod: 0, turn: 0, twist: 0, hop: 0 };
     const side = Math.random() < 0.5 ? -1 : 1;
     const pick = Math.random();
-    if (pick < 0.35) {
-      // 左右张望
+    if (pick < 0.3) {
+      this.swish(v);
+      tween(a)
+        .to(0.25, { twist: side * 5 }, { easing: 'sineInOut' })
+        .to(0.4, back, { easing: 'sineInOut' })
+        .start();
+    } else if (pick < 0.58) {
       const turn = side * (18 + Math.random() * 12);
       tween(a)
         .to(0.35, { turn }, { easing: 'sineInOut' })
@@ -1119,19 +1214,7 @@ export class World3D {
         .delay(0.3 + Math.random() * 0.4)
         .to(0.35, back, { easing: 'sineInOut' })
         .start();
-    } else if (pick < 0.6) {
-      // 低头吃两口草
-      tween(a)
-        .to(0.35, { nod: -22, turn: side * 6 }, { easing: 'sineInOut' })
-        .to(0.14, { nod: -17 })
-        .to(0.14, { nod: -23 })
-        .to(0.14, { nod: -17 })
-        .to(0.14, { nod: -23 })
-        .delay(0.3)
-        .to(0.4, back, { easing: 'sineInOut' })
-        .start();
-    } else if (pick < 0.72) {
-      // 甩甩头
+    } else if (pick < 0.78) {
       tween(a)
         .to(0.08, { turn: 14 })
         .to(0.12, { turn: -14 })
@@ -1139,16 +1222,7 @@ export class World3D {
         .to(0.1, { turn: -6 })
         .to(0.12, back, { easing: 'sineOut' })
         .start();
-    } else if (pick < 0.86) {
-      // 甩尾巴，顺便扭一下身子
-      v.swishT = 0.8;
-      v.swishIn = 3 + Math.random() * 5;
-      tween(a)
-        .to(0.25, { twist: side * 5 }, { easing: 'sineInOut' })
-        .to(0.4, back, { easing: 'sineInOut' })
-        .start();
     } else {
-      // 挪一下身子：颠两下、扭一扭
       tween(a)
         .to(0.09, { hop: 0.05, twist: side * 6 }, { easing: 'quadOut' })
         .to(0.09, { hop: 0 }, { easing: 'quadIn' })
@@ -1159,9 +1233,26 @@ export class World3D {
     }
   }
 
+  /**
+   * 影子贴在地上、往右下偏一点（太阳在左上）：影子挂在牛的节点下面，牛转了朝向、跳起来、被吸上天时，
+   * 每帧把它挪回「牛脚下的地面、往右下偏」的位置——牛跳起来影子留在地上，看得出离地了
+   */
+  private dropShadows(): void {
+    const inv = new Quat();
+    const d = new Vec3();
+    for (const v of this.views) {
+      if (!v.node.isValid || !v.shadow.isValid) continue;
+      const k = v.node.scale.x > 0.001 ? 1 / v.node.scale.x : 1;
+      Quat.invert(inv, v.node.rotation);
+      d.set(SHADOW_SHIFT.x, 0, SHADOW_SHIFT.z);
+      Vec3.transformQuat(d, d, inv);
+      v.shadow.setPosition(d.x * k, (0.045 - v.node.position.y) * k, d.z * k);
+    }
+  }
+
   /** 随便挑一只站着没事的牛 */
   private idleCow(): View | null {
-    const idle = this.views.filter((v) => !v.gone && v.moving === 0 && v !== this.hintView && v.parts.head);
+    const idle = this.views.filter((v) => !v.gone && v.moving === 0 && v !== this.hintView && v.parts.head && v.graze <= 0);
     return idle.length > 0 ? idle[Math.floor(Math.random() * idle.length)] : null;
   }
 
@@ -1197,6 +1288,43 @@ export class World3D {
       .to(1.5, { scale: new Vec3(0.01, 0.01, 0.01) }, { easing: 'quadIn' })
       .call(() => n.destroy())
       .start();
+  }
+
+  /** 这一点在不在草地场地上（场地比格子四边各多 PAD_M；四个圆角外面那一点点不算细） */
+  private onGrass(x: number, z: number): boolean {
+    return x > -PAD_M && x < this.lv.w + PAD_M && z > -PAD_M && z < this.lv.h + PAD_M;
+  }
+
+  /**
+   * 草叶飞起来：从地上的 at 带起 count 片，往四周散开 spread 格、飘到 up 格高，顺风往右偏着转着落下来、缩没。
+   * size 是草叶大小的倍数（吃草带起来的小一点）
+   */
+  private grassBits(at: Vec3, count: number, spread: number, up: number, size = 1): void {
+    for (let k = 0; k < count; k++) {
+      const c = BLADES[Math.floor(Math.random() * BLADES.length)];
+      const a = Math.random() * Math.PI * 2;
+      const r = spread * (0.35 + Math.random() * 0.65);
+      const len = (0.2 + Math.random() * 0.12) * size;
+      const n = part(this.fxRoot, 'blade', BOX(), c, new Vec3(at.x, 0.06, at.z), new Vec3(0.075 * size, 0.016, len), false);
+      n.setRotationFromEuler(Math.random() * 360, Math.random() * 360, Math.random() * 360);
+      const h = up * (0.7 + Math.random() * 0.5);
+      const t1 = 0.2 + Math.random() * 0.06;
+      const t2 = 0.45 + Math.random() * 0.25;
+      // 风从左往右吹：落下来的时候再往右飘一点
+      const drift = 0.12 + Math.random() * 0.18;
+      tween(n)
+        .to(t1, { position: new Vec3(at.x + Math.cos(a) * r * 0.6, h, at.z + Math.sin(a) * r * 0.6) }, { easing: 'quadOut' })
+        .to(t2, { position: new Vec3(at.x + Math.cos(a) * r + drift, 0.05, at.z + Math.sin(a) * r) }, { easing: 'sineIn' })
+        .start();
+      tween(n)
+        .by(t1 + t2, { eulerAngles: new Vec3((Math.random() - 0.5) * 540, (Math.random() - 0.5) * 540, (Math.random() - 0.5) * 360) })
+        .start();
+      tween(n)
+        .delay(t1 + t2 * 0.55)
+        .to(t2 * 0.45, { scale: new Vec3(0.01, 0.01, 0.01) })
+        .call(() => n.destroy())
+        .start();
+    }
   }
 
   /** 地上扬起一圈土（落地、关门） */
@@ -1267,6 +1395,7 @@ export class World3D {
   private exit(i: number, wait: number, path?: number[]): number {
     const v = this.views[i];
     v.gone = true;
+    v.graze = 0;
     this.clearDizzy(v);
     if (this.hintView === v) this.clearHint();
     Tween.stopAllByTarget(v.node);
@@ -1284,7 +1413,8 @@ export class World3D {
         tw = tw
           .call(() => v.node.setRotationFromEuler(0, yaw, 0))
           .to(this.o.hopSec * 0.5, { position: mid }, { easing: 'quadOut' })
-          .to(this.o.hopSec * 0.5, { position: to }, { easing: 'quadIn' });
+          .to(this.o.hopSec * 0.5, { position: to }, { easing: 'quadIn' })
+          .call(() => this.grassBits(to, 3, 0.42, 0.5));
         total += this.o.hopSec;
         at = to;
       }
@@ -1430,7 +1560,10 @@ export class World3D {
       .start();
   }
 
-  /** 跑起来身后扬土：两只后蹄左右交替，一团团往上胀、再散掉 */
+  /**
+   * 跑起来蹄子后面带起来的东西，两只后蹄左右交替：在草地场地上是草叶（飞起来、转着飘下去），
+   * 上了土路是一团团土（往上胀、再散掉）
+   */
   private dust(v: View, sec: number): void {
     const n = Math.max(2, Math.floor(sec / 0.07));
     let side = 1;
@@ -1446,6 +1579,10 @@ export class World3D {
             const at = new Vec3();
             Vec3.transformQuat(at, new Vec3(side * 0.22, 0.08, back), v.node.rotation);
             at.add(v.node.position);
+            if (this.onGrass(at.x, at.z)) {
+              this.grassBits(at, Math.random() < 0.45 ? 2 : 1, 0.34, 0.62);
+              return;
+            }
             const s0 = 0.1 + Math.random() * 0.05;
             const puff = part(this.fxRoot, 'dust', SPHERE(), COL.dust, at, new Vec3(s0, s0 * 0.8, s0), false);
             const s1 = 0.3 + Math.random() * 0.1;
@@ -1471,7 +1608,10 @@ export class World3D {
     const lunge = 0.16;
     v.moving++;
     Tween.stopAllByTarget(v.node);
-    if (steps > 0) this.walkBob(v, dur);
+    if (steps > 0) {
+      this.walkBob(v, dur);
+      this.dust(v, dur);
+    }
     tween(v.node)
       .to(dur, { position: new Vec3(to.x + fx * lunge, 0, to.z + fz * lunge) }, { easing: steps > 0 ? 'quadIn' : 'quadOut' })
       .call(() => {
@@ -1486,7 +1626,10 @@ export class World3D {
         this.sparks(new Vec3(to.x + fx * along, 0.5, to.z + fz * along));
         this.spin(v);
         const hv = this.views[hit];
-        if (hv && !hv.gone && hv.moving === 0) this.wobble(hv, fx, fz);
+        if (hv && !hv.gone && hv.moving === 0) {
+          this.stopGraze(hv);
+          this.wobble(hv, fx, fz);
+        }
         this.o.onBump();
       })
       .to(0.12, { position: to }, { easing: 'backOut' })
@@ -1570,7 +1713,10 @@ export class World3D {
     tween(v.node)
       .to(0.14, { position: new Vec3(p.x, 0.3, p.z) }, { easing: 'quadOut' })
       .to(0.14, { position: p }, { easing: 'quadIn' })
-      .call(() => this.ring(p, v.kind === 1 ? 0.55 : 0.85, 6))
+      .call(() => {
+        this.ring(p, v.kind === 1 ? 0.55 : 0.85, 6);
+        this.grassBits(p, v.kind === 1 ? 5 : 8, v.kind === 1 ? 0.6 : 0.95, 0.7);
+      })
       .start();
     tween(v.node)
       .by(0.28, { eulerAngles: new Vec3(0, 180, 0) })
@@ -1582,6 +1728,7 @@ export class World3D {
   private abduct(i: number): number {
     const v = this.views[i];
     v.gone = true;
+    v.graze = 0;
     this.clearDizzy(v);
     Tween.stopAllByTarget(v.node);
     const p = v.node.position.clone();
