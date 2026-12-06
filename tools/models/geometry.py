@@ -6,7 +6,7 @@ from mathutils import Euler, Vector
 
 
 PALETTE = {
-    "cow_white": "FFFAEF", "cow_black": "2E2E36", "cow_brown": "D9822B",
+    "cow_white": "FFFAEF", "cow_black": "2E2E36", "cow_coal": "474755", "cow_brown": "D9822B",
     "muzzle_pink": "FFACA7", "muzzle_smoke": "CEABB6", "ear_inner": "F3948E",
     "eye": "201C22", "nostril": "824C52", "hoof": "4A393A", "horn": "FFE4A6",
     "timber": "784527", "timber_light": "AC713C", "plaster": "FFE4AC",

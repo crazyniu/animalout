@@ -59,7 +59,8 @@ def make_cow(name):
     粉色大鼻头、圆点花斑；黑牛也是粉鼻头。尺寸：大牛占 1 x 2 格（y 从 -0.9 到 1），小牛 1 x 1。"""
     calf = name == "calf"
     holstein = name in ("cow_holstein", "calf")
-    base = "cow_white" if holstein else name
+    # 黑牛的身子比花斑的黑浅一点（炭灰）：纯黑在手机上糊成一块，看不出圆滚滚的体积
+    base = "cow_white" if holstein else "cow_coal" if name == "cow_black" else name
     muzzle = "muzzle_pink"
     body, head, tail = Mesh(), Mesh(), Mesh()
     # 花斑在皮的 (绕身子的角度 a：0 是背脊、正的往右, 顺着身子 t：-pi/2 屁股到 pi/2 前胸) 上画圆斑

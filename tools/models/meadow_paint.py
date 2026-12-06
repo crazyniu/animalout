@@ -18,7 +18,11 @@ BAKE_HEIGHT = 1-40/SIZE[1]
 
 
 def bounds(w,h):
-    return (-4.5,w+4.5,-h-10.5,11.5)
+    """地面铺多大：游戏相机在 21:9 的手机上（比测试机上下各多 90 像素）看得到的范围再留一点，最少照原来的大小"""
+    from game_camera import unprojector
+    ground = unprojector(w,h)
+    (x0,y1),(x1,_),(_,y0) = ground(0,-90),ground(1080,-90),ground(0,2430)
+    return (min(-4.5,x0-.6),max(w+4.5,x1+.6),min(-h-10.5,y0-.8),max(11.5,y1+.8))
 
 
 def rgb(hex_color):
