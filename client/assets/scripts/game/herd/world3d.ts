@@ -33,7 +33,7 @@ import {
 } from 'cc';
 import { Dir, DX, DY, GameEvent, GameState, HerdLevel, TAG } from '../../core/herd/rules';
 import { sfx } from '../../services/audio';
-import { Gear, GearKit, Pen, flyScissors } from './gear3d';
+import { Gear, GearKit, Pen, Tether, flyScissors } from './gear3d';
 import { Rng } from '../../core/rng/rng';
 
 /** 环道宽（格） */
@@ -154,6 +154,8 @@ interface View {
   biteIn: number;
   /** 特殊的牛身上挂的锁、绳子、剪刀（gear3d.ts），普通的是 null */
   gear: Gear | null;
+  /** 拴在木桩上的：地上的木桩和绳子 */
+  tether: Tether | null;
 }
 
 interface Sway {
@@ -612,7 +614,14 @@ export class World3D {
         graze: 0,
         biteIn: 0,
         gear: u.tag ? new Gear(this.gearKit(), body, u.tag, u.n ?? 0) : null,
+        tether: null,
       };
+      if (u.tag === TAG.HOME) {
+        // 木桩钉在屁股后面、自己的占地里
+        const c = this.center(u);
+        const back = (bodyOf(u.kind).nose ?? 1) * 0.85;
+        v.tether = new Tether(this.gearKit(), this.units, node, new Vec3(c.x - DX[u.dir] * back, 0, c.z - DY[u.dir] * back));
+      }
       if (intro) {
         // 开局一只只蹦出来；影子跟着一起长出来（不然牛还没出来，地上先是一片影子）
         const wait = 0.05 + ((u.x + u.y) / (this.lv.w + this.lv.h)) * 0.45;
@@ -1061,7 +1070,7 @@ export class World3D {
         end = Math.max(end, this.exit(e.unit, wait, e.path));
         if (!e.auto) t = 0.1;
       } else if (e.type === 'bump') {
-        t = this.bump(e.unit, e.steps, e.hit);
+        t = this.bump(e.unit, e.steps, e.hit, e.back);
         end = Math.max(end, t + 0.3);
       } else if (e.type === 'refuse') {
         this.nudge(e.unit);
@@ -1132,6 +1141,7 @@ export class World3D {
     g.set(n);
     if (g.tag === TAG.LOCK && n === 0) sfx('unlock');
     else if (g.tag === TAG.LOCK) sfx('tick', 0, 0.6);
+    else if (g.tag === TAG.TIMER && n > 0 && n <= 5) sfx('tick', 0, 0.8);
   }
   private snips = 0;
 
@@ -1187,7 +1197,10 @@ export class World3D {
     const t = this.time;
     // 锁面一直正对相机
     const camRot = this.cam.node.worldRotation;
-    for (const v of this.views) if (v.gear && !v.gone) v.gear.face(camRot, t);
+    for (const v of this.views) {
+      if (v.gear && !v.gone) v.gear.face(camRot, t);
+      v.tether?.tick();
+    }
     for (const p of this.pens) p.face(camRot);
     // 风一阵一阵的；树梢往右（顺风）歪得多、往回歪得少，再带一点前后晃
     const gust = 0.6 + 0.4 * Math.sin(t * 0.43) * Math.sin(t * 0.17 + 1.3);
@@ -1531,6 +1544,8 @@ export class World3D {
   private exit(i: number, wait: number, path?: number[]): number {
     const v = this.views[i];
     v.gone = true;
+    // 拴在木桩上的：一走绳子就崩断
+    v.tether?.snap();
     v.graze = 0;
     this.clearDizzy(v);
     if (this.hintView === v) this.clearHint();
@@ -1733,11 +1748,15 @@ export class World3D {
   }
 
   /** 往前走 steps 格撞上 hit。返回走到撞上要多少秒 */
-  private bump(i: number, steps: number, hit: number): number {
+  /** 往前冲、撞上；back：拴在木桩上的，撞完被绳子拉回原地（位置不变）。返回撞上的时刻 */
+  private bump(i: number, steps: number, hit: number, back = false): number {
     const v = this.views[i];
-    v.x += DX[v.dir] * steps;
-    v.y += DY[v.dir] * steps;
-    const to = this.center(v);
+    const home = this.center(v);
+    const to = new Vec3(home.x + DX[v.dir] * steps, 0, home.z + DY[v.dir] * steps);
+    if (!back) {
+      v.x += DX[v.dir] * steps;
+      v.y += DY[v.dir] * steps;
+    }
     const fx = DX[v.dir];
     const fz = DY[v.dir];
     const dur = Math.max(0.06, steps / this.speed());
@@ -1748,7 +1767,7 @@ export class World3D {
       this.walkBob(v, dur);
       this.dust(v, dur);
     }
-    tween(v.node)
+    let tw = tween(v.node)
       .to(dur, { position: new Vec3(to.x + fx * lunge, 0, to.z + fz * lunge) }, { easing: steps > 0 ? 'quadIn' : 'quadOut' })
       .call(() => {
         // 撞的那只：压扁回弹、撞点冒星星、头上一圈小星星；被撞的那只：歪一下
@@ -1768,9 +1787,10 @@ export class World3D {
         }
         this.o.onBump();
       })
-      .to(0.12, { position: to }, { easing: 'backOut' })
-      .call(() => v.moving--)
-      .start();
+      .to(back ? 0.1 : 0.12, { position: to }, { easing: 'backOut' });
+    // 拴着的：绳子绷紧，往回一拽，滑回木桩旁边原来的位置
+    if (back) tw = tw.delay(0.08).to(0.2 + dur * 0.5, { position: home }, { easing: 'cubicOut' });
+    tw.call(() => v.moving--).start();
     return dur;
   }
 

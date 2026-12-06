@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { decode, encode, generate, GenParams, LevelFile } from '../assets/scripts/core/herd/level';
-import { calfPath, Dir, exitable, footprint, GameState, HerdLevel, revive, Status, TAG, tap, Unit, useFlip, useRemove, useShuffle } from '../assets/scripts/core/herd/rules';
+import { blockers, decode, encode, generate, GenParams, LevelFile, TIMER_PACE } from '../assets/scripts/core/herd/level';
+import { calfPath, Dir, elapse, exitable, footprint, GameState, HerdLevel, revive, Status, TAG, tap, Unit, useFlip, useRemove, useShuffle } from '../assets/scripts/core/herd/rules';
 import { hint, solve } from '../assets/scripts/core/herd/solver';
 import { newcomer } from '../assets/scripts/core/herd/intro';
 import { CONFIG } from './helpers';
@@ -12,6 +12,7 @@ import { CONFIG } from './helpers';
 const unit = (x: number, y: number, dir: Dir, kind = 0): Unit => ({ x, y, ...footprint(kind, dir), dir, kind, skin: 0 });
 const board = (w: number, h: number, ...units: Unit[]): GameState => GameState.from({ id: 0, w, h, units, solution: [] } as HerdLevel);
 const tagged = (u: Unit, tag: number, n = 0): Unit => ({ ...u, tag, n });
+const reachOut = (s: GameState, i: number): boolean => exitable(s).includes(i);
 
 describe('规则', () => {
   it('前面没东西挡：走出场地，离场后下标不变', () => {
@@ -239,6 +240,72 @@ describe('特殊的牛', () => {
     const play = dead.clone();
     for (const i of solve(dead).steps) tap(play, i);
     assert.notEqual(play.status, Status.LOST);
+  });
+
+  it('拴在木桩上：走不出去时撞一下被拉回原地，位置不变；路通了照常走', () => {
+    const s = board(8, 3, tagged(unit(0, 1, 1), TAG.HOME), unit(4, 1, 0), unit(6, 0, 1));
+    assert.deepEqual(tap(s, 0), [{ type: 'bump', unit: 0, steps: 2, hit: 1, back: true }]);
+    assert.equal(s.units[0]!.x, 0);
+    assert.equal(s.bumps, 1);
+    assert.equal(tap(s, 1)[0].type, 'exit');
+    assert.deepEqual(tap(s, 0)[0], { type: 'exit', unit: 0, steps: 6 });
+  });
+
+  it('拴在木桩上：只剩它能往前挪也算卡住（挪了也被拉回来）；求解器不拿它撞', () => {
+    const tied = board(5, 1, tagged(unit(0, 0, 1), TAG.HOME), tagged(unit(3, 0, 3), TAG.LOCK, 5));
+    assert.equal(tied.status, Status.STUCK);
+    assert.equal(board(5, 1, unit(0, 0, 1), tagged(unit(3, 0, 3), TAG.LOCK, 5)).status, Status.PLAYING);
+    // 1 挡着 0 的路，1 朝下撞上 2 才能挪开；0 拴着，撞它没用
+    const s = board(6, 4, tagged(unit(0, 1, 1), TAG.HOME), unit(3, 0, 1), unit(0, 3, 1));
+    for (const i of solve(s).steps) if (s.units[i]?.tag === TAG.HOME) assert.equal(reachOut(s, i), true, '拴着的只在走得出去时点');
+  });
+
+  it('计时炸弹：动了第一下才走秒，攒够一秒减 1，到 0 炸了；离场的不算；复活时间回满', () => {
+    const s = board(6, 3, tagged(unit(0, 1, 1), TAG.TIMER, 2), unit(3, 1, 0), unit(5, 0, 0));
+    assert.deepEqual(elapse(s, 5), [], '还没动');
+    assert.equal(tap(s, 2)[0].type, 'exit');
+    assert.deepEqual(elapse(s, 0.6), []);
+    assert.deepEqual(elapse(s, 0.6), [{ type: 'count', unit: 0, n: 1 }]);
+    assert.deepEqual(elapse(s, 1), [{ type: 'count', unit: 0, n: 0 }, { type: 'boom', unit: 0 }]);
+    assert.equal(s.status, Status.LOST);
+    assert.deepEqual(elapse(s, 1), [], '输了不再走');
+    assert.deepEqual(revive(s), [{ type: 'count', unit: 0, n: 2 }]);
+    assert.equal(s.status, Status.PLAYING);
+    assert.equal(tap(s, 1)[0].type, 'exit');
+    assert.equal(tap(s, 0)[0].type, 'exit');
+    assert.equal(s.status, Status.WON);
+  });
+
+  it('挡路的：顺着出路追下去，连挡着挡路的也算；路上有锁着的返回 null', () => {
+    // 0 朝右，路上 1（朝下，被 2 挡着）；2 朝右能走
+    const s = board(8, 4, unit(0, 1, 1), unit(4, 0, 2), unit(3, 3, 1));
+    assert.deepEqual([...blockers(s, 0)!].sort(), [1, 2]);
+    const locked = board(8, 4, unit(0, 1, 1), tagged(unit(4, 0, 2), TAG.LOCK, 3));
+    assert.equal(blockers(locked, 0), null);
+  });
+
+  it('生成：拴在木桩上的照只数挂；计时炸弹挂在挡路的不多、开局走不了的牛上', () => {
+    const p: GenParams = { w: 12, h: 19, padX: 0, padY: 0, spread: 12, count: 70, mix: [1, 0, 0, 0], skins: [1], tags: { home: 3, timer: [60, 90] } };
+    let made = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const lv = generate(p, 1, seed);
+      if (!lv) continue;
+      made++;
+      assert.equal(lv.units.filter((u) => u.tag === TAG.HOME).length, 3);
+      const timers = lv.units.map((u, i) => [u, i] as const).filter(([u]) => u.tag === TAG.TIMER);
+      assert.deepEqual(timers.map(([u]) => u.n).sort(), [60, 90]);
+      const open = exitable(GameState.from(lv));
+      const start = GameState.from(lv);
+      for (const [u, i] of timers) {
+        const b = blockers(start, i);
+        assert.ok(b && (b.size + 1) * TIMER_PACE <= (u.n ?? 0), '挡路的放得完');
+        assert.ok(!open.includes(i), '开局就能走的不挂');
+      }
+      const play = GameState.from(lv);
+      for (const i of lv.solution) tap(play, i);
+      assert.equal(play.status, Status.WON);
+    }
+    assert.ok(made > 0);
   });
 
   it('新面孔引导：挑第一样没见过的，指着它；见过的不再出', () => {

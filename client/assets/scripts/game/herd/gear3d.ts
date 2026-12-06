@@ -42,6 +42,8 @@ const AT = {
 const FACE = new Vec3(0, 0.021 * SCALE, 0.23 * SCALE + 0.01);
 /** 炸弹的圆面中心相对弹底（同样转到正对相机以后） */
 const BOMB_FACE = new Vec3(0, 0, 0.469 * SCALE + 0.01);
+/** 计时炸弹的表盘中心相对钟底 */
+const TIMER_FACE = new Vec3(0, 0, 0.455 * SCALE + 0.01);
 /** 数字：字号（界面单位）和放进 3D 里的缩放（1 界面单位 = 多少格；两位数要放得进 0.42 宽的锁面） */
 const DIGIT = { size: 64, scale: 0.0056 };
 
@@ -57,6 +59,11 @@ const COL = {
   fuse: new Color(232, 200, 140, 255),
   spark: new Color(255, 196, 64, 255),
   danger: new Color(214, 40, 40, 255),
+  /** 炸弹背后一圈暖黄的光（黑牛背上也看得出是炸弹） */
+  halo: new Color(255, 206, 84, 255),
+  clock: new Color(233, 88, 70, 255),
+  stake: new Color(150, 98, 56, 255),
+  leash: new Color(226, 170, 92, 255),
 };
 
 export class Gear {
@@ -79,6 +86,7 @@ export class Gear {
     this.n = n;
     if (tag === TAG.LOCK && n > 0) this.buildLock();
     else if (tag === TAG.BOMB) this.buildBomb();
+    else if (tag === TAG.TIMER) this.buildTimer();
     else if (tag === TAG.ROPE && n > 0) {
       // 5 圈的用全部挂点；3 圈的用前三个。剪的时候从最后挂上的剪起
       for (let k = 0; k < Math.min(n, AT.loops.length); k++) this.loops.push(this.buildLoop(k));
@@ -106,6 +114,10 @@ export class Gear {
     this.n = n;
     if (this.tag === TAG.BOMB) {
       this.setBomb(n, was);
+      return;
+    }
+    if (this.tag === TAG.TIMER) {
+      this.setTimer(n, was);
       return;
     }
     if (this.tag === TAG.LOCK && this.badge) {
@@ -185,31 +197,95 @@ export class Gear {
 
   private spark: Node | null = null;
 
-  private buildBomb(): void {
-    const badge = new Node('bomb');
+  /**
+   * 炸弹、计时炸弹的模型：表盘朝上（Blender +Z）、引信 / 铃铛朝牛屁股。绕 X 转 90° 后表盘朝 +Z（对着相机），
+   * 再绕 Z 转 180°，引信、铃铛到上面；背后垫一圈暖黄的光，黑牛背上也看得出来
+   */
+  private buildBadge(name: string, face: Vec3, fallback: (badge: Node) => void): Node {
+    const badge = new Node(name);
     this.holder.addChild(badge);
     badge.setPosition(AT.lock);
-    const body = this.model('bomb');
+    const k = this.kit;
+    k.part(badge, 'halo', k.cyl(), COL.halo, new Vec3(0, 0, 0.04), new Vec3(0.66, 0.02, 0.66), false).setRotationFromEuler(90, 0, 0);
+    const body = this.model(name);
     if (body) {
-      badge.addChild(body);
+      const spin = new Node('spin');
+      badge.addChild(spin);
+      spin.setRotationFromEuler(0, 0, 180);
+      spin.addChild(body);
       body.setRotationFromEuler(90, 0, 0);
       this.spark = findDeep(body, 'spark');
-    } else {
+    } else fallback(badge);
+    this.kit.layer(badge, true);
+    const plate = new Node('digit');
+    badge.addChild(plate);
+    plate.addComponent(RenderRoot2D);
+    plate.setPosition(body ? face : new Vec3(0, 0.05, 0.29));
+    plate.setScale(DIGIT.scale, DIGIT.scale, DIGIT.scale);
+    this.digit = text(plate, String(this.n), DIGIT.size, { color: COL.ink, outline: null, shadow: false });
+    setLayerDeep(plate, Layers.Enum.DEFAULT);
+    this.badge = badge;
+    return plate;
+  }
+
+  private buildBomb(): void {
+    this.buildBadge('bomb', BOMB_FACE, (badge) => {
       const k = this.kit;
       k.part(badge, 'ball', k.sphere(), COL.bomb, new Vec3(0, 0.05, 0), new Vec3(0.56, 0.56, 0.56));
       k.part(badge, 'face', k.cyl(), COL.face, new Vec3(0, 0.05, 0.27), new Vec3(0.34, 0.02, 0.34), false).setRotationFromEuler(90, 0, 0);
       k.part(badge, 'fuse', k.cyl(), COL.fuse, new Vec3(0, 0.38, 0), new Vec3(0.06, 0.16, 0.06));
       this.spark = k.part(badge, 'spark', k.sphere(), COL.spark, new Vec3(0, 0.48, 0), new Vec3(0.14, 0.14, 0.14), false);
+    });
+    if (this.digit) this.digit.color = this.n <= 1 ? COL.danger : COL.ink;
+  }
+
+  /** 计时炸弹：闹钟样子，表盘上是还剩几秒（三位数缩小一点放得下） */
+  private buildTimer(): void {
+    this.plate = this.buildBadge('timebomb', TIMER_FACE, (badge) => {
+      const k = this.kit;
+      k.part(badge, 'clock', k.sphere(), COL.clock, new Vec3(0, 0.05, 0), new Vec3(0.6, 0.6, 0.6));
+      k.part(badge, 'face', k.cyl(), COL.face, new Vec3(0, 0.05, 0.29), new Vec3(0.42, 0.02, 0.42), false).setRotationFromEuler(90, 0, 0);
+    });
+    this.showTime(this.n);
+  }
+
+  private plate: Node | null = null;
+
+  private showTime(n: number): void {
+    if (!this.digit || !this.plate) return;
+    this.digit.string = String(Math.max(0, n));
+    this.digit.color = n <= 10 ? COL.danger : COL.ink;
+    const k = DIGIT.scale * (n >= 100 ? 0.72 : 1);
+    this.plate.setScale(k, k, k);
+  }
+
+  private setTimer(n: number, was: number): void {
+    if (n <= 0) {
+      const b = this.badge;
+      this.badge = null;
+      this.digit = null;
+      this.plate = null;
+      if (b) tween(b).to(0.12, { scale: new Vec3(0.01, 0.01, 0.01) }).call(() => b.destroy()).start();
+      return;
     }
-    this.kit.layer(badge, true);
-    const plate = new Node('digit');
-    badge.addChild(plate);
-    plate.addComponent(RenderRoot2D);
-    plate.setPosition(body ? BOMB_FACE : new Vec3(0, 0.05, 0.29));
-    plate.setScale(DIGIT.scale, DIGIT.scale, DIGIT.scale);
-    this.digit = text(plate, String(this.n), DIGIT.size, { color: this.n <= 1 ? COL.danger : COL.ink, outline: null, shadow: false });
-    setLayerDeep(plate, Layers.Enum.DEFAULT);
-    this.badge = badge;
+    if (!this.badge) {
+      this.buildTimer();
+      const b = this.badge!;
+      b.setScale(0.01, 0.01, 0.01);
+      tween(b).to(0.3, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
+      return;
+    }
+    this.showTime(n);
+    // 最后 10 秒每秒跳一下
+    if (n < was && n <= 10) {
+      const b = this.badge;
+      Tween.stopAllByTarget(b);
+      b.setScale(1, 1, 1);
+      tween(b)
+        .to(0.06, { scale: new Vec3(1.18, 1.18, 1.18) })
+        .to(0.2, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+        .start();
+    }
   }
 
   private setBomb(n: number, was: number): void {
@@ -350,6 +426,85 @@ const PEN = {
   hedge: new Color(86, 150, 60, 255),
   sign: new Color(255, 240, 206, 255),
 };
+
+/**
+ * 拴在木桩上的牛（docs/01「拴在木桩上的牛」）：牛屁股后面地上一根木桩（模型 stake），一根有弹性的绳子从桩顶连到牛身子；
+ * 牛往前冲、撞上被拉回来时绳子跟着拉长、变细。牛走出场地时绳子崩断，木桩缩回地里。
+ * 绳子连到牛身子中间（不连屁股）：翻转掉了头也不会横穿过牛背
+ */
+export class Tether {
+  private stake: Node;
+  private tie: Node | null = null;
+  private rope: Node;
+  private done = false;
+  private a = new Vec3();
+  private b = new Vec3();
+  private q = new Quat();
+
+  constructor(
+    kit: GearKit,
+    private parent: Node,
+    private cow: Node,
+    at: Vec3,
+  ) {
+    const stake = new Node('stake');
+    parent.addChild(stake);
+    stake.setPosition(at);
+    const m = kit.models.get('stake');
+    if (m) {
+      const n = instantiate(m);
+      n.setScale(SCALE, SCALE, SCALE);
+      stake.addChild(n);
+      this.tie = findDeep(n, 'tie');
+    } else {
+      kit.part(stake, 'post', kit.cyl(), COL.stake, new Vec3(0, 0.19, 0), new Vec3(0.2, 0.38, 0.2));
+      this.tie = kit.part(stake, 'cap', kit.sphere(), COL.stake, new Vec3(0, 0.38, 0), new Vec3(0.22, 0.12, 0.22));
+    }
+    kit.layer(stake, true);
+    this.stake = stake;
+    this.rope = kit.part(parent, 'leash', kit.cyl(), COL.leash, at.clone(), new Vec3(0.06, 0.01, 0.06), false);
+    kit.layer(this.rope, false);
+    this.tick();
+  }
+
+  /** 每帧：绳子从桩顶连到牛身子，拉得越长越细 */
+  tick(): void {
+    if (this.done || !this.cow.isValid) return;
+    this.parent.inverseTransformPoint(this.a, (this.tie ?? this.stake).worldPosition);
+    Vec3.transformMat4(this.b, TETHER_AT, this.cow.worldMatrix);
+    this.parent.inverseTransformPoint(this.b, this.b);
+    const d = Vec3.subtract(new Vec3(), this.b, this.a);
+    const len = Math.max(0.01, d.length());
+    this.rope.setPosition((this.a.x + this.b.x) / 2, (this.a.y + this.b.y) / 2, (this.a.z + this.b.z) / 2);
+    Quat.rotationTo(this.q, Vec3.UNIT_Y, d.multiplyScalar(1 / len));
+    this.rope.setRotation(this.q);
+    const r = 0.065 * Math.min(1, Math.sqrt(0.9 / len));
+    this.rope.setScale(r, len, r);
+  }
+
+  /** 牛走了：绳子崩断缩没，木桩缩回地里 */
+  snap(): void {
+    if (this.done) return;
+    this.done = true;
+    const rope = this.rope;
+    const s = rope.scale.clone();
+    tween(rope)
+      .to(0.18, { scale: new Vec3(s.x * 1.6, s.y * 0.2, s.z * 1.6) }, { easing: 'quadOut' })
+      .to(0.12, { scale: new Vec3(0.01, 0.01, 0.01) })
+      .call(() => rope.destroy())
+      .start();
+    const stake = this.stake;
+    const p = stake.position.clone();
+    tween(stake)
+      .delay(0.35)
+      .to(0.35, { position: new Vec3(p.x, -0.5, p.z), scale: new Vec3(0.6, 0.6, 0.6) }, { easing: 'quadIn' })
+      .call(() => stake.destroy())
+      .start();
+  }
+}
+
+/** 绳子拴在牛身上的点（牛节点自己的坐标：身子中间、背的高度） */
+const TETHER_AT = new Vec3(0, 0.42, 0.1);
 
 /** 笼子（围栏）：5×5 一圈矮栏杆，前边挂一块牌子写着还差几只；到 0 四边往外倒下、整个消失（模型 pen_wood / pen_hedge） */
 export class Pen {

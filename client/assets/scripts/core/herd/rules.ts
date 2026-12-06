@@ -19,9 +19,10 @@ export const CALF = 1;
 
 /**
  * 特殊的牛（身上挂的东西，docs/01 第 1 节「特殊的牛」）。n 是它的数：
- * LOCK 还要放走几只别的才开锁；ROPE 还剩几圈绳子；SCISSORS 不用 n；BOMB 还经得起几次碰撞（到 0 炸了，这一局输）
+ * LOCK 还要放走几只别的才开锁；ROPE 还剩几圈绳子；SCISSORS 不用 n；BOMB 还经得起几次碰撞（到 0 炸了，这一局输）；
+ * HOME 拴在木桩上（不用 n）：走不出去时撞一下就被绳子拉回原地；TIMER 背着计时炸弹，n 是还剩几秒（到 0 炸了，这一局输）
  */
-export const TAG = { NONE: 0, LOCK: 1, ROPE: 2, SCISSORS: 3, BOMB: 4 } as const;
+export const TAG = { NONE: 0, LOCK: 1, ROPE: 2, SCISSORS: 3, BOMB: 4, HOME: 5, TIMER: 6 } as const;
 
 /** 为什么点不动：锁着、拴着、关在笼子里（能动返回 null） */
 export type Held = 'lock' | 'rope' | 'cage';
@@ -100,10 +101,13 @@ export type GameEvent =
   | { type: 'count'; unit: number; n: number; by?: number }
   /** 笼子上的数变了，到 0 笼子打开 */
   | { type: 'cage'; cage: number; n: number }
-  /** 背炸弹的撞到第 0 次：炸了，这一局输 */
+  /** 背炸弹的撞到第 0 次、计时炸弹到 0 秒：炸了，这一局输 */
   | { type: 'boom'; unit: number }
-  /** 往前走 steps 格（可以是 0）后撞上 hit（hit 不小于动物只数时撞的是笼子：第 hit - 只数 个） */
-  | { type: 'bump'; unit: number; steps: number; hit: number }
+  /**
+   * 往前走 steps 格（可以是 0）后撞上 hit（hit 不小于动物只数时撞的是笼子：第 hit - 只数 个）。
+   * back：拴在木桩上的，撞完被绳子拉回原地（位置不变）
+   */
+  | { type: 'bump'; unit: number; steps: number; hit: number; back?: boolean }
   | { type: 'remove'; unit: number }
   | { type: 'flip'; units: number[] }
   | { type: 'win' }
@@ -130,6 +134,8 @@ export class GameState {
   exits = 0;
   /** 开局时各只的数（复活时炸弹补回这么多） */
   start: number[] = [];
+  /** 计时炸弹：不到一秒的零头（elapse 攒够一秒扣一次） */
+  clock = 0;
 
   static from(lv: HerdLevel): GameState {
     const s = new GameState();
@@ -162,6 +168,7 @@ export class GameState {
     s.bumps = this.bumps;
     s.exits = this.exits;
     s.start = this.start;
+    s.clock = this.clock;
     return s;
   }
 
@@ -252,9 +259,10 @@ function refresh(s: GameState): GameEvent[] {
   return [{ type: 'stuck' }];
 }
 
+/** 点它局面会变：走得出去，或者能往前挪（拴在木桩上的挪了也被拉回来，只算走得出去） */
 function movable(s: GameState, i: number): boolean {
   const r = reach(s, i);
-  return r.out || r.steps > 0;
+  return r.out || (r.steps > 0 && s.units[i]!.tag !== TAG.HOME);
 }
 
 /** 第 i 只离场：锁上的数都减 1；它背着剪刀的话，每头拴着的牛剪断一圈。返回数变了的事件 */
@@ -328,15 +336,16 @@ function collide(s: GameState, i: number, hit: number): GameEvent[] {
   return ev;
 }
 
-/** 看广告复活：炸了的炸弹补回开局的数，接着玩 */
+/** 看广告复活：炸了的炸弹补回开局的数，计时炸弹的时间都回满，接着玩 */
 export function revive(s: GameState): GameEvent[] {
   if (s.status !== Status.LOST) return [];
   const ev: GameEvent[] = [];
   s.units.forEach((u, k) => {
-    if (!u || u.tag !== TAG.BOMB || (u.n ?? 0) > 0) return;
+    if (!u || !((u.tag === TAG.BOMB && (u.n ?? 0) <= 0) || u.tag === TAG.TIMER)) return;
     u.n = s.start[k];
     ev.push({ type: 'count', unit: k, n: u.n });
   });
+  s.clock = 0;
   s.status = Status.PLAYING;
   return [...ev, ...refresh(s)];
 }
@@ -360,6 +369,12 @@ export function tap(s: GameState, i: number): GameEvent[] {
     s.exits++;
     return [{ type: 'exit', unit: i, steps: r.steps }, ...counts, ...settle(s)];
   }
+  if (u.tag === TAG.HOME) {
+    // 拴在木桩上：走到撞上，被绳子拉回原地，位置不变（参考游戏 BackHomeStrategy）
+    s.bumps++;
+    const bang = collide(s, i, r.hit);
+    return [{ type: 'bump', unit: i, steps: r.steps, hit: r.hit, back: true }, ...bang, ...(s.status === Status.LOST ? [] : settle(s))];
+  }
   if (r.steps > 0) {
     s.paint(i, 0);
     u.x += DX[u.dir] * r.steps;
@@ -370,6 +385,30 @@ export function tap(s: GameState, i: number): GameEvent[] {
   const bang = collide(s, i, r.hit);
   if (s.status === Status.LOST) return [{ type: 'bump', unit: i, steps: r.steps, hit: r.hit }, ...bang];
   return [{ type: 'bump', unit: i, steps: r.steps, hit: r.hit }, ...bang, ...settle(s)];
+}
+
+/**
+ * 计时炸弹走秒（时间由调用方传入：局内暂停、弹窗、还没动第一下的时候不传）。
+ * 每攒够一秒，场上每个计时炸弹减 1；有一个到 0 就炸了，这一局输（参考游戏 setTimePig：第一下动了才开始走）
+ */
+export function elapse(s: GameState, sec: number): GameEvent[] {
+  if (over(s) || sec <= 0 || (s.exits === 0 && s.bumps === 0 && s.left === s.units.length)) return [];
+  if (!s.units.some((u) => u?.tag === TAG.TIMER)) return [];
+  s.clock += sec;
+  const ev: GameEvent[] = [];
+  while (s.clock >= 1 && s.status !== Status.LOST) {
+    s.clock -= 1;
+    s.units.forEach((u, k) => {
+      if (!u || u.tag !== TAG.TIMER || !u.n || u.n <= 0) return;
+      u.n--;
+      ev.push({ type: 'count', unit: k, n: u.n });
+      if (u.n === 0 && s.status !== Status.LOST) {
+        s.status = Status.LOST;
+        ev.push({ type: 'boom', unit: k });
+      }
+    });
+  }
+  return ev;
 }
 
 /** 道具「移除」：直接拿走一只 */
