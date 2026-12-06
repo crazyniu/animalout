@@ -37,12 +37,12 @@ export class HerdHomePage extends Page {
     onTap(mascot, () => fx.punch(mascot, 1.06, 0.2), { sound: 'moo', press: 0 });
 
     // 左上金币
-    const pill = darkPill(root, 170, 56, 'coins');
-    at(pill, Screen.left + 130, Screen.top - 64);
-    const coin = img(root, 'herd2/coin', 68, 68, 'coin');
-    at(coin, Screen.left + 50, Screen.top - 64);
-    this.coins = label(pill, '', 36, K.olive);
-    at(this.coins.node, 18, 1);
+    const pill = darkPill(root, 186, 62, 'coins');
+    at(pill, Screen.left + 136, Screen.top - 66);
+    const coin = img(root, 'herd2/coin', 76, 76, 'coin');
+    at(coin, Screen.left + 52, Screen.top - 66);
+    this.coins = label(pill, '', 40, K.olive);
+    at(this.coins.node, 20, 1);
 
     // 右上设置
     const set = img(root, 'herd2/btn_settings', 90, 90, 'settings');
@@ -51,24 +51,24 @@ export class HerdHomePage extends Page {
 
     // 两边的圆键：签到、礼包、集市、皮肤（这几样还没做，先提示「敬请期待」）
     const side = (path: string, x: number, y: number): void => {
-      const b = img(root, path, 120, 122, path);
+      const b = img(root, path, 140, 142, path);
       at(b, x, y);
       onTap(b, () => ui.toast(tr('HERD_SOON')));
     };
-    side('herd2/btn_icon_calendar', Screen.left + 86, 20);
-    side('herd2/btn_icon_gift', Screen.left + 86, -130);
-    side('herd2/btn_icon_shop', Screen.right - 86, 20);
-    side('herd2/btn_icon_brush', Screen.right - 86, -130);
+    side('herd2/btn_icon_calendar', Screen.left + 94, 30);
+    side('herd2/btn_icon_gift', Screen.left + 94, -140);
+    side('herd2/btn_icon_shop', Screen.right - 94, 30);
+    side('herd2/btn_icon_brush', Screen.right - 94, -140);
 
     // 开始键：绿色大键，键上写「开始」，下面写关号
     // 开始键：绿色大胶囊（home.jpg 量的：480 × 150），下面白字写关号
-    const btn = bigButton(root, 480, 150, 'green', 'play');
-    at(btn, 0, Screen.bottom + 250);
-    buttonContent(btn, 480, 150, 'green', tr('HERD_PLAY'), null, tallScript() ? 70 : 104);
+    const btn = bigButton(root, 500, 162, 'green', 'play');
+    at(btn, 0, Screen.bottom + 262);
+    buttonContent(btn, 500, 162, 'green', tr('HERD_PLAY'), null, tallScript() ? 76 : 116);
     fx.breathe(btn, 0.04, 1.4);
     onTap(btn, () => ui.go('game', { level: App.save.data.level }));
-    this.play = label(root, '', 40, K.greenDark);
-    at(this.play.node, 0, Screen.bottom + 120);
+    this.play = label(root, '', 46, K.greenDark);
+    at(this.play.node, 0, Screen.bottom + 118);
   }
 
   override show(): void {
@@ -103,9 +103,9 @@ export class HerdHomePage extends Page {
     const p = panel(o, 546, 470);
     at(p, 0, 40);
     fx.popIn(p, 0, 0.25);
-    const rib = img(p, 'herd2/ribbon_green', 450, 122, 'ribbon');
-    at(rib, 0, 240);
-    at(capsTitle(rib, tr('HERD_SETTINGS'), 56, 'green', 380).node, 0, 14);
+    const rib = img(p, 'herd2/ribbon_green', 510, 138, 'ribbon');
+    at(rib, 0, 244);
+    at(capsTitle(rib, tr('HERD_SETTINGS'), 64, 'green', 380).node, 0, 16);
     // 隐藏入口（只有测试包有，devtools/testMode.ts）：标题 10 秒内连点 10 下开关测试模式；开着时下面出 1–5 关的跳关键
     if (TestMode.available()) {
       onTap(

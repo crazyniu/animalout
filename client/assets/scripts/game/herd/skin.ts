@@ -96,10 +96,10 @@ export function tallScript(): boolean {
   return /^(zh|ja|ko|th|ar|hi|bn)/.test(language());
 }
 
-export function buttonContent(b: Node, w: number, h: number, tone: Tone, s: string, icon: string | null, size = Math.round(h * (tallScript() ? 0.46 : 0.6))): Label | null {
+export function buttonContent(b: Node, w: number, h: number, tone: Tone, s: string, icon: string | null, size = Math.round(h * (tallScript() ? 0.48 : 0.66))): Label | null {
   const depth = TONE[tone].depth;
   if (!s) {
-    if (icon) iconShadowed(b, icon, h * 0.56, depth, 0, 2);
+    if (icon) iconShadowed(b, icon, h * 0.6, depth, 0, 2);
     return null;
   }
   const l = capsLabel(b, s, size, depth);
@@ -108,7 +108,7 @@ export function buttonContent(b: Node, w: number, h: number, tone: Tone, s: stri
     at(l.node, 0, 2);
     return l;
   }
-  const isz = h * 0.56;
+  const isz = h * 0.62;
   const gap = h * 0.2;
   const room = w - isz - gap - h * 0.6;
   if (textWidth(l) > room) fit(l, room);
@@ -123,18 +123,19 @@ export function buttonContent(b: Node, w: number, h: number, tone: Tone, s: stri
 export function iconShadowed(parent: Node, icon: string, s: number, depth: Color, x: number, y: number): Node {
   const g = box('icon', parent);
   at(g, x, y);
-  const sh = img(g, icon, s, s, 'shadow');
+  // 按高度给大小，宽度按图的比例（图标不都是方的，硬塞成方的会压扁）
+  const sh = img(g, icon, undefined, s, 'shadow');
   at(sh, 0, -Math.max(2, s * 0.06));
   const sp = sh.getComponent(Sprite);
   if (sp) sp.color = new Color(depth.r, depth.g, depth.b, 200);
-  img(g, icon, s, s, 'face');
+  img(g, icon, undefined, s, 'face');
   return g;
 }
 
 /** 圆形的图标键（音效、音乐） */
 export function circleKey(parent: Node, d: number, tone: Tone, icon: string, name = 'key'): Node {
   const b = bigButton(parent, d, d, tone, name);
-  iconShadowed(b, icon, d * 0.52, TONE[tone].depth, 0, 2);
+  iconShadowed(b, icon, d * 0.5, TONE[tone].depth, 0, 2);
   return b;
 }
 
@@ -203,7 +204,7 @@ export function toggle(parent: Node, on: boolean, onText: string, offText: strin
   const offSpec: ChipSpec = { r: h / 2, top: c('c4c8bc'), bottom: c('a8ada0'), rim: c('dcdfd6'), rimW: 3, lip: 6, lipTop: c('8c9284'), lipBottom: c('767c6e'), shadow: 0.25, shadowY: 3 };
   const n = chip(parent, w, h, on ? onSpec : offSpec, 'toggle');
   const knob = chip(n, 46, 46, { r: 23, top: c('ffffff'), bottom: c('f2f0e6'), lip: 3, lipTop: c('c8ccbc'), shadow: 0.25, shadowY: 2 }, 'knob');
-  const l = capsLabel(n, '', 32, t.depth);
+  const l = capsLabel(n, '', 36, t.depth);
   let state = on;
   const draw = (): void => {
     setChip(n, state ? onSpec : offSpec);

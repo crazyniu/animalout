@@ -593,9 +593,9 @@ export class HerdPage extends Page {
     const p = panel(o, 546, 790);
     at(p, 0, 0);
     fx.popIn(p, 0, 0.25);
-    const rib = img(p, 'herd2/ribbon_green', 450, 122, 'ribbon');
-    at(rib, 0, 400);
-    at(capsTitle(rib, tr('HERD_PAUSED'), 60, 'green').node, 0, 14);
+    const rib = img(p, 'herd2/ribbon_green', 510, 138, 'ribbon');
+    at(rib, 0, 404);
+    at(capsTitle(rib, tr('HERD_PAUSED'), 72, 'green', 380).node, 0, 16);
     at(closeKey(p, 78, () => this.closeOverlay()), 256, 392);
 
     const set = App.save.data.settings;
