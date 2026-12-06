@@ -1,6 +1,6 @@
 // 主页和过关页的 3D 吉祥物（resources/models/mascot_cow.glb；节点和用法见 art/approved/models/README.md）。
 // 单独一台相机把它画进一张 RenderTexture，再当一张图放进界面：和按钮、飘带一样按界面的先后叠放，不用管 3D 相机的顺序。
-// home：身子侧 45°、头转回来看着玩家（照 home.jpg 和模型的 3/4 定妆图），呼吸、甩尾，隔几秒随机跳一下、歪头、扭一扭、扇耳朵、朝玩家挥手；点它跳起来转一圈、哞一声。
+// home：身子侧着、头转回来看着玩家（照 home.jpg 和模型的 3/4 定妆图），呼吸、甩尾，隔几秒随机跳一下、歪头、扭一扭、扇耳朵、朝玩家挥手；点它跳起来转一圈、哞一声。
 // cheer：过关时后腿站起来，两只前腿举高轮流挥，一蹦一蹦（照 win.jpg）。
 // 模型没读到就换回原来的平面图（herd2/mascot_home、herd2/mascot_cheer）。
 import {
@@ -40,10 +40,10 @@ const LAYER = Layers.Enum.UI_3D;
 
 /**
  * 画面取景（世界单位，模型高约 1.6）：看向的点、竖直方向看多高、相机抬高的角度、整只的朝向。
- * 主页照模型的 3/4 定妆图（art/approved/models/previews/mascot_34.png）：身子侧 45°，头转回来看着玩家、微微歪着
+ * 主页照 home.jpg 和模型的 3/4 定妆图（art/approved/models/previews/mascot_34.png）：身子侧着（60°），头转回来看着玩家、微微歪着
  */
 const FRAME: Record<MascotMode, { target: Vec3; height: number; pitch: number; yaw: number; fov: number }> = {
-  home: { target: new Vec3(0, 1.0, 0), height: 2.72, pitch: 10, yaw: -45, fov: 20 },
+  home: { target: new Vec3(0, 1.0, 0), height: 2.72, pitch: 6, yaw: -60, fov: 20 },
   cheer: { target: new Vec3(0, 1.0, 0), height: 2.7, pitch: 8, yaw: -14, fov: 20 },
 };
 
@@ -342,7 +342,7 @@ class MascotView extends Component {
     // 头一直转回来看着玩家、往一边歪一点，下巴微抬；呼吸时头跟着轻轻点（不乱晃，乱晃显得傻）
     const b = Math.sin((TAU * t) / 2.6);
     p.squash = 1 + 0.012 * b;
-    p.headY = 22;
+    p.headY = 30;
     p.headZ = -6;
     p.headX = -4 + 1.5 * b;
     p.tailY = 18 * Math.sin(t * 2.6);
@@ -444,9 +444,10 @@ class MascotView extends Component {
     p.headX = 40 * up + 4 * Math.sin(TAU * ph);
     p.headZ = 9 * Math.sin(t * 2.2);
     // 前腿举高，两只错开半拍挥
-    p.fl = -120 * up + 20 * Math.sin(TAU * ph) * up;
-    p.fr = -120 * up + 20 * Math.sin(TAU * ph + Math.PI) * up;
-    p.spreadL = p.spreadR = (26 + 8 * Math.sin(TAU * ph)) * up;
+    p.fl = -124 * up + 18 * Math.sin(TAU * ph) * up;
+    p.fr = -124 * up + 18 * Math.sin(TAU * ph + Math.PI) * up;
+    // 往外张开，举在头的两边（「好耶」），不贴着脸
+    p.spreadL = p.spreadR = (44 + 10 * Math.sin(TAU * ph)) * up;
     // 一蹦一蹦
     if (r >= 1) {
       p.y = 0.14 * Math.sin(Math.PI * ph);
