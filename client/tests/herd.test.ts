@@ -156,6 +156,35 @@ describe('关卡', () => {
       }
     }
   });
+
+  it('spread 摆得匀：同样的只数，身子两边紧挨着别的牛的少；小牛的比例不跟着变多', () => {
+    /** 每只牛的两条长边外面挨着几格别的牛，全场加起来 */
+    const sideBySide = (lv: { w: number; h: number; units: { x: number; y: number; w: number; h: number }[] }): number => {
+      const grid = new Uint8Array(lv.w * lv.h);
+      for (const u of lv.units) for (let y = u.y; y < u.y + u.h; y++) for (let x = u.x; x < u.x + u.w; x++) grid[y * lv.w + x] = 1;
+      const occ = (x: number, y: number): number => (x < 0 || y < 0 || x >= lv.w || y >= lv.h ? 0 : grid[y * lv.w + x]);
+      let n = 0;
+      for (const u of lv.units) {
+        if (u.h > u.w) for (let y = u.y; y < u.y + u.h; y++) n += occ(u.x - 1, y) + occ(u.x + u.w, y);
+        else if (u.w > u.h) for (let x = u.x; x < u.x + u.w; x++) n += occ(x, u.y - 1) + occ(x, u.y + u.h);
+      }
+      return n;
+    };
+    const base: GenParams = { w: 12, h: 19, padX: 0, padY: 0, count: 76, mix: [7, 1, 0, 0], skins: [1] };
+    let loose = 0;
+    let even = 0;
+    let calves = 0;
+    for (const seed of [3, 5, 11]) {
+      const a = generate(base, 1, seed)!;
+      const b = generate({ ...base, spread: 12 }, 1, seed)!;
+      assert.equal(b.units.length, 76);
+      loose += sideBySide(a);
+      even += sideBySide(b);
+      calves += b.units.filter((u) => u.kind === 1).length;
+    }
+    assert.ok(even < loose * 0.8, `匀着摆 ${even}，随手摆 ${loose}`);
+    assert.ok(calves <= 76 * 3 * 0.2, `小牛 ${calves}`);
+  });
 });
 
 describe('局内环境声', () => {

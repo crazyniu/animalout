@@ -17,6 +17,11 @@ export interface GenParams {
   mix: readonly number[];
   /** 各花色的比重 */
   skins: readonly number[];
+  /**
+   * 摆每一只时试几个位置、挑四周最空的那个（不写或 1 = 随手摆）。
+   * 数越大牛和牛之间的空隙越匀：同样的只数，少一些肩并肩挤成一片的，每一只都看得清
+   */
+  spread?: number;
 }
 
 export interface Measure {
@@ -83,6 +88,45 @@ class Layout {
     this.units.splice(i, 1);
   }
 
+  /** 这只四周挨着几格别的牛（顺着身子的两条长边挨着的算两份）：挑位置时取最小的 */
+  contact(u: Unit): number {
+    const p = this.p;
+    const occ = (x: number, y: number): number => (x < 0 || y < 0 || x >= p.w || y >= p.h ? 0 : this.grid[y * p.w + x]);
+    let n = 0;
+    for (let x = u.x; x < u.x + u.w; x++) n += (occ(x, u.y - 1) + occ(x, u.y + u.h)) * (u.w > u.h ? 2 : 1);
+    for (let y = u.y; y < u.y + u.h; y++) n += (occ(u.x - 1, y) + occ(u.x + u.w, y)) * (u.h > u.w ? 2 : 1);
+    return n;
+  }
+
+  /**
+   * 摆一只：随机试 tries 个位置，挑四周最空的（一个都放不下返回 false）。
+   * 体型先抽好再找位置：要是每个位置各抽各的，占地小的四周总是更空，挑出来的会全是小牛
+   */
+  placeSpread(rng: Rng, cells: readonly number[], tries: number): boolean {
+    const p = this.p;
+    const kind = weighted(rng, p.mix);
+    let best: Unit | null = null;
+    let least = 0;
+    for (let t = 0; t < tries; t++) {
+      const c = rng.pick(cells);
+      const x = c % p.w;
+      const y = Math.floor(c / p.w);
+      const dir = rng.rangeI(0, 3) as Dir;
+      const u: Unit = { x, y, ...footprint(kind, dir), dir, kind, skin: 0 };
+      if (!this.fits(u)) continue;
+      const n = this.contact(u);
+      if (!best || n < least) {
+        best = u;
+        least = n;
+      }
+      if (n === 0) break;
+    }
+    if (!best) return false;
+    best.skin = weighted(rng, p.skins);
+    this.add(best);
+    return true;
+  }
+
   /** 在 (x, y) 试着摆一只：体型按比重抽，朝向随机 */
   tryPlace(rng: Rng, x: number, y: number): boolean {
     const kind = weighted(rng, this.p.mix);
@@ -113,11 +157,18 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
   const lay = new Layout(p);
   const cells: number[] = [];
   for (let y = p.padY; y < p.h - p.padY; y++) for (let x = p.padX; x < p.w - p.padX; x++) cells.push(y * p.w + x);
-  // 先随机撒，撒不满再逐格补
-  for (let t = 0; t < p.count * 30 && lay.units.length < p.count; t++) {
+  const spread = Math.max(1, p.spread ?? 1);
+  /** 随机找个地方摆一只 */
+  const scatter = (): void => {
+    if (spread > 1) {
+      lay.placeSpread(rng, cells, spread);
+      return;
+    }
     const c = rng.pick(cells);
     lay.tryPlace(rng, c % p.w, Math.floor(c / p.w));
-  }
+  };
+  // 先随机撒，撒不满再逐格补
+  for (let t = 0; t < p.count * 30 && lay.units.length < p.count; t++) scatter();
   rng.shuffle(cells);
   for (const c of cells) {
     if (lay.units.length >= p.count) break;
@@ -142,10 +193,7 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
     const i = rng.pick(fix);
     if (rng.randf() < 0.7 && lay.flip(i)) continue;
     lay.removeAt(i);
-    for (let t = 0; t < 200 && lay.units.length < p.count; t++) {
-      const c = rng.pick(cells);
-      lay.tryPlace(rng, c % p.w, Math.floor(c / p.w));
-    }
+    for (let t = 0; t < 200 && lay.units.length < p.count; t++) scatter();
     if (lay.units.length < p.count) return null;
   }
   return null;
