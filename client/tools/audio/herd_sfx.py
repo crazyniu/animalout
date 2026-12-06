@@ -7,6 +7,7 @@
   hoof       跑起来的一串蹄声（点了一只、它动起来的时候）
   door_open  开局棚门打开：木门轴吱一声，末尾门板轻轻靠到墙上
   door_shut  最后一只进棚、门关上：木门板合上的闷响加门闩咔哒一下
+  snip       剪刀剪断一圈绳子：两片刃擦过的「嚓」加合上的一声金属脆响
 """
 import wave
 from pathlib import Path
@@ -126,6 +127,23 @@ def main() -> None:
     click = np.random.default_rng(34).standard_normal(int(SR * 0.025)) * np.exp(-np.arange(int(SR * 0.025)) / SR * 260)
     put(y, resonate(click, 2600, 900) * 0.5, 0.11)
     save('door_shut', y, 0.75)
+    # 剪刀：一段往上扫的金属摩擦（带通噪声、中心频率从 3k 扫到 6k），收尾一声高的「叮」
+    rng = np.random.default_rng(41)
+    n = int(SR * 0.11)
+    t = np.arange(n) / SR
+    rub = rng.standard_normal(n) * np.minimum(1, t / 0.015) * np.exp(-t * 18)
+    swept = np.zeros(n)
+    for k in range(4):
+        a, b = k * n // 4, (k + 1) * n // 4
+        swept[a:b] = resonate(rub[a:b], 3000 + k * 1000, 1400)[: b - a]
+    y = np.zeros(int(SR * 0.3))
+    put(y, swept * 0.7, 0)
+    m = int(SR * 0.16)
+    tt = np.arange(m) / SR
+    ping = (np.sin(2 * np.pi * 4200 * tt) + 0.5 * np.sin(2 * np.pi * 6300 * tt)) * np.exp(-tt * 38)
+    put(y, ping * 0.45, 0.095)
+    put(y, knock(900, 0.05, 42) * 0.5, 0.095)
+    save('snip', y, 0.7)
 
 
 if __name__ == '__main__':

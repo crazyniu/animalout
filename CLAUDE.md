@@ -3,7 +3,7 @@
 > - 游戏名：Animal Out（商店全名 Animal Out: Jam Puzzle），包名 `dabudian.top.animalout`
 > - 代号：`animalout`
 > - 一句话玩法：俯视牧场里挤着一群朝向不同的牛，点一只它就沿朝向直走，前面没东西挡就走出场地、沿环道回牛棚，有东西挡就走到撞上为止停在那里；全部放走过关。
-> - 玩法照 Sheep Master 做，方向和依据见 `docs/13-参考游戏分析.md`；规则在 `client/assets/scripts/core/herd/`，关卡 `./run.sh level-gen` 生成（先只做前 5 关）。
+> - 玩法照 Sheep Master 做，方向和依据见 `docs/13-参考游戏分析.md`；规则在 `client/assets/scripts/core/herd/`，关卡 `./run.sh level-gen` 生成（分批做到 200 关，现在做到第 70 关）。
 > - **界面不用底座的版式**（用户 2026-12-06 定）：下面硬性约束 11 和 `docs/09` 的版式对这款游戏不适用，版式按参考游戏的路子重新做，画面自己画。**部件用底座的**（同一天晚些时候定）：按钮、信息条、暂停、设置、购买等弹窗一律用 `ui/kit.ts`、`ui/popups.ts` 的样子（`docs/09` 第 2–4 节），不另画一套；见 `docs/01` 第 3 节、`docs/03` 第 2 节「界面」。
 > - 底座的开工步骤见 `docs/00-新游戏开工清单.md`，踩过的坑见 `docs/12-常见问题.md`。
 

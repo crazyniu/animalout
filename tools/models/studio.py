@@ -8,10 +8,10 @@ from geometry import empty
 
 
 class Library:
-    def __init__(self):
+    def __init__(self, names=ASSETS):
         self.collections = {}
         self.points = {}
-        for name in ASSETS:
+        for name in names:
             before = set(bpy.data.objects)
             bpy.ops.import_scene.gltf(filepath=str(MODELS/(name+".glb")))
             bpy.context.view_layer.update()
