@@ -72,6 +72,8 @@ export class HerdPage extends Page {
   private comboNode: Node | null = null;
   private comboLabel: Label | null = null;
   private comboBar: Node | null = null;
+  /** 连击全屏庆祝那一层（新的一击来了把上一层换掉） */
+  private comboFx: Node | null = null;
   private coinLabel!: Label;
   private coinIcon!: Node;
   private banner: Node | null = null;
@@ -430,6 +432,78 @@ export class HerdPage extends Page {
     fx.punch(this.comboLabel!.node, 1.15, 0.12);
     this.comboBar!.setScale(1, 1, 1);
     this.comboBar!.setPosition(0, 0, 0);
+    this.comboBurst();
+  }
+
+  /**
+   * 连击的全屏庆祝（只有表现，金币照旧一只一个）：屏幕四边一圈暖光亮一下、全屏微微一闪，
+   * 中间偏上大字「COMBO ×N」砸出来，背后放射光和一圈光环、一圈星星，连得多两边再喷彩纸；
+   * 越连颜色越热（黄 → 橙 → 粉 → 紫）、动静越大，声音沿音阶一级级往上走
+   */
+  private comboBurst(): void {
+    const n = this.combo;
+    const stage = this.stage;
+    if (n < 2 || !stage) return;
+    const tier = n >= 10 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0;
+    const HOT = [new Color(255, 214, 64, 255), new Color(255, 150, 40, 255), new Color(255, 92, 130, 255), new Color(186, 110, 255, 255)];
+    const DEEP = [new Color(170, 92, 0, 255), new Color(160, 60, 0, 255), new Color(150, 20, 70, 255), new Color(80, 30, 150, 255)];
+    const hot = HOT[tier];
+    sfx('hit', n - 2);
+    if (n === 3 || n === 6 || n === 10 || n === 15) {
+      sfx('tier', Math.min(4, tier + 1));
+      buzz('medium');
+    } else buzz('light');
+
+    if (this.comboFx?.isValid) this.comboFx.destroy();
+    const layer = box('comboFx', stage);
+    this.comboFx = layer;
+    const W = Screen.right - Screen.left + 40;
+    const H = Screen.top - Screen.bottom + 40;
+    // 四边的暖光：几层叠起来的半透明条，越靠边越亮
+    const glow = box('glow', layer);
+    const op = opacity(glow);
+    for (let k = 1; k <= 5; k++) {
+      const t = 18 * k;
+      const col = new Color(hot.r, hot.g, hot.b, 34 + tier * 6);
+      at(tint(glow, W, t, col), 0, H / 2 - t / 2);
+      at(tint(glow, W, t, col), 0, -H / 2 + t / 2);
+      at(tint(glow, t, H, col), -W / 2 + t / 2, 0);
+      at(tint(glow, t, H, col), W / 2 - t / 2, 0);
+    }
+    op.opacity = 0;
+    tween(op).to(0.08, { opacity: 255 }).delay(0.12).to(0.45, { opacity: 0 }, { easing: 'quadIn' }).start();
+    fx.flash(layer, W, H, 26 + tier * 14, hot);
+
+    const y = Screen.top * 0.32;
+    fx.rayBurst(layer, 0, y, 560 + tier * 90, hot, 0.65, 190);
+    fx.ring(layer, 0, y, 90, 520 + tier * 60, hot, 0.5);
+    fx.sparkle(layer, 0, y, 10 + tier * 4, 230 + tier * 30, hot, 38);
+    if (tier >= 1) {
+      fx.cannon(layer, Screen.left + 20, Screen.bottom + 260, 68, 10 + tier * 8, 1000 + tier * 150, 40);
+      fx.cannon(layer, Screen.right - 20, Screen.bottom + 260, 112, 10 + tier * 8, 1000 + tier * 150, 40);
+    }
+
+    // 大字：COMBO 在上、×N 在下，斜着砸进来、回正、停一下往上飘走
+    const word = box('word', layer);
+    at(word, 0, y);
+    const top = heroLabel(word, tr('HERD_COMBO'), 64, DEEP[tier], new Color(DEEP[tier].r * 0.6, DEEP[tier].g * 0.6, DEEP[tier].b * 0.6, 230));
+    at(top.node, 0, 58);
+    const big = heroLabel(word, `×${n}`, 132 + tier * 12, DEEP[tier], new Color(DEEP[tier].r * 0.6, DEEP[tier].g * 0.6, DEEP[tier].b * 0.6, 230));
+    big.color = new Color(255, 250, 225, 255);
+    at(big.node, 0, -46);
+    word.setScale(0.2, 0.2, 1);
+    word.angle = -10;
+    const wop = opacity(word);
+    tween(word)
+      .to(0.13, { scale: new Vec3(1.28, 1.28, 1), angle: 3 }, { easing: 'quadOut' })
+      .to(0.12, { scale: new Vec3(1, 1, 1), angle: 0 }, { easing: 'backOut' })
+      .delay(0.42)
+      .to(0.32, { position: new Vec3(0, y + 80, 0), scale: new Vec3(0.9, 0.9, 1) }, { easing: 'quadIn' })
+      .start();
+    tween(wop).delay(0.67).to(0.32, { opacity: 0 }).call(() => {
+      if (this.comboFx === layer) this.comboFx = null;
+      if (layer.isValid) layer.destroy();
+    }).start();
   }
 
   private tickCombo(dt: number): void {
