@@ -7,12 +7,11 @@
 - 界面点击 tap、底栏切页 tab、开关 toggle_on / toggle_off：都出自 click（一声很短的上扬音），只是音高不同
 - 进暂存槽 buffer、落地 land、撤销 undo、提示 hint：原样
 
-背景音乐：加 --bgm 时另外写出 bgm.wav，再跑 ./run.sh art-compress 转成进包的 bgm.mp3（转完 wav 会删掉）。
+背景音乐不在这里：是一首现成的 CC0 曲子，见 bgm.py。
 
-用法：python3 client/tools/audio/prepare.py [--bgm]
+用法：python3 client/tools/audio/prepare.py
 依赖：numpy
 """
-import sys
 import wave
 from pathlib import Path
 
@@ -84,8 +83,6 @@ def main() -> None:
     write('toggle_off', join([pitch(click, 1.2), pitch(click, 0.9)], 0.07))
     for name in ('buffer', 'land', 'undo', 'hint'):
         write(name, read(name))
-    if '--bgm' in sys.argv:
-        write('bgm', read('bgm'))
     print(f'✓ {n + 8} 个音效 → {OUT}')
 
 

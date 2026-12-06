@@ -31,7 +31,10 @@ import {
   utils,
   view,
 } from 'cc';
-import { Dir, DX, DY, GameEvent, GameState, HerdLevel } from '../../core/herd/rules';
+import { Dir, DX, DY, GameEvent, GameState, HerdLevel, route, TAG } from '../../core/herd/rules';
+import { sfx } from '../../services/audio';
+import { Gear, GearKit, Lasso, Pen, Tether, Tractor, flyScissors } from './gear3d';
+import * as Pool from './pool3d';
 import { Rng } from '../../core/rng/rng';
 
 /** 环道宽（格） */
@@ -43,6 +46,8 @@ const PAD_R = 1.0;
  *  并排的两只之间留一条看得见草地的缝。不能只压宽度：那样牛细长细长的，不胖了（用户 2026-12-06）。
  *  不挤靠的是摆法（关卡生成时摆得匀，docs/13 第 5 节），不是把牛压瘦。小牛（1×1）同样缩 */
 const COW_SCALE = 0.84;
+/** 拖拉机开一格几秒 */
+const DRIVE_SEC = 0.35;
 /** 相机往下斜多少度（设计图是高机位俯视，近大远小不明显） */
 const TILT = 66;
 /** 竖直视角（小一点，透视不夸张；近处那条边没那么宽，场地能放大一点） */
@@ -78,7 +83,12 @@ const COL = {
   star: new Color(255, 214, 40, 255),
   dust: new Color(250, 240, 220, 255),
   smoke: new Color(252, 252, 255, 255),
+  // 拖拉机压出来的车辙：比场地的草深一点、偏一点土色
+  rut: new Color(122, 154, 52, 255),
 };
+
+/** 车辙：两道各多宽、离路线中线多远、在路线两头伸出格子中心多远、贴地多高（牛的影子在 0.045，车辙在它下面） */
+const RUT = { width: 0.12, gap: 0.22, end: 0.3, y: 0.04 };
 
 /** 飞起来的草叶的颜色（场地上草叶的那几种绿，tools/models/meadow_paint.py 的 PAD_BLADE、PAD_TIP 一路）：比场地底色浅的、深的各一半，哪一种格子上都看得见 */
 const BLADES = [new Color(226, 246, 140, 255), new Color(204, 236, 106, 255), new Color(104, 166, 38, 255), new Color(84, 150, 34, 255)];
@@ -119,6 +129,10 @@ interface View {
   node: Node;
   /** 模型（做颠、压扁、歪的那一层） */
   body: Node;
+  /** 模型本身（body 下面那个从 .glb 来的）：池子里拿的，这只不用了收回去（pool3d.ts）；顶替用的几何体牛是 null */
+  kit: Node | null;
+  /** 模型、影子已经收回池子：这只的头、身子、尾巴、影子都不能再碰（可能已经是下一只的了） */
+  freed: boolean;
   x: number;
   y: number;
   w: number;
@@ -150,6 +164,12 @@ interface View {
   /** 正在低头吃草，还要吃几秒（0 = 没在吃）；下一口草叶还有几秒 */
   graze: number;
   biteIn: number;
+  /** 特殊的牛身上挂的锁、绳子、剪刀（gear3d.ts），普通的是 null */
+  gear: Gear | null;
+  /** 拴在木桩上的：地上的木桩和绳子 */
+  tether: Tether | null;
+  /** 和另一只拴在一起的绳子（两只共用一根） */
+  link: Lasso | null;
 }
 
 interface Sway {
@@ -230,16 +250,32 @@ function blobMaterial(): Material {
   return blobMat;
 }
 
-function blob(parent: Node, w: number, l: number): Node {
+function makeBlob(): Node {
   const n = new Node('shadow');
   n.layer = Layers.Enum.DEFAULT;
-  parent.addChild(n);
-  n.setPosition(0, 0.045, 0);
-  n.setScale(w, 1, l);
   const mr = n.addComponent(MeshRenderer);
   mr.mesh = prim('plane', () => primitives.plane({ width: 1, length: 1, widthSegments: 1, lengthSegments: 1 }));
   mr.material = blobMaterial();
   mr.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF;
+  return n;
+}
+
+function blob(parent: Node, w: number, l: number): Node {
+  const n = makeBlob();
+  parent.addChild(n);
+  n.setPosition(0, 0.045, 0);
+  n.setScale(w, 1, l);
+  return n;
+}
+
+/** 牛脚下的影子：池子里拿（pool3d.ts），这只牛不用了收回去给下一只 */
+const SHADOW_KEY = 'shadow';
+function unitShadow(parent: Node, w: number, l: number): Node {
+  const n = Pool.take(SHADOW_KEY, makeBlob);
+  n.setParent(parent);
+  n.layer = Layers.Enum.DEFAULT;
+  n.setPosition(0, 0.045, 0);
+  n.setScale(w, 1, l);
   return n;
 }
 
@@ -270,6 +306,7 @@ const SPHERE = (): Mesh => prim('sphere', () => primitives.sphere(0.5, { segment
 const BOX = (): Mesh => prim('box', () => primitives.box({ width: 1, height: 1, length: 1 }));
 const CYL = (): Mesh => prim('cyl', () => primitives.cylinder(0.5, 0.5, 1, { radialSegments: 10 }));
 const CONE = (): Mesh => prim('cone', () => primitives.cone(0.5, 1, { radialSegments: 10 }));
+const TORUS = (): Mesh => prim('torus', () => primitives.torus(0.5, 0.08, { radialSegments: 24, tubularSegments: 8 }));
 
 /** 一块平铺的网格：quads 每个四个角（逆时针，从上往下看），各带颜色 */
 function flatMesh(quads: { p: number[]; c: Color }[], y: number): Mesh {
@@ -310,16 +347,22 @@ function setLayer(n: Node, castShadow: boolean): void {
 
 // ---------------------------------------------------------------- 模型
 
+// 模型、整景读过一次就记在这里，再要时当场给（Promise 已经有结果，await 不用等到下一帧）。
+// 引擎自己也缓存，但 resources.load 的回调哪怕资源早就在内存里也要等到下一帧才来：进关时每多等一帧，
+// 屏幕上就多一帧只有顶栏、没有牧场的空底色。读好了再进关（preloadWorld），切过去的那一帧场地就搭好了
+
 let modelCache: Map<string, Prefab> | null = null;
+let modelLoading: Promise<Map<string, Prefab>> | null = null;
 /**
  * 读 resources/models/ 下的全部模型，按 .glb 的文件名取（几个牛模型的根节点都叫 cow，不能按节点名）。
  * 读不到就是空的，用几何体顶上
  */
 export function loadModels(): Promise<Map<string, Prefab>> {
   if (modelCache) return Promise.resolve(modelCache);
+  if (modelLoading) return modelLoading;
   const infos = resources.getDirWithPath('models', Prefab);
   const m = new Map<string, Prefab>();
-  return Promise.all(
+  modelLoading = Promise.all(
     infos.map(
       (info) =>
         new Promise<void>((done) => {
@@ -332,19 +375,50 @@ export function loadModels(): Promise<Map<string, Prefab>> {
     ),
   ).then(() => {
     modelCache = m;
+    modelLoading = null;
     return m;
   });
+  return modelLoading;
 }
 
+/** 读过的整景，按「宽x高」记；没做这个尺寸的记 null。读失败的不记，下次再读 */
+const sceneCache = new Map<string, Prefab | null>();
+const sceneLoading = new Map<string, Promise<Prefab | null>>();
 /**
  * 这一关场地尺寸的整景（Blender 里搭好、光照烘进贴图的草地 + 场地 + 环道 + 农舍 + 四周景物，tools/models/scene_meadow.py）。
  * 没做这个尺寸的就返回 null，用代码现场搭的顶上
  */
 function loadScene(w: number, h: number): Promise<Prefab | null> {
-  const want = `scenes3d/meadow_${w}x${h}/`;
+  const key = `${w}x${h}`;
+  const hit = sceneCache.get(key);
+  if (hit !== undefined) return Promise.resolve(hit);
+  const going = sceneLoading.get(key);
+  if (going) return going;
+  const want = `scenes3d/meadow_${key}/`;
   const info = resources.getDirWithPath('scenes3d', Prefab).find((i) => `${i.path}/`.startsWith(want));
-  if (!info) return Promise.resolve(null);
-  return new Promise((resolve) => resources.load(info.path, Prefab, (err: Error | null, p: Prefab) => resolve(err ? null : p)));
+  if (!info) {
+    sceneCache.set(key, null);
+    return Promise.resolve(null);
+  }
+  const p = new Promise<Prefab | null>((resolve) =>
+    resources.load(info.path, Prefab, (err: Error | null, scene: Prefab) => {
+      sceneLoading.delete(key);
+      if (!err && scene) sceneCache.set(key, scene);
+      resolve(err ? null : scene);
+    }),
+  );
+  sceneLoading.set(key, p);
+  return p;
+}
+
+/** 进关前先把 w × h 的场地要用的读进来：牛和道具的模型、这个尺寸的整景 */
+export function preloadWorld(w: number, h: number): Promise<void> {
+  return Promise.all([loadModels(), loadScene(w, h)]).then(() => undefined);
+}
+
+/** w × h 的场地要用的都读好了：这时候进关，当场就能搭好 */
+export function worldLoaded(w: number, h: number): boolean {
+  return modelCache !== null && sceneCache.has(`${w}x${h}`);
 }
 
 function texOf(v: unknown): Texture2D | null {
@@ -389,6 +463,69 @@ function findNode(n: Node, name: string): Node | null {
 
 const COW_MODEL = ['cow_holstein', 'cow_black', 'cow_brown'];
 
+/**
+ * 各体型（rules.ts 的 SIZES 下标）的模型和跟身子大小走的那些数：普通牛 1×2、小牛 1×1、马 1×3、大公牛 2×3。
+ * 都是这只自己的坐标（头朝 -Z，单位格）：
+ * model 不写 = 普通牛按花色挑；shadow 影子宽、长；mouth 嘴在哪（吃草带起草叶）；hoof 后蹄左右、前后（跑起来带草叶、扬土）；
+ * nose 撞上时鼻尖在哪（冒星星）；dizzy 头上转星星的高度、前后；ring 掉头时地上那一圈多大，bits 带起几片草叶、散多远
+ */
+interface Body {
+  model?: string;
+  shadow: [number, number];
+  mouth: number;
+  hoof: [number, number];
+  nose: number;
+  dizzy: [number, number];
+  ring: number;
+  bits: [number, number];
+}
+const BODY: readonly Body[] = [
+  { shadow: [1.14, 1.9], mouth: -0.88, hoof: [0.22, 0.8], nose: 1, dizzy: [1.05, -0.6], ring: 0.85, bits: [10, 0.95] },
+  { model: 'calf', shadow: [1.08, 1.08], mouth: -0.5, hoof: [0.22, 0.35], nose: 0.5, dizzy: [1.05, -0.3], ring: 0.55, bits: [6, 0.6] },
+  { model: 'horse', shadow: [1.08, 2.8], mouth: -1.25, hoof: [0.22, 1.05], nose: 1.5, dizzy: [1.45, -0.95], ring: 1.1, bits: [12, 1.2] },
+  { model: 'bull', shadow: [2.05, 2.8], mouth: -1.2, hoof: [0.5, 0.95], nose: 1.5, dizzy: [1.5, -0.8], ring: 1.4, bits: [16, 1.5] },
+];
+const bodyOf = (kind: number): Body => BODY[kind] ?? BODY[0];
+/** 第 kind 种体型、第 skin 种花色用哪个模型 */
+const modelOf = (kind: number, skin: number): string => bodyOf(kind).model ?? COW_MODEL[skin % COW_MODEL.length];
+/** 牛的模型在池子里的名字 */
+const kitKey = (model: string): string => `cow:${model}`;
+
+/** 一群牛各要几个什么模型 */
+function kitNeeds(units: readonly { kind: number; skin: number }[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const u of units) {
+    const name = modelOf(u.kind, u.skin);
+    m.set(name, (m.get(name) ?? 0) + 1);
+  }
+  return m;
+}
+
+/**
+ * 这群牛要用的模型、影子，池子里够不够（在用的也算：换关时上一局的先收回来）。够的话摆牛不用新建，当场摆完；
+ * 不够的 warmUnits 在后台补
+ */
+export function unitsWarm(units: readonly { kind: number; skin: number }[]): boolean {
+  if (!modelCache) return false;
+  for (const [name, n] of kitNeeds(units)) if (modelCache.has(name) && !Pool.has(kitKey(name), n)) return false;
+  return Pool.has(SHADOW_KEY, units.length);
+}
+
+/** 这群牛要用的模型、影子不够的在后台补上（一帧建几个，画面不卡），补完了算好。模型要先读进来（preloadWorld） */
+export function warmUnits(units: readonly { kind: number; skin: number }[]): Promise<void> {
+  if (!modelCache) return Promise.resolve();
+  for (const [name, n] of kitNeeds(units)) {
+    const p = modelCache.get(name);
+    if (p) Pool.need(kitKey(name), () => instantiate(p), n);
+  }
+  Pool.need(SHADOW_KEY, makeBlob, units.length);
+  return Pool.settled();
+}
+
+/** 炸弹炸开的火球、烟 */
+const BOOM_FIRE = new Color(255, 150, 40, 255);
+const BOOM_SMOKE = new Color(128, 124, 132, 255);
+
 /** 顶替用的牛：胖身子、大头、粉鼻子，头朝 -Z */
 function placeholderCow(kind: number, skin: number): Node {
   const root = new Node('cow');
@@ -423,17 +560,40 @@ function placeholderCow(kind: number, skin: number): Node {
 
 // ---------------------------------------------------------------- 场景
 
+/**
+ * 上一局留在屏幕上的画面（只剩牧场和相机，牛、特效已经拿走）：接替的那一局搭好的同一帧才换掉。
+ * 换关、重试时新一局要读图、摆一百多只牛，得一两秒；不留着的话这一两秒屏幕上是一片空底色
+ */
+let lingering: World3D | null = null;
+/** 界面相机原来的优先级：第一局改之前记下，整个局内页走的时候还回去 */
+let uiCamPriority: number | null = null;
+/**
+ * 上一局用过的整景（只留最近的一个，收在池子那边、哪台相机都不画）：同样大的下一局拿来接着用。
+ * 整景一百多个节点，重新实例化一次真机上要 0.1 秒
+ */
+let sceneKept: { key: string; node: Node } | null = null;
+
 export class World3D {
   readonly root: Node;
   private camNode: Node;
   private cam: Camera;
   private uiCam: Camera | null = null;
-  private uiCamPriority = 0;
+  /** 搭好了、画面已经上屏 */
+  private shown = false;
+  /** 不玩了、只留着画面（retire） */
+  private retired = false;
+  /** 已经销毁 */
+  private dead = false;
   private units: Node;
   private fxRoot: Node;
   private views: View[] = [];
   private models = new Map<string, Prefab>();
   private house: Node | null = null;
+  /** 这一局用的整景和它的尺寸（「宽x高」）：这一局结束后交给同样大的下一局接着用 */
+  private sceneNode: Node | null = null;
+  private sceneKey = '';
+  /** 正在转门的缓动（转的是一个数，不是门的节点）：整景交出去之前停掉 */
+  private doorTurns: { v: number }[] = [];
   /** 农舍门口（世界坐标）、路分岔进门的那一点（在路中线上） */
   private door = new Vec3();
   private fork = new Vec3();
@@ -483,9 +643,11 @@ export class World3D {
     this.cam.visibility = Layers.Enum.DEFAULT;
     this.cam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
     this.cam.clearColor = COL.sky;
+    // 上一局的画面还留在屏幕上：这一局搭好之前先不画（build() 末尾换上）
+    if (lingering) this.cam.enabled = false;
     this.uiCam = scene.getChildByName('Canvas')?.getChildByName('UICamera')?.getComponent(Camera) ?? null;
     if (this.uiCam) {
-      this.uiCamPriority = this.uiCam.priority;
+      if (uiCamPriority === null) uiCamPriority = this.uiCam.priority;
       this.uiCam.priority = 100;
       this.uiCam.clearFlags = Camera.ClearFlag.DEPTH_ONLY;
     }
@@ -522,20 +684,107 @@ export class World3D {
     this.root.addComponent(Ticker).fn = (dt) => this.tick(dt);
   }
 
+  /** 整个局内页走了：连留着的上一局画面一起销毁，界面相机还原 */
   destroy(): void {
-    this.clearHint();
-    this.catcher.destroy();
-    this.root.destroy();
+    if (lingering && lingering !== this) lingering.kill();
+    lingering = null;
+    this.kill();
     if (this.uiCam?.isValid) {
       this.uiCam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
-      this.uiCam.priority = this.uiCamPriority;
+      if (uiCamPriority !== null) this.uiCam.priority = uiCamPriority;
     }
+    uiCamPriority = null;
   }
 
-  /** 读模型、搭场景、摆牛 */
+  /**
+   * 这一局不玩了，马上有下一局接替（换关、重试）：牛、特效、接手指的那一层马上拿走，牧场的画面留在屏幕上，
+   * 等接替的那一局搭好再换掉。还没搭好就被换掉的直接销毁（屏幕上留着的是更早那一局）
+   */
+  retire(): void {
+    if (this.dead || this.retired) return;
+    if (!this.shown) {
+      this.kill();
+      return;
+    }
+    this.retired = true;
+    this.clearHint();
+    if (this.catcher.isValid) this.catcher.destroy();
+    // 牛的模型、影子收回池子（接替的那一局马上要用），别的跟着销毁
+    for (const v of this.views) this.release(v);
+    this.units.destroy();
+    this.fxRoot.destroy();
+    // 放大、拖动过的收回来：和接替的那一局同一个机位，换的那一帧看不出来
+    this.zoom = 1;
+    this.pan.set(0, 0, 0);
+    this.place();
+    if (lingering && lingering !== this) lingering.kill();
+    lingering = this;
+  }
+
+  private kill(): void {
+    if (this.dead) return;
+    this.dead = true;
+    if (!this.retired) this.clearHint();
+    if (this.catcher.isValid) this.catcher.destroy();
+    for (const v of this.views) this.release(v);
+    // 整景没被接替的那一局拿走：收起来留着，下次同样大的场地接着用
+    const scene = this.yieldScene(this.sceneKey);
+    if (scene) {
+      if (sceneKept && sceneKept.node !== scene && sceneKept.node.isValid) sceneKept.node.destroy();
+      Pool.stash(scene);
+      sceneKept = { key: this.sceneKey, node: scene };
+    }
+    this.root.destroy();
+    if (lingering === this) lingering = null;
+  }
+
+  /**
+   * 把整景交出去（给接替的同样大的那一局，或者收起来留着）：门、被风吹歪的树、弹了一下的房子先摆回原样，
+   * 不然下一局以现在的样子为准，越用越歪。尺寸对不上、没有整景的返回 null
+   */
+  private yieldScene(key: string): Node | null {
+    const n = this.sceneNode;
+    if (!n?.isValid || this.sceneKey !== key) return null;
+    this.sceneNode = null;
+    for (const k of this.doorTurns) Tween.stopAllByTarget(k);
+    this.doorTurns = [];
+    for (const d of this.doors) if (d.node.isValid) d.node.setRotation(d.open);
+    for (const w of this.sway) if (w.node.isValid) w.node.setRotation(w.base);
+    if (this.house?.isValid) {
+      Tween.stopAllByTarget(this.house);
+      this.house.setScale(1, 1, 1);
+    }
+    this.doors = [];
+    this.sway = [];
+    this.house = null;
+    this.chimney = null;
+    return n;
+  }
+
+  /** 读模型、搭场景、摆牛（要用的还没读进来的先等读完；这中间上一局的牧场留在屏幕上） */
   async build(intro: boolean): Promise<void> {
     this.models = await loadModels();
+    if (this.dead) return;
     const scene = await loadScene(this.lv.w, this.lv.h);
+    // 读图的工夫已经被换掉了（连点重试、退回主页）：不搭了
+    if (this.dead) return;
+    this.assemble(scene, intro);
+  }
+
+  /**
+   * 要用的都读进来了（worldLoaded）就当场搭完，不等：调用方那一帧画面出来时牧场已经在了。没读好返回 false，改用 build()。
+   * 不能走 build()：await 后面的要等这一帧画完才接着跑（点按是在这一帧的更新里派发的），中间那一帧是空的
+   */
+  buildNow(intro: boolean): boolean {
+    const key = `${this.lv.w}x${this.lv.h}`;
+    const scene = sceneCache.get(key);
+    if (!modelCache || scene === undefined) return false;
+    this.models = modelCache;
+    this.assemble(scene, intro);
+    return true;
+  }
+
+  private assemble(scene: Prefab | null, intro: boolean): void {
     if (scene) this.wholeScene(scene);
     else {
       this.ground();
@@ -547,16 +796,17 @@ export class World3D {
       this.units.addChild(node);
       node.setPosition(this.center(u));
       node.setRotationFromEuler(0, this.yaw(u.dir), 0);
-      const body = this.cowModel(u.kind, u.skin);
-      node.addChild(body);
+      const { body, kit } = this.cowModel(node, u.kind, u.skin);
       setLayer(node, false);
       // 比身子（等比缩过，约 0.88 × 1.61 格）大一圈
-      const shadow = blob(node, u.kind === 1 ? 1.08 : 1.14, u.kind === 1 ? 1.08 : 1.9);
+      const shadow = unitShadow(node, ...bodyOf(u.kind).shadow);
       const parts = { body: findNode(body, 'body'), head: findNode(body, 'head'), tail: findNode(body, 'tail') };
       parts.head?.setRotationFromEuler(0, 0, 0);
       const v: View = {
         node,
         body,
+        kit,
+        freed: false,
         x: u.x,
         y: u.y,
         w: u.w,
@@ -578,7 +828,16 @@ export class World3D {
         shadow,
         graze: 0,
         biteIn: 0,
+        gear: u.tag && u.tag !== TAG.LINK ? new Gear(this.gearKit(), body, u.tag, u.n ?? 0) : null,
+        tether: null,
+        link: null,
       };
+      if (u.tag === TAG.HOME) {
+        // 木桩钉在屁股后面、自己的占地里
+        const c = this.center(u);
+        const back = (bodyOf(u.kind).nose ?? 1) * 0.85;
+        v.tether = new Tether(this.gearKit(), this.units, node, new Vec3(c.x - DX[u.dir] * back, 0, c.z - DY[u.dir] * back));
+      }
       if (intro) {
         // 开局一只只蹦出来；影子跟着一起长出来（不然牛还没出来，地上先是一片影子）
         const wait = 0.05 + ((u.x + u.y) / (this.lv.w + this.lv.h)) * 0.45;
@@ -593,21 +852,103 @@ export class World3D {
       }
       return v;
     });
+    this.pens = (this.lv.cages ?? []).map((c) => new Pen(this.gearKit(), this.units, c));
+    // 拴在一起的两只：中间一根绳子
+    this.lv.units.forEach((u, i) => {
+      const j = (u.n ?? 0) - 1;
+      if (u.tag !== TAG.LINK || j <= i || !this.views[j]) return;
+      const rope = new Lasso(this.gearKit(), this.units, this.views[i].node, this.views[j].node);
+      this.views[i].link = rope;
+      this.views[j].link = rope;
+    });
+    // 拖拉机：开局停在路线的起点
+    this.tractors = (this.lv.movers ?? []).map((m) => new Tractor(this.gearKit(), this.units, route(m.path, this.lv.w), this.lv.w, 0));
+    for (const m of this.lv.movers ?? []) this.ruts(route(m.path, this.lv.w));
     this.collectSway(this.root);
     // 开局：牛蹦出来的时候棚门打开
     if (intro) this.openDoors(0.35);
     else for (const d of this.doors) d.node.setRotation(d.open);
+    // 搭好了：上一局留着的画面这一帧换掉，这一局的相机开始画
+    this.shown = true;
+    if (lingering && lingering !== this) lingering.kill();
+    lingering = null;
+    this.cam.enabled = true;
   }
 
-  private cowModel(kind: number, skin: number): Node {
-    const name = kind === 1 ? 'calf' : COW_MODEL[skin % COW_MODEL.length];
+  /**
+   * 在 parent（这只牛的节点，已经在场景里）下面放模型：外面一层 body 做颠、压扁、歪，里面是从 .glb 来的模型。
+   * 模型从池子里拿（pool3d.ts）；先把外面那层挂进场景再放模型——池子里的一直在场景里，这样挪过来不用重新建渲染对象
+   */
+  private cowModel(parent: Node, kind: number, skin: number): { body: Node; kit: Node | null } {
+    const name = modelOf(kind, skin);
     const p = this.models.get(name);
-    const n = p ? instantiate(p) : placeholderCow(kind, skin);
-    // 模型的原点在脚下的占地中心，头朝 -Z；小牛占 1×1，普通牛 1×2（按格子缩放，留一点缝）
     const holder = new Node('model');
-    holder.addChild(n);
+    parent.addChild(holder);
+    const n = p ? Pool.take(kitKey(name), () => instantiate(p)) : placeholderCow(kind, skin);
+    // 模型的原点在脚下的占地中心，头朝 -Z；小牛占 1×1，普通牛 1×2（按格子缩放，留一点缝）
+    n.setParent(holder);
     n.setScale(COW_SCALE, COW_SCALE, COW_SCALE);
-    return holder;
+    return { body: holder, kit: p ? n : null };
+  }
+
+  /** 这只牛的模型、影子不用了（进了棚、被飞碟吸走、这一局结束）：收回池子给下一只用，之后这只的头、身子、尾巴、影子不再碰 */
+  private release(v: View): void {
+    if (v.freed) return;
+    v.freed = true;
+    Pool.give(v.kit);
+    v.kit = null;
+    Pool.give(v.shadow);
+    v.parts = { body: null, head: null, tail: null };
+  }
+
+  /** 这只牛走了：模型、影子收回去，剩下的（外面那层、身上挂的东西）销毁 */
+  private drop(v: View): void {
+    this.release(v);
+    if (v.node.isValid) v.node.destroy();
+  }
+
+  /** 拖拉机的路线上压两道车辙（docs/01「拖拉机」）：玩家看得出它会往哪开。贴地、比牛的影子低，影子盖在上面 */
+  private ruts(cells: number[]): void {
+    const { w } = this.lv;
+    const at = (c: number): [number, number] => [(c % w) + 0.5, Math.floor(c / w) + 0.5];
+    // 连着同一个方向的几步并成一段直的
+    const runs: { a: number; b: number; d: [number, number] }[] = [];
+    for (let k = 0; k + 1 < cells.length; k++) {
+      const [ax, az] = at(cells[k]);
+      const [bx, bz] = at(cells[k + 1]);
+      const d: [number, number] = [Math.sign(bx - ax), Math.sign(bz - az)];
+      const last = runs[runs.length - 1];
+      if (last && last.d[0] === d[0] && last.d[1] === d[1]) last.b = cells[k + 1];
+      else runs.push({ a: cells[k], b: cells[k + 1], d });
+    }
+    const perp = (d: [number, number]): [number, number] => [-d[1], d[0]];
+    const half = RUT.width / 2;
+    const quads: { p: number[]; c: Color }[] = [];
+    runs.forEach((r, i) => {
+      const [ax, az] = at(r.a);
+      const [bx, bz] = at(r.b);
+      const [dx, dz] = r.d;
+      const [px, pz] = perp(r.d);
+      const prev = runs[i - 1]?.d;
+      const next = runs[i + 1]?.d;
+      for (const side of [-1, 1]) {
+        // 拐角：这一道和下一段同一边的那道正好在拐角里外两个点接上（里道短、外道长），再多伸半道宽盖住接缝；路线两头伸出去一点
+        const from = prev ? side * RUT.gap * (perp(prev)[0] * dx + perp(prev)[1] * dz) - half : -RUT.end;
+        const to = next ? side * RUT.gap * (perp(next)[0] * dx + perp(next)[1] * dz) + half : RUT.end;
+        const ox = side * RUT.gap * px;
+        const oz = side * RUT.gap * pz;
+        const x0 = ax + ox + dx * from;
+        const z0 = az + oz + dz * from;
+        const x1 = bx + ox + dx * to;
+        const z1 = bz + oz + dz * to;
+        const l = Math.min(x0, x1) - (dx === 0 ? half : 0);
+        const rr = Math.max(x0, x1) + (dx === 0 ? half : 0);
+        const t = Math.min(z0, z1) - (dz === 0 ? half : 0);
+        const bt = Math.max(z0, z1) + (dz === 0 ? half : 0);
+        quads.push({ p: [l, t, rr, t, rr, bt, l, bt], c: COL.rut });
+      }
+    });
+    if (quads.length) flatNode(this.units, 'ruts', flatMesh(quads, RUT.y));
   }
 
   // ---------------------------------------------------------------- 地面
@@ -660,10 +1001,23 @@ export class World3D {
 
   /** 用整景：门口、分岔点和代码搭的时候一样（tools/models/scene_meadow.py 按这两个数摆农舍和小路） */
   private wholeScene(p: Prefab): void {
-    const n = instantiate(p);
-    this.root.addChild(n);
-    setLayer(n, false);
-    toUnlit(n);
+    const key = `${this.lv.w}x${this.lv.h}`;
+    // 同样大的场地：上一局的整景接着用（还在屏幕上的那一局手里的，或者收起来留着的），不重新实例化
+    let n = lingering && lingering !== this ? lingering.yieldScene(key) : null;
+    if (!n && sceneKept?.key === key && sceneKept.node.isValid) {
+      n = sceneKept.node;
+      sceneKept = null;
+      Pool.unstash(n, Layers.Enum.DEFAULT);
+    }
+    if (n) n.setParent(this.root);
+    else {
+      n = instantiate(p);
+      this.root.addChild(n);
+      setLayer(n, false);
+      toUnlit(n);
+    }
+    this.sceneNode = n;
+    this.sceneKey = key;
     // 整景里两个空节点：door 在门口地面上，path_start 是小路接上环道中线的地方；牛沿环道到 path_start，再直走进门
     const doorX = this.lv.w - 0.7;
     this.door.set(doorX, 0, -ROAD - BRANCH);
@@ -837,6 +1191,9 @@ export class World3D {
     const a = (TILT * Math.PI) / 180;
     this.camNode.setPosition(t.x, d * Math.sin(a), t.z + d * Math.cos(a));
     this.camNode.lookAt(t);
+    // 相机的矩阵平时要到出这一帧画面时才重算；这里马上算好，同一帧里把牛的位置换算成界面坐标才对
+    // （第 1 关开局的引导手就是摆好相机的同一帧算位置的：不重算，手指到屏幕外面去了）
+    this.cam.camera?.update(true);
   }
 
   /** 场地（连同环道、农舍顶）放进屏幕上、下界面之间，左右留一点边 */
@@ -1026,23 +1383,143 @@ export class World3D {
         end = Math.max(end, this.exit(e.unit, wait, e.path));
         if (!e.auto) t = 0.1;
       } else if (e.type === 'bump') {
-        t = this.bump(e.unit, e.steps, e.hit);
+        t = this.bump(e.unit, e.steps, e.hit, e.back);
         end = Math.max(end, t + 0.3);
       } else if (e.type === 'refuse') {
         this.nudge(e.unit);
+      } else if (e.type === 'count') {
+        // 炸弹在撞上的那一下减数（锁、绳子、复活补数马上换）
+        const bomb = t > 0 && this.views[e.unit]?.gear?.tag === TAG.BOMB;
+        if (bomb) tween(this.fxRoot).delay(t).call(() => this.count(e.unit, e.n, -1)).start();
+        else this.count(e.unit, e.n, e.by ?? -1);
+      } else if (e.type === 'boom') {
+        // 撞完那一下再炸
+        const v = this.views[e.unit];
+        if (v) tween(this.fxRoot).delay(t + 0.25).call(() => this.boom(v)).start();
+        end = Math.max(end, t + 1.2);
+      } else if (e.type === 'cage') {
+        this.pens[e.cage]?.set(e.n);
+        if (e.n === 0) sfx('unlock');
       } else if (e.type === 'remove') {
         end = Math.max(end, this.abduct(e.unit));
       } else if (e.type === 'flip') {
         for (const i of e.units) this.flip(i);
         t = 0.32;
         end = Math.max(end, 0.35);
+      } else if (e.type === 'drag') {
+        // 拴在一起的另一只：跟着领头的一起走、一起停
+        this.drag(e.unit, e.steps);
+      } else if (e.type === 'unlink') {
+        this.views[e.unit]?.link?.snap();
+      } else if (e.type === 'drive') {
+        // 牛先动，拖拉机跟着开一格
+        const tr = this.tractors[e.mover];
+        const at = e.at;
+        if (tr) tween(this.fxRoot).delay(t * 0.5).call(() => tr.drive(at, DRIVE_SEC)).start();
+        end = Math.max(end, t * 0.5 + DRIVE_SEC);
       }
     }
     return end;
   }
 
+  /** 拴在一起、跟着走的那只：和领头的同样快，走到地方站住（不冒星星、不晕） */
+  private drag(i: number, steps: number): void {
+    const v = this.views[i];
+    if (!v || steps <= 0) return;
+    const to = new Vec3(v.x + v.w / 2 + DX[v.dir] * steps, 0, v.y + v.h / 2 + DY[v.dir] * steps);
+    v.x += DX[v.dir] * steps;
+    v.y += DY[v.dir] * steps;
+    const dur = Math.max(0.06, steps / this.speed());
+    v.moving++;
+    Tween.stopAllByTarget(v.node);
+    this.walkBob(v, dur);
+    this.dust(v, dur);
+    tween(v.node)
+      .to(dur, { position: to }, { easing: 'quadIn' })
+      .call(() => v.moving--)
+      .start();
+  }
+
   private speed(): number {
     return this.o.cellsPerSec;
+  }
+
+  // ---------------------------------------------------------------- 特殊的牛（gear3d.ts）
+
+  private kit: GearKit | null = null;
+  /** 笼子（第 51 关起） */
+  private pens: Pen[] = [];
+  /** 拖拉机（第 131 关起） */
+  private tractors: Tractor[] = [];
+  private gearKit(): GearKit {
+    this.kit ??= {
+      part,
+      sphere: SPHERE,
+      box: BOX,
+      cyl: CYL,
+      torus: TORUS,
+      models: this.models,
+      layer: setLayer,
+    };
+    return this.kit;
+  }
+
+  /** 锁上的数、绳子圈数变了：锁当场换数字（到 0 弹开）；绳子等剪刀从剪刀牛那里飞过来再剪 */
+  private count(i: number, n: number, by: number): void {
+    const v = this.views[i];
+    const g = v?.gear;
+    if (!g || v.gone) return;
+    const cutter = by >= 0 ? this.views[by]?.gear : null;
+    if (g.tag === TAG.ROPE && cutter && cutter.tag === TAG.SCISSORS) {
+      const to = v.node.worldPosition.clone();
+      to.y += 0.7;
+      // 同一把剪刀要剪好几头时一头接一头飞
+      const wait = 0.1 * (this.snips++ % 4);
+      flyScissors(this.gearKit(), this.fxRoot, cutter.scissorsWorld(), to, wait, () => {
+        if (!v.node.isValid || v.gone) return;
+        g.set(n);
+        sfx('snip');
+      });
+      return;
+    }
+    g.set(n);
+    if (g.tag === TAG.LOCK && n === 0) sfx('unlock');
+    else if (g.tag === TAG.LOCK) sfx('tick', 0, 0.6);
+    else if (g.tag === TAG.TIMER && n > 0 && n <= 5) sfx('tick', 0, 0.8);
+  }
+  private snips = 0;
+
+  /** 炸弹炸了：一团橙黄的火球胀开、几团灰烟往上飘、星星四溅，牛被熏黑一下、晕着 */
+  private boom(v: View): void {
+    if (!v.node.isValid) return;
+    sfx('boom');
+    const at = v.node.position.clone();
+    at.y = 0.9;
+    const fire = part(this.fxRoot, 'fire', SPHERE(), BOOM_FIRE, at, new Vec3(0.2, 0.2, 0.2), false);
+    tween(fire)
+      .to(0.18, { scale: new Vec3(2.4, 2.0, 2.4) }, { easing: 'quadOut' })
+      .to(0.2, { scale: new Vec3(0.01, 0.01, 0.01) }, { easing: 'quadIn' })
+      .call(() => fire.destroy())
+      .start();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const p = new Vec3(at.x + Math.cos(a) * 0.4, at.y, at.z + Math.sin(a) * 0.4);
+      const puff = part(this.fxRoot, 'smoke', SPHERE(), BOOM_SMOKE, p, new Vec3(0.3, 0.3, 0.3), false);
+      tween(puff)
+        .delay(0.08 + k * 0.02)
+        .to(0.7, { position: new Vec3(p.x + Math.cos(a) * 0.6, p.y + 1.2, p.z + Math.sin(a) * 0.6), scale: new Vec3(0.9, 0.9, 0.9) }, { easing: 'quadOut' })
+        .to(0.3, { scale: new Vec3(0.01, 0.01, 0.01) })
+        .call(() => puff.destroy())
+        .start();
+    }
+    this.sparks(at);
+    this.spin(v);
+    Tween.stopAllByTarget(v.body);
+    v.body.setScale(1, 1, 1);
+    tween(v.body)
+      .to(0.08, { scale: new Vec3(1.25, 0.7, 1.25) })
+      .to(0.3, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+      .start();
   }
 
   // ---------------------------------------------------------------- 场景里一直在动的：风、牛、烟
@@ -1060,8 +1537,18 @@ export class World3D {
   }
 
   private tick(dt: number): void {
+    // 只留着画面的上一局：牛已经拿走，不再动
+    if (this.retired || this.dead) return;
     this.time += dt;
     const t = this.time;
+    // 锁面一直正对相机
+    const camRot = this.cam.node.worldRotation;
+    for (const v of this.views) {
+      if (v.gear && !v.gone) v.gear.face(camRot, t);
+      v.tether?.tick();
+      v.link?.tick();
+    }
+    for (const p of this.pens) p.face(camRot);
     // 风一阵一阵的；树梢往右（顺风）歪得多、往回歪得少，再带一点前后晃
     const gust = 0.6 + 0.4 * Math.sin(t * 0.43) * Math.sin(t * 0.17 + 1.3);
     const q = new Quat();
@@ -1191,7 +1678,7 @@ export class World3D {
   private munch(v: View): void {
     if (!v.node.isValid) return;
     const at = new Vec3();
-    Vec3.transformQuat(at, new Vec3((Math.random() - 0.5) * 0.2, 0, v.kind === 1 ? -0.5 : -0.88), v.node.rotation);
+    Vec3.transformQuat(at, new Vec3((Math.random() - 0.5) * 0.2, 0, bodyOf(v.kind).mouth), v.node.rotation);
     at.add(v.node.position);
     this.grassBits(at, Math.random() < 0.5 ? 2 : 1, 0.18, 0.36, 0.6);
   }
@@ -1245,7 +1732,7 @@ export class World3D {
     const inv = new Quat();
     const d = new Vec3();
     for (const v of this.views) {
-      if (!v.node.isValid || !v.shadow.isValid) continue;
+      if (v.freed || !v.node.isValid || !v.shadow.isValid) continue;
       const k = v.node.scale.x > 0.001 ? 1 / v.node.scale.x : 1;
       Quat.invert(inv, v.node.rotation);
       d.set(SHADOW_SHIFT.x, 0, SHADOW_SHIFT.z);
@@ -1358,6 +1845,7 @@ export class World3D {
       const to = open ? d.open : d.closed;
       const k = { v: 0 };
       const q = new Quat();
+      this.doorTurns.push(k);
       tween(k)
         .delay(delay)
         .to(sec, { v: 1 }, { easing, onUpdate: () => d.node.isValid && d.node.setRotation(Quat.slerp(q, from, to, k.v)) })
@@ -1404,6 +1892,9 @@ export class World3D {
   private exit(i: number, wait: number, path?: number[]): number {
     const v = this.views[i];
     v.gone = true;
+    // 拴在木桩上的、拴在一起的：一走绳子就崩断
+    v.tether?.snap();
+    v.link?.snap();
     v.graze = 0;
     this.clearDizzy(v);
     if (this.hintView === v) this.clearHint();
@@ -1463,7 +1954,7 @@ export class World3D {
         v.running = false;
         this.bounceHouse();
         this.o.onHome(i);
-        v.node.destroy();
+        this.drop(v);
       })
       .start();
     return total + 0.15;
@@ -1576,7 +2067,7 @@ export class World3D {
   private dust(v: View, sec: number): void {
     const n = Math.max(2, Math.floor(sec / 0.07));
     let side = 1;
-    const back = v.kind === 1 ? 0.35 : 0.8;
+    const [wide, back] = bodyOf(v.kind).hoof;
     tween(this.fxRoot)
       .repeat(
         n,
@@ -1586,7 +2077,7 @@ export class World3D {
             if (!v.node.isValid) return;
             side = -side;
             const at = new Vec3();
-            Vec3.transformQuat(at, new Vec3(side * 0.22, 0.08, back), v.node.rotation);
+            Vec3.transformQuat(at, new Vec3(side * wide, 0.08, back), v.node.rotation);
             at.add(v.node.position);
             if (this.onGrass(at.x, at.z)) {
               this.grassBits(at, Math.random() < 0.4 ? 3 : 2, 0.45, 0.85);
@@ -1606,11 +2097,15 @@ export class World3D {
   }
 
   /** 往前走 steps 格撞上 hit。返回走到撞上要多少秒 */
-  private bump(i: number, steps: number, hit: number): number {
+  /** 往前冲、撞上；back：拴在木桩上的，撞完被绳子拉回原地（位置不变）。返回撞上的时刻 */
+  private bump(i: number, steps: number, hit: number, back = false): number {
     const v = this.views[i];
-    v.x += DX[v.dir] * steps;
-    v.y += DY[v.dir] * steps;
-    const to = this.center(v);
+    const home = this.center(v);
+    const to = new Vec3(home.x + DX[v.dir] * steps, 0, home.z + DY[v.dir] * steps);
+    if (!back) {
+      v.x += DX[v.dir] * steps;
+      v.y += DY[v.dir] * steps;
+    }
     const fx = DX[v.dir];
     const fz = DY[v.dir];
     const dur = Math.max(0.06, steps / this.speed());
@@ -1621,7 +2116,7 @@ export class World3D {
       this.walkBob(v, dur);
       this.dust(v, dur);
     }
-    tween(v.node)
+    let tw = tween(v.node)
       .to(dur, { position: new Vec3(to.x + fx * lunge, 0, to.z + fz * lunge) }, { easing: steps > 0 ? 'quadIn' : 'quadOut' })
       .call(() => {
         // 撞的那只：压扁回弹、撞点冒星星、头上一圈小星星；被撞的那只：歪一下
@@ -1631,7 +2126,7 @@ export class World3D {
           .to(0.06, { scale: new Vec3(1.12, 0.82, 0.9) })
           .to(0.16, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
           .start();
-        const along = v.kind === 1 ? 0.5 : 1;
+        const along = bodyOf(v.kind).nose;
         this.sparks(new Vec3(to.x + fx * along, 0.5, to.z + fz * along));
         this.spin(v);
         const hv = this.views[hit];
@@ -1641,9 +2136,10 @@ export class World3D {
         }
         this.o.onBump();
       })
-      .to(0.12, { position: to }, { easing: 'backOut' })
-      .call(() => v.moving--)
-      .start();
+      .to(back ? 0.1 : 0.12, { position: to }, { easing: 'backOut' });
+    // 拴着的：绳子绷紧，往回一拽，滑回木桩旁边原来的位置
+    if (back) tw = tw.delay(0.08).to(0.2 + dur * 0.5, { position: home }, { easing: 'cubicOut' });
+    tw.call(() => v.moving--).start();
     return dur;
   }
 
@@ -1679,7 +2175,7 @@ export class World3D {
     this.clearDizzy(v);
     const ring = new Node('dizzy');
     v.node.addChild(ring);
-    ring.setPosition(0, 1.05, v.kind === 1 ? -0.3 : -0.6);
+    ring.setPosition(0, ...bodyOf(v.kind).dizzy);
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2;
       part(ring, 'star', SPHERE(), COL.star, new Vec3(Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32), new Vec3(0.11, 0.11, 0.11), false);
@@ -1723,8 +2219,9 @@ export class World3D {
       .to(0.14, { position: new Vec3(p.x, 0.3, p.z) }, { easing: 'quadOut' })
       .to(0.14, { position: p }, { easing: 'quadIn' })
       .call(() => {
-        this.ring(p, v.kind === 1 ? 0.55 : 0.85, 6);
-        this.grassBits(p, v.kind === 1 ? 6 : 10, v.kind === 1 ? 0.6 : 0.95, 0.8);
+        const b = bodyOf(v.kind);
+        this.ring(p, b.ring, 6);
+        this.grassBits(p, b.bits[0], b.bits[1], 0.8);
       })
       .start();
     tween(v.node)
@@ -1737,6 +2234,8 @@ export class World3D {
   private abduct(i: number): number {
     const v = this.views[i];
     v.gone = true;
+    v.tether?.snap();
+    v.link?.snap();
     v.graze = 0;
     this.clearDizzy(v);
     Tween.stopAllByTarget(v.node);
@@ -1767,7 +2266,7 @@ export class World3D {
     tween(v.node)
       .delay(0.5)
       .to(0.8, { position: new Vec3(p.x, 1.9, p.z), scale: new Vec3(0.2, 0.2, 0.2) }, { easing: 'quadIn' })
-      .call(() => v.node.destroy())
+      .call(() => this.drop(v))
       .start();
     return 1.8;
   }
@@ -1809,6 +2308,18 @@ export class World3D {
     if (!v || v.gone) return null;
     const p = v.node.worldPosition;
     return this.toUi(new Vec3(p.x, 0.5, p.z), parent);
+  }
+
+  /** 第 k 个笼子在界面上的位置（新面孔引导指这里） */
+  cageUi(k: number, parent: Node): Vec3 | null {
+    const p = this.pens[k];
+    return p ? this.toUi(p.centre(), parent) : null;
+  }
+
+  /** 第 k 台拖拉机在界面上的位置（新面孔引导指着它） */
+  tractorUi(k: number, parent: Node): Vec3 | null {
+    const t = this.tractors[k];
+    return t ? this.toUi(t.node.position, parent) : null;
   }
 
   /** 场地中心在界面上的位置（双指引导放这里） */

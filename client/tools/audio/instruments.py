@@ -3,7 +3,7 @@
 连击升档 / 断连、完成一组、星星、金币、开箱、功能开放、过关、失败都在这里；
 点中、落位、消除、连击命中、界面点击是合成音，见 prepare.py；
 水花、破泡、翻卡这类「拟音」仍然由 kenney.py 从 Kenney 的 CC0 包里挑。
-全部在 C 大调 / C 五声音阶上，和背景音乐同调，叠在一起不打架。
+全部在 C 大调 / C 五声音阶上，互相叠在一起不打架。背景音乐（bgm.py）是降 B 大调，只在局外放，和局内这些音效碰不到一起。
 
 用法：python3 client/tools/audio/instruments.py <FluidR3_GM.sf2 的路径>
   音色库：Debian 的 fluid-soundfont 源码包（fluid-soundfont_3.1.orig.tar.gz）里的 FluidR3_GM.sf2，不进仓库

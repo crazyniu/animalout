@@ -42,3 +42,17 @@ cocos_build_once() {
 import_broken() {
   grep -rlq '"importer": "\*"' "$CLIENT/assets" --include='*.meta'
 }
+
+# 还原 path 下没提交的改动。run.sh、package.sh 构建前后用。
+# 丢之前先存成补丁（.git/scaffold-discarded/，留最近 20 份）：多半是编辑器写的 .meta，但万一有人在 Mac 上手改了，还能 git apply 找回来
+discard_changes() {
+  local path="$1" dir patch
+  [ -n "$(git status --porcelain --untracked-files=no -- "$path")" ] || return 0
+  dir="$(git rev-parse --git-dir)/scaffold-discarded"
+  mkdir -p "$dir"
+  patch="${dir}/$(date +%Y%m%d-%H%M%S)-$$.patch"
+  git diff --binary -- "$path" > "$patch"
+  echo "  改动先存了一份：${patch}（要找回：git apply ${patch}）"
+  ls -1t "$dir"/*.patch 2>/dev/null | tail -n +21 | while IFS= read -r old; do rm -f "$old"; done
+  git checkout -- "$path"
+}

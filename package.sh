@@ -26,7 +26,18 @@ cocos_build() {
     [ ! -f "$LAB_DIR.meta" ] || mv "$LAB_DIR.meta" "$LAB_STASH/levels_lab.meta"
     echo "· 难度调试的数据不进包（构建完挪回来）"
   fi
-  cocos_build_once "$platform" || code=$?
+  # 资源导入偶发坏掉（.meta 被改成 importer "*"）：还原 .meta 重来，最多 3 次（和 run.sh 一样，docs/12）
+  local try
+  for try in 1 2 3; do
+    code=0
+    cocos_build_once "$platform" || code=$?
+    if [ "$code" -eq 36 ] && ! import_broken; then break; fi
+    if import_broken; then
+      echo "! 第 $try 次构建资源导入坏了（importer \"*\"），还原 .meta 后重来"
+      discard_changes "$CLIENT/assets"
+      code=1
+    fi
+  done
   lab_restore
   [ "$code" -eq 36 ] || die "Cocos 构建 ${platform} 失败（退出码 ${code}）"
   if import_broken; then die 'Cocos 资源导入失败，请检查编辑器生成的 .meta 后重试。'; fi
