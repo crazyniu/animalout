@@ -8,7 +8,7 @@ import sharp from 'sharp';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const RES = join(ROOT, 'assets/resources');
-const DIRS = ['ui/kit', 'ui/icon', 'card'].map((d) => join(RES, d)).concat(join(ROOT, 'assets/boot'));
+const DIRS = ['ui/kit', 'ui/icon', 'ui/herd2', 'card'].map((d) => join(RES, d)).concat(join(ROOT, 'assets/boot'));
 const check = process.argv.includes('--check');
 const dry = check || process.argv.includes('--dry');
 

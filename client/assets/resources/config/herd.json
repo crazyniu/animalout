@@ -1,5 +1,5 @@
 {
-  "_comment": "出圈玩法的数值（core/herd/config.ts）。levels = 做好的关卡文件数，打完从 loopFrom 起循环；props = 新档每种道具送几个；propPrice = 道具用完了花多少金币买一个（也能看广告领一个，rv_tool）。速度、提示、叫声间隔、移除只数照参考游戏（docs/14）。comboSec 连击窗口；comboBonus 连击奖励：一口气每连够 every 只额外给金币，coins 是这一串里第 1、2、3… 次各给几个（超过了一直按最后一个），断了从头算；bannerInGame 局内三个道具键下面放不放横幅广告（现在不放，以后打开；打开后道具键和场地自动往上让）；hardLevels 开局出「难度提升」横幅的关（值是档：1、2 难，3 很难，照参考游戏的难关表）；milestones 过关进度奖励的关号（照参考游戏 LvReword）；milestoneCoins 到了进度奖励先给的金币（参考游戏给的是皮肤，皮肤系统做了以后换掉）；ambience 局内的农场环境声（照参考游戏：局内不放背景音乐，跟「音乐」开关走）：bed 循环的底和音量，shots 每种隔 every 秒随机挑一个版本放（first 是开局后第一次的间隔）；botStep 机器人代打（测试模式）每隔几秒点一只",
+  "_comment": "出圈玩法的数值（core/herd/config.ts）。levels = 做好的关卡文件数，打完从 loopFrom 起循环；props = 新档每种道具送几个；propPrice = 道具用完了花多少金币买一个（也能看广告领一个，rv_tool）。速度、提示、叫声间隔、移除只数照参考游戏（docs/14）。comboSec 连击窗口；comboBonus 连击奖励：一口气每连够 every 只额外给金币，coins 是这一串里第 1、2、3… 次各给几个（超过了一直按最后一个），断了从头算；bannerInGame 局内三个道具键下面放不放横幅广告（现在不放，以后打开；打开后道具键和场地自动往上让）；hardLevels 开局出「难度提升」横幅的关（值是档：1、2 难，3 很难，照参考游戏的难关表）；milestones 过关进度奖励的关号（照参考游戏 LvReword）；milestoneCoins 到了进度奖励先给的金币（参考游戏给的是皮肤，皮肤系统做了以后换掉）；ambience 局内的农场环境声（跟「音乐」开关走）：bed 循环的底和音量，musicVolume 局内背景音乐的音量（比局外小，0 = 局内不放），shots 每种隔 every 秒随机挑一个版本放（first 是开局后第一次的间隔）；botStep 机器人代打（测试模式）每隔几秒点一只",
   "levels": 200,
   "loopFrom": 11,
   "coinPerExit": 1,
