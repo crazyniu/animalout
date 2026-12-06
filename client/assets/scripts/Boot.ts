@@ -100,6 +100,7 @@ export class Boot extends Component {
       .catch((e: unknown) => console.warn('boot 包读不出来', e));
     this.load(loading)
       .then(() => this.boot(canvas))
+      .then(() => this.firstPageReady(loading))
       .then(() => loading.finish())
       .catch((e: unknown) => {
         if (DEBUG) reportError('启动失败', e);
@@ -178,6 +179,28 @@ export class Boot extends Component {
       };
       next();
     });
+  }
+
+  /**
+   * 第一页（新玩家直接是那一关）要是还在搭 3D 场景，加载页盖着等它搭好，不露出只有底色和顶栏的半截页面（docs/04 第 3 节）。
+   * 页面有 whenReady() 才等，最多 game_ui.json 的 firstPageWait 秒；等的时候进度条自己慢慢往前挪（loading.creep），不停在一处
+   */
+  private async firstPageReady(loading: LoadingView): Promise<void> {
+    const page = ui.currentPage as { whenReady?: () => Promise<void> } | null;
+    const wait = App.config.ui.firstPageWait ?? 0;
+    if (wait <= 0 || typeof page?.whenReady !== 'function') return;
+    loading.cover();
+    loading.creep(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cap = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, wait * 1000);
+    });
+    try {
+      await Promise.race([page.whenReady().catch((e: unknown) => console.warn('第一页没准备好', e)), cap]);
+    } finally {
+      loading.creep(false);
+      clearTimeout(timer);
+    }
   }
 
   /** 首页出来之前读好的卡面：主页中间展示的、头像（其余卡面在首页出来后后台读） */
