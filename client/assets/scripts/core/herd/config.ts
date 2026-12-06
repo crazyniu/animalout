@@ -1,5 +1,6 @@
 // 出圈玩法的数值（config/herd.json）。
 import type { Ambience } from './ambience';
+import type { ComboBonus } from './combo';
 
 export interface HerdConfig {
   /** 做好的关卡文件有几关；打完以后从 loopFrom 起循环 */
@@ -9,6 +10,8 @@ export interface HerdConfig {
   coinPerExit: number;
   /** 新档每种道具送几个：remove 移除、shuffle 洗牌、flip 翻转 */
   props: Record<string, number>;
+  /** 道具用完了，花多少金币买一个（金币不够、或者不想花：看广告领一个） */
+  propPrice: Record<string, number>;
   /** 洗牌一次最多让几只掉头 */
   shuffleMax: number;
   /** 移除道具用一次能拿走几只 */
@@ -27,6 +30,13 @@ export interface HerdConfig {
   botStep: number;
   /** 连击：放走一只后几秒内再放走算连上 */
   comboSec: number;
+  /** 连击奖励：每连够几只额外给几个金币，越连给得越多（core/herd/combo.ts） */
+  comboBonus: ComboBonus;
+  /**
+   * 局内底下（三个道具键的下面）放不放横幅广告。放的话道具键和场地往上让出横幅的位置；
+   * 现在先不放（用户 2026-12-06：以后再加），界面按放了也排得下来做
+   */
+  bannerInGame: boolean;
   /** 开局出「难度提升」横幅的关：关号 → 档（1、2 难，3 很难） */
   hardLevels: Record<string, number>;
   /** 过关进度奖励在哪几关 */

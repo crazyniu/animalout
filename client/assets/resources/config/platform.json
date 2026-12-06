@@ -48,7 +48,7 @@
   },
   "adsEnabled": true,
   "privacyPolicy": "",
-  "levelLab": true,
+  "levelLab": false,
   "testCheats": false,
   "release": false,
   "ads": {

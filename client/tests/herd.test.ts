@@ -215,3 +215,33 @@ describe('局内环境声', () => {
     }
   });
 });
+
+describe('连击奖励', () => {
+  it('每连够 every 只给一次，越连给得越多，超过表长按最后一个', async () => {
+    const { comboCoins, comboNext, comboTotal } = await import('../assets/scripts/core/herd/combo');
+    const b = { every: 5, coins: [2, 3, 4, 5] };
+    assert.deepEqual([1, 4, 5, 6, 9, 10, 15, 20, 25, 100].map((n) => comboCoins(b, n)), [0, 0, 2, 0, 0, 3, 4, 5, 5, 5]);
+    assert.deepEqual(comboNext(b, 0), { at: 5, coins: 2 });
+    assert.deepEqual(comboNext(b, 4), { at: 5, coins: 2 });
+    assert.deepEqual(comboNext(b, 5), { at: 10, coins: 3 });
+    assert.deepEqual(comboNext(b, 23), { at: 25, coins: 5 });
+    assert.equal(comboTotal(b, 4), 0);
+    assert.equal(comboTotal(b, 20), 14);
+    assert.equal(comboTotal(b, 61), 2 + 3 + 4 + 5 * 9);
+    // 没配、配成 0：一个都不给，也不出错
+    assert.equal(comboCoins({ every: 0, coins: [2] }, 5), 0);
+    assert.equal(comboCoins({ every: 5, coins: [] }, 5), 0);
+    assert.deepEqual(comboNext({ every: 0, coins: [] }, 3), { at: 0, coins: 0 });
+  });
+
+  it('herd.json：连击奖励越连越多、道具三种都有价，一关的连击奖励不超过放牛的金币', async () => {
+    const { comboTotal } = await import('../assets/scripts/core/herd/combo');
+    const cfg = JSON.parse(readFileSync(join(__dirname, '../assets/resources/config/herd.json'), 'utf8'));
+    const b = cfg.comboBonus;
+    assert.ok(b.every >= 2, '太密了：每放一两只就飞一次金币');
+    for (let i = 1; i < b.coins.length; i++) assert.ok(b.coins[i] >= b.coins[i - 1], '越连给得越多');
+    for (const id of ['remove', 'shuffle', 'flip']) assert.ok(cfg.propPrice[id] > 0, `${id} 没有价`);
+    // 一口气从头连到尾也不比放牛本身给得多：连击是加成，不是主要来源
+    for (const n of [61, 76, 88, 93]) assert.ok(comboTotal(b, n) <= n * cfg.coinPerExit, `${n} 只连击给了 ${comboTotal(b, n)}`);
+  });
+});

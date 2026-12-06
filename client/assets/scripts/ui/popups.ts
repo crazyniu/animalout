@@ -2,7 +2,7 @@
 // 版式见 docs/09。
 import { Color, Font, Game, Label, Node, Sprite, Vec3, game, tween, UITransform } from 'cc';
 import type { CardResult, Prize } from '../core/meta/save';
-import type { AdResult } from '../platform/platformBase';
+import type { AdResult, InterstitialResult } from '../platform/platformBase';
 import * as Cards from '../core/meta/cards';
 import * as Iap from '../core/meta/iap';
 import * as Lives from '../core/meta/lives';
@@ -150,6 +150,41 @@ export async function watchAd(placement: string): Promise<boolean> {
   }
   if (r !== 'skipped') ui.toast(tr('UI_AD_UNAVAILABLE'));
   return false;
+}
+
+/** 弹插屏。没有拉好的马上往下走，不出遮罩干等（顺手催一次，下一次用）；late：等太久先往下走了，后来才知道播出来了 */
+async function playInterstitial(late: () => void): Promise<InterstitialResult> {
+  if (!App.platform.interstitialReady()) return App.platform.showInterstitial('int_level_end', late);
+  ui.busy(true);
+  try {
+    return await App.platform.showInterstitial('int_level_end', late);
+  } catch (e) {
+    // 广告出错按没播处理，照常往下走（不能卡在结算页）
+    console.warn('插屏出错', e);
+    return 'failed';
+  } finally {
+    ui.busy(false);
+  }
+}
+
+/**
+ * 过完第 level 关、离开结算的时候：按频控该弹插屏就弹（docs/01 第 7 节，Meta.shouldShowInterstitial），
+ * 弹完（或者不该弹、没拉到）返回，调用方再跳转。真播出来了才记频控（没拉到广告不算一次）
+ */
+export async function interstitialAfterLevel(level: number): Promise<void> {
+  const s = App.save.data;
+  if (!Meta.shouldShowInterstitial(s, App.config.ads, level, adNow(s.ads))) return;
+  const mark = (): void => {
+    // 等太久才知道播出来的：这会儿换了存档（试玩回主页、云存档换上）就不记了
+    if (App.save.data !== s) return;
+    Meta.markInterstitial(s, level, adNow());
+    App.save.write();
+  };
+  const result = await playInterstitial(mark);
+  // 到了该弹的时候记一笔：播出来了 shown / 没有拉好的 none / 有拉好的但没播成 failed / 等太久先往下走了 timeout。
+  // 这是「机会」，不是向 SDK 发的请求数，算填充率要用广告后台的请求数（docs/05 第 7 节）
+  trackAd('ad_interstitial', { level_name: String(level), shown: result === 'shown', result });
+  if (result === 'shown') mark();
 }
 
 // ---------------------------------------------------------------- 奖品
@@ -452,7 +487,8 @@ export async function restorePurchases(): Promise<void> {
 export function needCoins(short: number, after?: () => void, item?: AdItem): void {
   const eco = App.config.eco;
   const p = openPopup({ w: 600, h: 520, title: tr('H_NEED_COINS'), mascot: null });
-  const coins = img(p.body, item ? item.icon : 'icon/coin', 180, 180, 'coins');
+  // 只给高度，宽度跟图的比例：要领的那样东西的图不一定是方的，硬塞成方的会压扁
+  const coins = img(p.body, item ? item.icon : 'icon/coin', undefined, 180, 'coins');
   at(coins, 0, 90);
   fx.rays(p.body, 300).setSiblingIndex(0);
   const l = text(p.body, tr('H_NEED_COINS_LINE', short), 40);

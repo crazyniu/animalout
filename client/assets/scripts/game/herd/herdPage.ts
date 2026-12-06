@@ -1,23 +1,29 @@
-// 出圈玩法的局内页（照已确认的设计图 art/approved/design/ingame_a.jpg、win.jpg、pause.jpg、pinch_guide.jpg）：
-// 3D 场景在下面（world3d.ts），上面一层界面：左上暂停键、金币条，中间关号；底下三个黄色道具键；连击条、提示、引导、过关和暂停面板。
-// 玩法照参考游戏（docs/14）：闲 11 秒提示一只能走的、没得走了手指指道具、连击 5 秒、移除一次两只、洗牌最多 5 只、第 1 关点按引导。
-import { Color, Label, Node, Vec3, tween } from 'cc';
+// 出圈玩法的局内页：3D 场景在下面（world3d.ts），上面一层界面。
+// 界面全用底座的部件（ui/kit.ts、ui/popup.ts、ui/popups.ts，docs/09）：左上金币条、挂在它下面的连击条，中间关号，右上设置键（暂停）；
+// 底下三个蓝色道具键，再往下留给以后的横幅广告；提示、引导、过关页。玩法照参考游戏（docs/14）：闲 11 秒提示一只能走的、
+// 没得走了手指指道具、连击 5 秒、移除一次两只、洗牌最多 5 只、第 1 关点按引导。广告位照底座（docs/01 第 7 节）。
+import { Color, Node, Vec3, tween } from 'cc';
+import { comboCoins, comboNext } from '../../core/herd/combo';
 import { HerdConfig, levelFile, milestoneProgress } from '../../core/herd/config';
 import { decode, LevelFile } from '../../core/herd/level';
 import { exitable, GameEvent, GameState, HerdLevel, Status, tap, useFlip, useRemove, useShuffle } from '../../core/herd/rules';
 import { hint } from '../../core/herd/solver';
-import { spendTool } from '../../core/meta/wallet';
+import * as Meta from '../../core/meta/meta';
+import { spendCoins, spendTool } from '../../core/meta/wallet';
+import * as TestMode from '../../devtools/testMode';
 import { App } from '../../services/app';
 import { ambienceTick, buzz, setAmbience, sfx } from '../../services/audio';
 import { loadJson } from '../../services/config';
+import { BANNER_GAP, bannerTop, hideBanner, loadBanner, showBanner } from '../../ui/banner';
 import * as fx from '../../ui/fx';
 import { tr } from '../../ui/i18n';
-import { at, blockInput, box, fit, fmtCoins, img, onTap, opacity, textWidth, tint } from '../../ui/kit';
+import { at, blockInput, box, Btn, button, Capsule, COLOR, fit, fmtCoins, hex, img, keyButton, opacity, plate, progressBar, sizeOf, text, textWidth, tint } from '../../ui/kit';
+import { openPopup, popupCount } from '../../ui/popup';
+import { interstitialAfterLevel, needCoins, offerAd, PAUSE_H, settingsPopup, watchAd } from '../../ui/popups';
 import { Screen } from '../../ui/screen';
 import { Page, reportError, ui } from '../../ui/shell';
-import { banner, bigButton, bubble, buttonContent, capsSmall, capsTitle, closeKey, comboChip, darkPill, heroLabel, iconOn, itemButton, K, label, panel, pauseKey, progressBar, ray, Tone } from './skin';
+import { CHIP_H, CHIP_W, coinBar, COIN_H, ComboChip, levelLabel, PROP_H, PROP_W, propKey, PropKey, textPill } from './hud';
 import { mascot3d } from './mascot3d';
-import { PANEL_W, soundBlock } from './settingsUi';
 import { World3D } from './world3d';
 
 export interface HerdArg {
@@ -27,9 +33,20 @@ export interface HerdArg {
 type Prop = 'remove' | 'shuffle' | 'flip';
 const PROPS: readonly Prop[] = ['remove', 'shuffle', 'flip'];
 const PROP_NAME: Record<Prop, string> = { remove: 'HERD_REMOVE', shuffle: 'HERD_SHUFFLE', flip: 'HERD_FLIP' };
-/** 顶栏、底栏占的高度（设计单位）：3D 场地放在它们之间 */
+/**
+ * 顶栏、底栏占的高度（设计单位）：3D 场地放在它们之间。
+ * 顶栏里是金币条（上）和连击条（下），连击条的下沿不超过 TOP_BAR，压不到场地；
+ * 底栏里是道具键和它上面的一行提示，底下放了横幅时整栏往上让（barBottom）
+ */
 const TOP_BAR = 170;
 const BOTTOM_BAR = 214;
+/** 道具键下沿离屏幕下沿（安全区上面）、离上面的场地各空多少 */
+const PROP_FOOT = 16;
+const PROP_HEAD = 66;
+/** 顶栏那一行的中线离屏幕上沿多远 */
+const HUD_ROW = 64;
+/** 贴着左右边的东西离边多远 */
+const EDGE = 20;
 
 let cfg: HerdConfig | null = null;
 export async function herdConfig(): Promise<HerdConfig> {
@@ -50,6 +67,14 @@ function levelOf(arg: unknown): number | null {
   return typeof level === 'number' ? level : null;
 }
 
+/** 一条黄色的小撇（过关页飘带上面的光、提示字两边）：底座的黄色圆头条转个角度 */
+function streak(parent: Node, len: number, thick: number, x: number, y: number, angle: number): Node {
+  const n = plate(parent, 'skin/f_bar_yellow', len, thick, 'streak');
+  at(n, x, y);
+  n.angle = angle;
+  return n;
+}
+
 export class HerdPage extends Page {
   private root!: Node;
   /** 这一关的全部界面节点，换关时整个重建 */
@@ -59,8 +84,16 @@ export class HerdPage extends Page {
   private level = 1;
   private lv!: HerdLevel;
   private s!: GameState;
+  /** 这一关到现在挣的金币（放走的牛 + 连击奖励）：过关才入账，中途退出不给 */
   private earned = 0;
+  /** 其中连击奖励给了多少（过关页单列出来） */
+  private comboEarned = 0;
+  private bestCombo = 0;
+  /** 这一关玩了几秒（暂停不算；统计用） */
+  private seconds = 0;
   private ended = false;
+  /** 暂停、购买道具的弹窗开着：不计时、不提示、连击不掉 */
+  private paused = false;
   private mode: 'remove' | 'flip' | null = null;
   /** 移除道具这一次还能再拿走几只 */
   private picks = 0;
@@ -70,16 +103,19 @@ export class HerdPage extends Page {
   private mooIn = 6;
   private combo = 0;
   private comboLeft = 0;
-  private comboNode: Node | null = null;
-  private comboLabel: Label | null = null;
-  private comboBar: Node | null = null;
-  /** 连击全屏庆祝那一层（新的一击来了把上一层换掉） */
-  private comboFx: Node | null = null;
-  private coinLabel!: Label;
-  private coinIcon!: Node;
-  private banner: Node | null = null;
-  private badges = new Map<Prop, Label>();
-  private overlay: Node | null = null;
+  private chip: ComboChip | null = null;
+  private coins!: Capsule;
+  private keys = new Map<Prop, PropKey>();
+  /** 道具键那一排的中线、上沿（屏幕坐标） */
+  private propY = 0;
+  private propTop = 0;
+  /** 场地要躲开的底栏高度（从屏幕下沿算，含安全区、横幅） */
+  private barBottom = 0;
+  /** 这一关底下放着横幅 */
+  private bannerOn = false;
+  private prompt: Node | null = null;
+  /** 正在离开过关页（等插屏）：再点不走第二遍 */
+  private leaving = false;
   /** 引导：第 1 关的手指、第 2 关的双指、没得走时指道具 */
   private guide: Node | null = null;
   private tutorialStep = -1;
@@ -99,6 +135,8 @@ export class HerdPage extends Page {
   override hide(): void {
     // 出局换回背景音乐
     setAmbience(null);
+    hideBanner();
+    this.bannerOn = false;
     this.run++;
     this.world?.destroy();
     this.world = null;
@@ -107,8 +145,13 @@ export class HerdPage extends Page {
   }
 
   override back(): boolean {
-    if (!this.overlay && !this.ended) this.pause();
+    if (!this.busy) this.pause();
     return false;
+  }
+
+  /** 这会儿不接受操作：过关了、暂停着、有弹窗开着 */
+  private get busy(): boolean {
+    return this.ended || this.paused || popupCount() > 0;
   }
 
   private async start(level: number): Promise<void> {
@@ -124,26 +167,32 @@ export class HerdPage extends Page {
       this.lv = lv;
       this.s = GameState.from(lv);
       this.earned = 0;
+      this.comboEarned = 0;
+      this.bestCombo = 0;
+      this.seconds = 0;
       this.ended = false;
+      this.paused = false;
+      this.leaving = false;
       this.mode = null;
       this.idle = 0;
       this.hinting = false;
       this.combo = 0;
       this.comboLeft = 0;
-      this.banner = null;
-      this.overlay = null;
+      this.chip = null;
+      this.prompt = null;
       this.guide = null;
       this.stuckShown = false;
       this.tutorialStep = -1;
-      this.badges.clear();
+      this.keys.clear();
       this.world?.destroy();
       this.stage?.destroy();
+      this.measure();
       this.stage = box('stage', this.root, Screen.W, Screen.H);
       this.world = new World3D(this.stage, lv, () => this.s, {
         cellsPerSec: this.cfg.cellsPerSec,
         hopSec: this.cfg.hopSec,
         fitTop: TOP_BAR + Screen.safeTop,
-        fitBottom: BOTTOM_BAR + Screen.safeBottom,
+        fitBottom: this.barBottom,
         onTap: (i) => this.tapUnit(i),
         onHome: (i) => this.home(i),
         onBump: () => {
@@ -154,6 +203,7 @@ export class HerdPage extends Page {
         onDoors: (open) => sfx(open ? 'door_open' : 'door_shut', 0, open ? 0.5 : 0.8),
       });
       this.layout();
+      this.track('level_start');
       await this.world.build(true);
       if (run !== this.run) return;
       this.opening();
@@ -162,29 +212,57 @@ export class HerdPage extends Page {
     }
   }
 
+  /**
+   * 底栏怎么排：道具键贴着屏幕下沿（安全区上面）；局内底下放横幅时（herd.json 的 bannerInGame，现在关着）整排挪到横幅上面，
+   * 场地跟着往上让。横幅没拉到的这一关不放、不留空（晚到的横幅突然冒出来会挤动道具键、容易误点），在后台拉着，下一关用
+   */
+  private measure(): void {
+    let foot = Screen.bottom + PROP_FOOT;
+    this.bannerOn = false;
+    // 横幅在后台拉好：暂停、过关时用（前几关不出就不拉，ui/banner.ts）
+    loadBanner(this.level);
+    if (this.cfg.bannerInGame) {
+      const top = bannerTop(this.level);
+      if (top !== null) {
+        foot = Math.max(foot, top + BANNER_GAP);
+        this.bannerOn = true;
+      }
+    }
+    this.propY = foot + PROP_H / 2;
+    this.propTop = foot + PROP_H;
+    this.barBottom = Math.max(BOTTOM_BAR + Screen.safeBottom, this.propTop + PROP_HEAD + Screen.H / 2);
+    this.restBanner();
+  }
+
+  /** 横幅回到这一关平时的样子（开局、暂停弹窗关掉以后）：局内放着横幅的接着放，没有的收起 */
+  private restBanner(): void {
+    if (this.bannerOn) showBanner('bn_result');
+    else hideBanner();
+  }
+
   private layout(): void {
     const stage = this.stage!;
-    const hudY = Screen.top - 64;
+    const hudY = Screen.top - HUD_ROW;
 
-    // 顶栏：左边金币，中间关号（没有底，白字深描边直接压在场景上），右边暂停
-    const pill = darkPill(stage, 170, 54, 'coins');
-    at(pill, Screen.left + 138, hudY);
-    this.coinIcon = img(stage, 'herd2/coin', 66, 66, 'coin');
-    at(this.coinIcon, Screen.left + 56, hudY);
-    this.coinLabel = label(pill, '', 34, K.olive);
-    at(this.coinLabel.node, 18, 0);
+    // 连击条先建（压在金币条下面一层）：平时收在金币条后面，连上了从它底下滑出来
+    const word = tr('HERD_COMBO');
+    this.chip = new ComboChip(stage, Screen.left + EDGE + CHIP_W / 2, hudY - COIN_H / 2 - 6 - CHIP_H / 2, hudY, this.cfg.comboBonus.every, word);
+
+    // 顶栏：左边金币条，中间关号（白字深描边直接压在场景上），右边设置键（点了暂停）
+    this.coins = coinBar(stage, '');
+    const cw = sizeOf(this.coins.node).w;
+    at(this.coins.node, Screen.left + EDGE + cw / 2, hudY);
     this.refreshCoins();
-    const lv = heroLabel(stage, tr('UI_LEVEL', this.level), 50, new Color(46, 72, 22, 255), new Color(30, 50, 12, 210), 330);
-    fit(lv, 330);
+    const lv = levelLabel(stage, tr('UI_LEVEL', this.level), Screen.innerW - 2 * (cw + EDGE + 24));
     at(lv.node, 0, hudY + 2);
-    at(pauseKey(stage, 78, () => this.pause()), Screen.right - 58, hudY);
+    at(keyButton(stage, 'blue', 'kit/ic_gear', 76, () => this.pause()), Screen.right - EDGE - 38, hudY);
 
     // 底下三个道具
+    const gap = Math.min(18, (Screen.innerW - EDGE * 2 - PROP_W * 3) / 2);
     PROPS.forEach((id, k) => {
-      const b = itemButton(stage, 184, 150, `herd2/icon_${id}`, tr(PROP_NAME[id]));
-      at(b.node, (k - 1) * 212, Screen.bottom + 98);
-      this.badges.set(id, b.badge);
-      onTap(b.node, () => this.useProp(id));
+      const key = propKey(stage, `herd2/icon_${id}`, tr(PROP_NAME[id]), () => this.useProp(id));
+      at(key.node, (k - 1) * (PROP_W + gap), this.propY);
+      this.keys.set(id, key);
     });
     this.refreshProps();
 
@@ -232,11 +310,27 @@ export class HerdPage extends Page {
   }
 
   private refreshProps(): void {
-    for (const [id, l] of this.badges) l.string = String(propCount(this.cfg, id));
+    for (const [id, key] of this.keys) key.set(propCount(this.cfg, id));
   }
 
   private refreshCoins(): void {
-    this.coinLabel.string = fmtCoins(App.save.data.coins + this.earned);
+    this.coins.set(fmtCoins(App.save.data.coins + this.earned));
+  }
+
+  /** 金币条上金币图标的位置（舞台坐标）：金币都往这儿飞 */
+  private coinSpot(): Vec3 {
+    const p = this.coins.node.position;
+    const i = this.coins.icon ? this.coins.icon.position : Vec3.ZERO;
+    return new Vec3(p.x + i.x, p.y + i.y, 0);
+  }
+
+  /**
+   * 一局的统计（Firebase 推荐的 level_start、level_end，docs/05 第 7 节）。机器人代打、测试模式、试关的临时存档不记，
+   * 不混进真实玩家的数
+   */
+  private track(event: string, params: Record<string, string | number | boolean> = {}): void {
+    if (App.flags.autoplay || App.save.inSandbox || TestMode.isOn()) return;
+    App.platform.track(event, { level_name: String(this.level), level: this.level, coins: App.save.data.coins, ...params });
   }
 
   /** 一只走进农舍：从门口飞一个金币到左上角 */
@@ -247,11 +341,11 @@ export class HerdPage extends Page {
     const from = this.world.doorUi(stage);
     const c = img(stage, 'herd2/coin', 46, 46, 'flycoin');
     at(c, from.x, from.y);
-    const to = this.coinIcon.position;
+    const to = this.coinSpot();
     fx.flyArc(c, to.x, to.y, 0.45, 80, 'quadIn', () => {
       c.destroy();
       this.refreshCoins();
-      fx.punch(this.coinIcon, 1.2, 0.14);
+      if (this.coins.icon) fx.punch(this.coins.icon, 1.2, 0.14);
       sfx('coin');
     }, 0.62);
   }
@@ -259,7 +353,8 @@ export class HerdPage extends Page {
   private tick(): void {
     // 农场的鸟叫、鸡叫：暂停、结算时也照常（只是背景）
     ambienceTick(1);
-    if (this.ended || this.overlay) return;
+    if (this.busy) return;
+    this.seconds++;
     // 场上隔 6–10 秒有牛叫一声
     if (--this.mooIn <= 0) {
       const [lo, hi] = this.cfg.mooEvery;
@@ -278,11 +373,11 @@ export class HerdPage extends Page {
   }
 
   /**
-   * 机器人代打（测试模式设置里的「机器人代打」、网页版 ?autoplay=1，docs/10 第 9 节）：点求解器给的那一只；
+   * 机器人代打（测试模式设置里的「机器人代打」，docs/10 第 9 节）：点求解器给的那一只；
    * 求解器说没路了就重打这一关
    */
   private botTap(): void {
-    if (!App.flags.autoplay || this.ended || this.overlay || this.mode) return;
+    if (!App.flags.autoplay || this.busy || this.mode) return;
     const i = hint(this.s);
     if (i < 0) {
       void this.start(this.level);
@@ -314,7 +409,7 @@ export class HerdPage extends Page {
   // ---------------------------------------------------------------- 点
 
   private tapUnit(i: number): void {
-    if (this.ended || this.overlay) return;
+    if (this.busy) return;
     this.touched();
     this.clearStuck();
     if (this.mode) {
@@ -344,11 +439,12 @@ export class HerdPage extends Page {
   }
 
   private useProp(id: Prop): void {
-    if (this.ended || this.overlay) return;
+    if (this.busy) return;
     this.touched();
     this.clearStuck();
+    // 用完了：弹购买（金币买，或者看广告领一个）
     if (propCount(this.cfg, id) <= 0) {
-      ui.toast(tr('HERD_NO_PROP'));
+      this.buyProp(id);
       return;
     }
     if (id === 'shuffle') {
@@ -374,23 +470,82 @@ export class HerdPage extends Page {
     this.refreshProps();
   }
 
-  /** 选目标的状态：场地上方出一条提示 */
+  /**
+   * 道具用完了（docs/01 第 7 节，和底座买技能是同一个弹窗）：绿色键花金币买一个；金币不够弹「金币不足」，看广告直接领这一个；
+   * 黄色键不花金币、看广告领一个（rv_tool）。这一版没有广告就只有金币买，弹窗矮一截
+   */
+  private buyProp(id: Prop): void {
+    const price = this.cfg.propPrice[id] ?? 0;
+    const hasAds = offerAd('rv_tool');
+    const dy = hasAds ? 0 : -55;
+    const icon = `herd2/icon_${id}`;
+    this.paused = true;
+    const p = openPopup({ w: 600, h: hasAds ? 560 : 450, title: tr('SKILL_BUY_TITLE', tr(PROP_NAME[id])), onClose: () => (this.paused = false) });
+    // 道具图是横的：按高度给，宽度跟比例
+    at(img(p.body, icon, undefined, 150, 'icon'), 0, 100 + dy);
+    const grant = (): void => {
+      App.save.data.tools[`herd_${id}`] = propCount(this.cfg, id) + 1;
+      App.save.write();
+      p.close();
+      this.refreshProps();
+      const key = this.keys.get(id);
+      if (key) fx.punch(key.node, 1.12, 0.2);
+    };
+    const buy = button(p.body, {
+      color: 'green',
+      w: 420,
+      h: 100,
+      icon: 'herd2/coin',
+      label: String(price),
+      onTap: () => {
+        const d = App.save.data;
+        // 这一关挣到手还没入账的也算上（金币条上显示的就是加上它的数）
+        const short = price - d.coins - this.earned;
+        if (short > 0) {
+          needCoins(short, undefined, { icon, placement: 'rv_tool', grant });
+          return;
+        }
+        d.coins += this.earned;
+        this.earned = 0;
+        spendCoins(d, price);
+        sfx('coin');
+        this.refreshCoins();
+        grant();
+      },
+    });
+    at(buy.node, 0, -60 + dy);
+    if (!hasAds) return;
+    const ad = button(p.body, {
+      color: 'yellow',
+      w: 420,
+      h: 92,
+      icon: 'kit/ic_video',
+      label: tr('SKILL_AD'),
+      onTap: async () => {
+        if (!(await watchAd('rv_tool'))) return;
+        grant();
+      },
+    });
+    at(ad.node, 0, -170);
+  }
+
+  /** 选目标的状态：道具键上面出一条提示 */
   private setMode(mode: 'remove' | 'flip' | null): void {
     this.mode = mode;
     this.picks = mode === 'remove' ? this.cfg.removeCount : 0;
     this.say(mode === 'remove' ? tr('HERD_PICK_REMOVE_1') : mode === 'flip' ? tr('HERD_PICK_FLIP') : null);
   }
 
-  /** 顶栏下面一条提示；null 收起 */
+  /** 道具键上面一条提示（在底栏里，不压场地，也不挡左上的连击条）；null 收起 */
   private say(msg: string | null): void {
-    if (this.banner?.isValid) this.banner.destroy();
-    this.banner = null;
+    if (this.prompt?.isValid) this.prompt.destroy();
+    this.prompt = null;
     if (!msg) return;
-    const n = darkPill(this.stage!, 640, 70, 'banner');
-    at(n, 0, Screen.top - TOP_BAR - 10);
-    label(n, msg, 30, K.navy, K.white, 600);
+    const h = PROP_HEAD - 12;
+    const n = textPill(this.stage!, 'skin/f_hud', msg, 28, h, Screen.innerW - EDGE * 2, 300);
+    at(n, 0, this.propTop + 8 + h / 2);
     fx.popIn(n, 0, 0.2);
-    this.banner = n;
+    this.prompt = n;
   }
 
   private play(ev: GameEvent[]): void {
@@ -413,115 +568,80 @@ export class HerdPage extends Page {
     }
   }
 
-  // ---------------------------------------------------------------- 连击（只有表现，参考游戏 GameUI.RefreshComboTime）
+  // ---------------------------------------------------------------- 连击（连得多额外给金币，core/herd/combo.ts）
 
+  /**
+   * 放走一只算一击，comboSec 秒内再放走算连上。从第 2 击起左上金币条下面滑出连击条：每放走一只亮一格，
+   * 亮满（每连够 comboBonus.every 只）额外给金币，金币从连击条飞进金币条。画面只动左上角这一小块，不盖场地、不挡操作
+   */
   private addCombo(): void {
     this.combo++;
     this.comboLeft = this.cfg.comboSec;
-    const stage = this.stage!;
-    // 放在提示条、引导气泡（顶栏下 -10、-70，高 70～80）的下面，两样同时出现时不叠
-    const y = Screen.top - TOP_BAR - 150;
-    if (!this.comboNode?.isValid) {
-      const { node: n, label: cl, fill } = comboChip(stage);
-      this.comboBar = fill;
-      this.comboLabel = cl;
-      n.setPosition(Screen.left - 140, y, 0);
-      tween(n).to(0.3, { position: new Vec3(Screen.left + 126, y, 0) }, { easing: 'backOut' }).start();
-      this.comboNode = n;
+    const n = this.combo;
+    this.bestCombo = Math.max(this.bestCombo, n);
+    // 第一只还不算连击
+    if (n < 2 || !this.chip) return;
+    const b = this.cfg.comboBonus;
+    const every = Math.max(1, b.every);
+    const got = comboCoins(b, n);
+    const next = comboNext(b, n).coins;
+    if (got > 0) {
+      // 到一档：格子全亮，金币飞进金币条，「+N」换成下一档
+      this.chip.set(n, every, got);
+      this.chip.pay(next);
+      this.payCombo(got);
+      sfx('tier', Math.min(4, Math.round(n / every)));
+      buzz('medium');
+    } else {
+      this.chip.set(n, n % every, next);
+      // 命中音沿音阶一级级往上
+      sfx('hit', n - 2);
+      buzz('light');
     }
-    this.comboLabel!.string = `${tr('HERD_COMBO')} x${this.combo}`;
-    fx.punch(this.comboLabel!.node, 1.15, 0.12);
-    this.comboBar!.setScale(1, 1, 1);
-    this.comboBar!.setPosition(0, 0, 0);
-    this.comboBurst();
   }
 
-  /**
-   * 连击的全屏庆祝（只有表现，金币照旧一只一个）：屏幕四边一圈暖光亮一下、全屏微微一闪，
-   * 中间偏上大字「COMBO ×N」砸出来，背后放射光和一圈光环、一圈星星，连得多两边再喷彩纸；
-   * 越连颜色越热（黄 → 橙 → 粉 → 紫）、动静越大，声音沿音阶一级级往上走
-   */
-  private comboBurst(): void {
-    const n = this.combo;
+  /** 连击奖励 n 个金币：从连击条的金币图标一个个飞进上面的金币条，到了金币条跳一下、数字跟上、旁边冒一个「+N」 */
+  private payCombo(n: number): void {
+    this.earned += n;
+    this.comboEarned += n;
     const stage = this.stage;
-    if (n < 2 || !stage) return;
-    const tier = n >= 10 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0;
-    const HOT = [new Color(255, 214, 64, 255), new Color(255, 150, 40, 255), new Color(255, 92, 130, 255), new Color(186, 110, 255, 255)];
-    const DEEP = [new Color(170, 92, 0, 255), new Color(160, 60, 0, 255), new Color(150, 20, 70, 255), new Color(80, 30, 150, 255)];
-    const hot = HOT[tier];
-    sfx('hit', n - 2);
-    if (n === 3 || n === 6 || n === 10 || n === 15) {
-      sfx('tier', Math.min(4, tier + 1));
-      buzz('medium');
-    } else buzz('light');
-
-    if (this.comboFx?.isValid) this.comboFx.destroy();
-    const layer = box('comboFx', stage);
-    this.comboFx = layer;
-    const W = Screen.right - Screen.left + 40;
-    const H = Screen.top - Screen.bottom + 40;
-    // 四边的暖光：几层叠起来的半透明条，越靠边越亮
-    const glow = box('glow', layer);
-    const op = opacity(glow);
-    for (let k = 1; k <= 5; k++) {
-      const t = 18 * k;
-      const col = new Color(hot.r, hot.g, hot.b, 34 + tier * 6);
-      at(tint(glow, W, t, col), 0, H / 2 - t / 2);
-      at(tint(glow, W, t, col), 0, -H / 2 + t / 2);
-      at(tint(glow, t, H, col), -W / 2 + t / 2, 0);
-      at(tint(glow, t, H, col), W / 2 - t / 2, 0);
+    const chip = this.chip;
+    if (!stage || !chip) return;
+    const run = this.run;
+    const to = this.coinSpot();
+    const from = chip.coinSpot();
+    const count = Math.min(n, 6);
+    for (let i = 0; i < count; i++) {
+      fx.delay(stage, 0.1 + i * 0.07, () => {
+        if (run !== this.run) return;
+        const c = img(stage, 'herd2/coin', 34, 34, 'combocoin');
+        at(c, from.x, from.y);
+        fx.flyArc(c, to.x, to.y, 0.32, 40, 'quadIn', () => {
+          c.destroy();
+          if (run !== this.run) return;
+          if (this.coins.icon) fx.punch(this.coins.icon, 1.25, 0.14);
+          sfx('coin');
+          if (i === count - 1) this.refreshCoins();
+        }, 1.3);
+      });
     }
-    op.opacity = 0;
-    tween(op).to(0.08, { opacity: 255 }).delay(0.12).to(0.45, { opacity: 0 }, { easing: 'quadIn' }).start();
-    fx.flash(layer, W, H, 26 + tier * 14, hot);
-
-    const y = Screen.top * 0.32;
-    fx.rayBurst(layer, 0, y, 560 + tier * 90, hot, 0.65, 190);
-    fx.ring(layer, 0, y, 90, 520 + tier * 60, hot, 0.5);
-    fx.sparkle(layer, 0, y, 10 + tier * 4, 230 + tier * 30, hot, 38);
-    if (tier >= 1) {
-      fx.cannon(layer, Screen.left + 20, Screen.bottom + 260, 68, 10 + tier * 8, 1000 + tier * 150, 40);
-      fx.cannon(layer, Screen.right - 20, Screen.bottom + 260, 112, 10 + tier * 8, 1000 + tier * 150, 40);
-    }
-
-    // 大字：COMBO 在上、×N 在下，斜着砸进来、回正、停一下往上飘走
-    const word = box('word', layer);
-    at(word, 0, y);
-    const top = heroLabel(word, tr('HERD_COMBO'), 64, DEEP[tier], new Color(DEEP[tier].r * 0.6, DEEP[tier].g * 0.6, DEEP[tier].b * 0.6, 230));
-    at(top.node, 0, 58);
-    const big = heroLabel(word, `×${n}`, 132 + tier * 12, DEEP[tier], new Color(DEEP[tier].r * 0.6, DEEP[tier].g * 0.6, DEEP[tier].b * 0.6, 230));
-    big.color = new Color(255, 250, 225, 255);
-    at(big.node, 0, -46);
-    word.setScale(0.2, 0.2, 1);
-    word.angle = -10;
-    const wop = opacity(word);
-    tween(word)
-      .to(0.13, { scale: new Vec3(1.28, 1.28, 1), angle: 3 }, { easing: 'quadOut' })
-      .to(0.12, { scale: new Vec3(1, 1, 1), angle: 0 }, { easing: 'backOut' })
-      .delay(0.42)
-      .to(0.32, { position: new Vec3(0, y + 80, 0), scale: new Vec3(0.9, 0.9, 1) }, { easing: 'quadIn' })
-      .start();
-    tween(wop).delay(0.67).to(0.32, { opacity: 0 }).call(() => {
-      if (this.comboFx === layer) this.comboFx = null;
-      if (layer.isValid) layer.destroy();
-    }).start();
+    // 金币条右边冒一个「+N」往上飘
+    fx.delay(stage, 0.1 + count * 0.07 + 0.2, () => {
+      if (run !== this.run) return;
+      const plus = text(null, `+${n}`, 36, { color: COLOR.yellow });
+      const p = this.coins.node.position;
+      fx.floatUp(stage, plus.node, p.x + sizeOf(this.coins.node).w / 2 + 34, p.y - 2, 34, 0.8);
+    });
   }
 
   private tickCombo(dt: number): void {
-    if (this.comboLeft <= 0 || !this.comboNode?.isValid) return;
+    // 暂停、弹窗开着的时候连击不掉
+    if (this.comboLeft <= 0 || this.paused) return;
     this.comboLeft -= dt;
-    // 剩余时间条往左缩（左端不动）
-    const k = Math.max(0, this.comboLeft / this.cfg.comboSec);
-    this.comboBar?.setScale(k, 1, 1);
-    this.comboBar?.setPosition(-88 * (1 - k), 0, 0);
+    this.chip?.time(this.comboLeft / this.cfg.comboSec);
     if (this.comboLeft > 0) return;
     this.combo = 0;
-    const n = this.comboNode;
-    this.comboNode = null;
-    tween(n)
-      .to(0.3, { position: new Vec3(Screen.left - 160, n.position.y, 0) }, { easing: 'quadIn' })
-      .call(() => n.destroy())
-      .start();
+    this.chip?.hide();
   }
 
   // ---------------------------------------------------------------- 引导
@@ -529,6 +649,15 @@ export class HerdPage extends Page {
   private clearGuide(): void {
     if (this.guide?.isValid) this.guide.destroy();
     this.guide = null;
+  }
+
+  /** 一句引导的话：白色圆头条、深蓝字（底座的信息条），宽度跟着字 */
+  private tip(parent: Node, msg: string, x: number, y: number): Node {
+    const n = textPill(parent, 'skin/f_dock', msg, 30, 76, Screen.innerW - EDGE * 2, 280);
+    const w = sizeOf(n).w;
+    // 贴着屏幕边的时候往里收，别伸出去
+    at(n, Math.max(Screen.left + EDGE + w / 2, Math.min(Screen.right - EDGE - w / 2, x)), y);
+    return n;
   }
 
   /** 一只白色的手，指着 (x, y) 点两下的样子，上面一句话 */
@@ -539,9 +668,8 @@ export class HerdPage extends Page {
     tween(h)
       .repeatForever(tween(h).to(0.35, { position: new Vec3(x + 22, y - 44, 0) }).to(0.35, { position: new Vec3(x + 30, y - 58, 0) }))
       .start();
-    if (msg) {
-      at(bubble(n, 600, 84, msg), 0, Screen.top - TOP_BAR - 70);
-    }
+    // 话放在顶栏下面一行：比连击条（顶栏里）低，两样同时出现时不叠
+    if (msg) this.tip(n, msg, 0, Screen.top - TOP_BAR - 70);
     return n;
   }
 
@@ -569,7 +697,7 @@ export class HerdPage extends Page {
 
   /** 第一次遇到大场地：两根手指往外张，提示能放大（不挡点，手指一捏就收） */
   private pinchGuide(): void {
-    if (!this.world || this.ended || this.overlay) return;
+    if (!this.world || this.busy) return;
     this.clearGuide();
     const n = box('guide', this.stage!);
     const dim = tint(n, 3000, 4000, new Color(0, 0, 0, 255), 'dim');
@@ -580,7 +708,7 @@ export class HerdPage extends Page {
     tween(h)
       .repeatForever(tween(h).to(0.5, { scale: new Vec3(1.12, 1.12, 1) }).to(0.5, { scale: new Vec3(1, 1, 1) }))
       .start();
-    at(bubble(n, 520, 84, tr('HERD_PINCH')), c.x, c.y + 190);
+    this.tip(n, tr('HERD_PINCH'), c.x, c.y + 190);
     this.guide = n;
     fx.delay(n, 4, () => {
       if (this.guide === n) this.clearGuide();
@@ -598,10 +726,10 @@ export class HerdPage extends Page {
 
   /** 没得走了：手指指着道具键，上面一句话 */
   private showStuck(): void {
-    if (this.stuckShown || this.overlay) return;
+    if (this.stuckShown || this.busy) return;
     this.stuckShown = true;
     this.clearGuide();
-    this.guide = this.hand(0, Screen.bottom + 150, tr('HERD_STUCK'));
+    this.guide = this.hand(0, this.propY + 44, tr('HERD_STUCK'));
   }
 
   private clearStuck(): void {
@@ -610,10 +738,15 @@ export class HerdPage extends Page {
     this.clearGuide();
   }
 
-  /** 开局横幅「难度提升」：从右边滑进来，停一下，滑出去（参考游戏 GameUI.DoDifficultyTipShowAction） */
+  /** 开局横幅「难度提升」：从右边滑进来，停一下，滑出去（参考游戏 GameUI.DoDifficultyTipShowAction）。底座的琥珀色 / 红色牌子 */
   private harder(tier: number): void {
     const stage = this.stage!;
-    const n = banner(stage, 620, 110, tier >= 3 ? 'red' : 'amber', tr('HERD_HARDER'), 52);
+    const w = 580;
+    const h = 108;
+    const n = plate(stage, tier >= 3 ? 'skin/j_btn_red' : 'skin/j_btn_amber', w, h, 'harder');
+    const l = text(n, tr('HERD_HARDER'), 48, { sharp: 2 });
+    fit(l, (w - 60) / l.node.scale.x, 96, 44);
+    at(l.node, 0, h * 0.055);
     const y = 160;
     n.setPosition(Screen.right + 400, y, 0);
     tween(n)
@@ -626,57 +759,102 @@ export class HerdPage extends Page {
     sfx('warn');
   }
 
-  // ---------------------------------------------------------------- 面板
+  // ---------------------------------------------------------------- 暂停、过关
+
+  /**
+   * 暂停：底座的暂停弹窗（ui/popups.ts 的 settingsPopup('pause')，docs/09 第 8 节）——音乐、音效、震动三个开关，
+   * 下面「回主页」「重试」，右上角关掉接着玩
+   */
+  private pause(): void {
+    if (this.busy) return;
+    this.touched();
+    this.paused = true;
+    settingsPopup('pause', {
+      onClose: () => {
+        this.paused = false;
+        this.restBanner();
+      },
+      onHome: () => {
+        // 机器人代打：暂停 → 回主页就停
+        App.flags.autoplay = false;
+        this.quit();
+        ui.go('home');
+      },
+      onRetry: () => {
+        this.quit();
+        void this.start(this.level);
+      },
+    });
+    // 暂停弹窗底下放横幅（docs/01 第 7 节，和底座一样；前几关不出）。没拉到、会挨着弹窗的不放
+    const top = bannerTop(this.level);
+    if (top !== null && top + BANNER_GAP <= -PAUSE_H / 2) showBanner('bn_result', 1);
+  }
+
+  /** 中途离开、重来：记一笔没过关 */
+  private quit(): void {
+    if (!this.ended) this.track('level_end', { success: false, result: 'quit', seconds: this.seconds, combo: this.bestCombo });
+  }
 
   /** 盖一层压暗的底，挡住下面的点击 */
   private cover(): Node {
     const o = box('overlay', this.stage!);
-    const dim = tint(o, 3000, 4000, K.dim, 'dim');
+    const dim = tint(o, 3000, 4000, COLOR.dim, 'dim');
     blockInput(dim);
     fx.fadeIn(dim, 0.2, 0, 255);
-    this.overlay = o;
     return o;
   }
 
-  private closeOverlay(): void {
-    if (this.overlay?.isValid) this.overlay.destroy();
-    this.overlay = null;
-  }
-
-  private bigBtn(parent: Node, x: number, y: number, w: number, h: number, tone: Tone, text: string, icon: string | null, fn: () => void, r?: number): Node {
-    const b = bigButton(parent, w, h, tone, 'btn', r);
-    at(b, x, y);
-    buttonContent(b, w, h, tone, text, icon);
-    onTap(b, fn);
-    return b;
-  }
-
-  /** 过关（照 win.jpg）：金色飘带「太棒了」、这一关的金币、欢呼的牛、进度奖励条、主页和下一关 */
+  /**
+   * 过关：金色飘带「GREAT!」、这一关的金币（连击给的单列在旁边）、欢呼的牛、进度奖励条；
+   * 按钮是底座的：绿色「下一关」，下面蓝色主页键和黄色「看广告领双倍」（rv_double_coin）；底下放横幅（bn_result）。
+   * 离开时按频控出插屏（int_level_end，docs/01 第 7 节）
+   */
   private win(): void {
     if (App.flags.autoplay) this.botNext();
     // 先结算、写存档，再出面板：出面板的时候划掉游戏，这一关不白打
     const d = App.save.data;
     const got = this.earned;
+    const bonus = Math.min(got, this.comboEarned);
     d.coins += got;
     const first = this.level >= d.level;
     if (first) d.level = this.level + 1;
     const prog = milestoneProgress(this.cfg, this.level);
     if (first && prog.got) d.coins += this.cfg.milestoneCoins;
+    this.track('level_end', { success: true, result: 'win', seconds: this.seconds, combo: this.bestCombo });
     App.save.write();
     App.reportMaxLevel();
     this.earned = 0;
+    this.comboEarned = 0;
     this.refreshCoins();
+    this.combo = 0;
+    this.comboLeft = 0;
+    this.chip?.hide();
     sfx('win');
     const o = this.cover();
 
-    // 飘带、金币、欢呼的牛、进度条、提示字是一组，放在顶栏和底下两个键之间的正中；放不下（矮屏）整组缩小
-    // 两个键在底下道具栏的上面（道具栏顶在 bottom + 204），不压住道具
-    const by = Screen.bottom + 290;
+    // 金币条再画一份在压暗的底上面（同一个位置）：领双倍时金币往这儿飞
+    const purse = coinBar(o, fmtCoins(d.coins));
+    at(purse.node, this.coins.node.position.x, this.coins.node.position.y);
+
+    // 按钮在底下道具栏的上面，不压住道具：上面一排「下一关」，下面一排主页和领双倍
+    const double = got > 0 && !App.flags.autoplay && offerAd('rv_double_coin');
+    const rowB = this.propTop + 26 + 46;
+    const rowA = double ? rowB + 46 + 18 + 58 : rowB;
+    const buttonsTop = rowA + (double ? 58 : 46);
+    // 过关页底下放横幅（docs/01 第 7 节，和底座的结算页一样；前几关不出）：拉到了、挨不着按钮才放。
+    // 它盖在道具键那一排上，道具键这时已经用不上了，收起来
+    const bn = this.bannerOn ? null : bannerTop(this.level);
+    if (bn !== null && bn + BANNER_GAP <= rowB - 46) {
+      showBanner('bn_result');
+      for (const [, key] of this.keys) key.node.active = false;
+    }
+
+    // 飘带、金币、欢呼的牛、进度条、提示字是一组，放在顶栏和按钮之间的正中；放不下（矮屏）整组缩小
     const g = box('win', o);
     const groupTop = 210;
     const groupBottom = -790;
     const roomTop = Screen.top - 104;
-    const roomBottom = by + 86;
+    const roomBottom = buttonsTop + 24;
     const k = Math.min(1, (roomTop - roomBottom) / (groupTop - groupBottom));
     at(g, 0, (roomTop + roomBottom) / 2 - ((groupTop + groupBottom) / 2) * k);
     g.setScale(k, k, 1);
@@ -686,7 +864,7 @@ export class HerdPage extends Page {
     const rays = box('rays', g);
     for (const a of [-34, 0, 34]) {
       const rad = (a * Math.PI) / 180;
-      ray(rays, a === 0 ? 50 : 42, 17, Math.sin(rad) * 172, 6 + Math.cos(rad) * 172, a);
+      streak(rays, a === 0 ? 50 : 42, 17, Math.sin(rad) * 172, 6 + Math.cos(rad) * 172, 90 - a);
     }
     fx.popIn(rays, 0.25, 0.3);
     const ribbon = img(g, 'herd2/ribbon_gold', 680, 252, 'ribbon');
@@ -695,12 +873,29 @@ export class HerdPage extends Page {
     const title = img(ribbon, 'herd2/title_great', 680, 252, 'title');
     fx.popIn(title, 0.2, 0.3);
 
-    const plus = heroLabel(g, `+${got}`, 88, new Color(110, 52, 12, 255), new Color(80, 34, 4, 255));
-    const coinW = 118;
-    const pw = textWidth(plus);
-    const x0 = -(coinW + 14 + pw) / 2;
-    at(img(g, 'herd2/coin', coinW, coinW, 'coin'), x0 + coinW / 2, -186);
-    at(plus.node, x0 + coinW + 14 + pw / 2, -182);
+    // 这一关的金币：金币图 + 「+N」；连击给的单列成右边一个小牌子「COMBO +N」，让人看见连击挣了多少
+    const line = box('coins', g);
+    at(line, 0, -184);
+    const coinW = 112;
+    const coin = img(line, 'herd2/coin', coinW, coinW, 'coin');
+    const plus = text(line, `+${got}`, 84, { outline: hex('#5A2C08'), sharp: 2 });
+    let tag: Node | null = null;
+    if (bonus > 0) {
+      tag = textPill(line, 'skin/f_hud', `${tr('HERD_COMBO')} +${bonus}`, 26, 50, 320, 0, { color: COLOR.yellow });
+      fx.popIn(tag, 0.55, 0.3);
+    }
+    const lineUp = (): void => {
+      const pw = textWidth(plus);
+      const tw = tag ? sizeOf(tag).w : 0;
+      const total = coinW + 12 + pw + (tag ? 18 + tw : 0);
+      let x = -total / 2;
+      at(coin, x + coinW / 2, -2);
+      x += coinW + 12;
+      at(plus.node, x + pw / 2, 2);
+      x += pw + 18;
+      if (tag) at(tag, x + tw / 2, -2);
+    };
+    lineUp();
 
     // 3D 吉祥物（mascot3d.ts）：后腿站起来、举着前腿挥、一蹦一蹦；脚藏在进度条后面
     const mascot = mascot3d(g, 'cheer', 560, 560);
@@ -709,52 +904,90 @@ export class HerdPage extends Page {
 
     if (prog.need > 0) {
       const y = -680;
-      const bar = progressBar(g, 560, 80, prog.have / prog.need);
-      at(bar, -34, y);
-      at(label(bar, `${prog.have}/${prog.need}`, 46, K.greenDark).node, 0, 2);
+      const bar = progressBar(g, 520, 56, 'green');
+      bar.set(prog.have / prog.need);
+      at(bar.node, -40, y);
+      at(text(bar.node, `${prog.have}/${prog.need}`, 34).node, 0, 2);
       const chest = img(g, 'herd2/chest', 150, 150, 'chest');
       at(chest, 262, y + 12);
       const left = prog.need - prog.have;
       const tip = prog.got ? `+${this.cfg.milestoneCoins}` : left === 1 ? tr('HERD_REWARD_IN_1') : tr('HERD_REWARD_IN', left);
-      const tl = label(g, tip, 38, K.brown, K.white);
-      if (textWidth(tl) > 560) fit(tl, 560);
-      at(tl.node, 0, y - 82);
-      // 提示字两边各两道往外放射的小撇（win.jpg）
-      const half = textWidth(tl) / 2 + 30;
-      for (const side of [-1, 1]) {
-        ray(g, 26, 11, side * half, y - 68, side * 62);
-        ray(g, 26, 11, side * half, y - 96, side * 118);
-      }
+      const tl = text(g, tip, 36, { outline: hex('#27461A') });
+      fit(tl, 560, 36, 22);
+      at(tl.node, 0, y - 74);
       if (prog.got) fx.punch(chest, 1.3, 0.3);
     }
 
-    // 主页：蓝色圆角方块，图标在上、字在下；下一关：绿色大胶囊（win.jpg）
-    const home = bigButton(o, 150, 136, 'blue', 'home', 34);
-    at(home, -186, by);
-    iconOn(home, 'herd2/icon_home', 70, 'blue', 0, 16);
-    at(capsSmall(home, tr('HERD_HOME'), 'blue').node, 0, -38);
-    onTap(home, () => ui.go('home'));
-    const next = this.bigBtn(o, 86, by, 340, 128, 'green', tr('HERD_NEXT'), null, () => void this.start(this.level + 1));
-    fx.breathe(next, 0.04, 1.2);
+    // 按钮（底座的平面按钮）。「下一关」放在一个壳里呼吸：按钮自己按下时要缩放，两样动画不能抢同一个节点
+    const nextW = double ? 440 : 314;
+    const shell = box('next', o);
+    at(shell, double ? 0 : 63, rowA);
+    button(shell, { color: 'green', w: nextW, h: double ? 116 : 92, label: tr('HERD_NEXT'), fontSize: double ? 48 : 40, onTap: () => void this.leaveWin(true) });
+    fx.breathe(shell, 0.035, 1.2);
+    // 主页：只放图标，不写字（各语言都认得，也不会放不下）
+    const home = button(o, { color: 'blue', w: 112, h: 92, icon: 'herd2/icon_home', iconSize: 50, onTap: () => void this.leaveWin(false) });
+    at(home.node, -164, rowB);
+    if (!double) return;
+    const ad: Btn = button(o, {
+      color: 'yellow',
+      w: 314,
+      h: 92,
+      icon: 'kit/ic_video',
+      label: tr('WIN_DOUBLE'),
+      fontSize: 38,
+      onTap: async () => {
+        if (!ad.enabled || !(await watchAd('rv_double_coin'))) return;
+        // 看完再发一份同样多的；按钮灰掉，写上多领的数
+        ad.setEnabled(false);
+        if (ad.icon) ad.icon.active = false;
+        ad.setLabel(`+${got}`);
+        Meta.doubleCoins(App.save.data, got);
+        App.save.write();
+        fx.countUp(plus, got, got * 2, 0.6, (v) => `+${v}`);
+        fx.delay(o, 0.65, lineUp);
+        this.flyToPurse(o, g, line, coin, purse, fmtCoins(App.save.data.coins));
+        this.refreshCoins();
+      },
+    });
+    at(ad.node, 63, rowB);
   }
 
-  /** 暂停（照 pause.jpg）：绿色飘带「暂停」、音效和音乐开关、继续 / 重来 / 主页，右上角关闭 */
-  private pause(): void {
-    if (this.overlay || this.ended) return;
-    this.touched();
-    const o = this.cover();
-    // 和设置同一套版式（settingsUi.ts）：上面音效、音乐、震动三个开关，下面继续、重来、回主页
-    const h = 760;
-    const p = panel(o, PANEL_W, h);
-    at(p, 0, 0);
-    fx.popIn(p, 0, 0.25);
-    const rib = img(p, 'herd2/ribbon_green', 510, 138, 'ribbon');
-    at(rib, 0, h / 2 + 9);
-    at(capsTitle(rib, tr('HERD_PAUSED'), 76, 'green', 380).node, 0, 16);
-    at(closeKey(p, 78, () => this.closeOverlay()), PANEL_W / 2 - 34, h / 2 - 3);
-    soundBlock(p, 232);
-    this.bigBtn(p, 0, -5, 450, 106, 'green', tr('HERD_RESUME'), 'herd2/icon_play', () => this.closeOverlay());
-    this.bigBtn(p, 0, -135, 450, 106, 'amber', tr('HERD_RESTART'), 'herd2/icon_restart', () => void this.start(this.level));
-    this.bigBtn(p, 0, -265, 450, 106, 'blue', tr('HERD_HOME'), 'herd2/icon_home', () => ui.go('home'));
+  /** 领双倍：金币从过关页那枚大金币飞进左上角的金币条，到了数字跟上 */
+  private flyToPurse(o: Node, g: Node, line: Node, coin: Node, purse: Capsule, total: string): void {
+    const k = g.scale.x;
+    const from = new Vec3(g.position.x + (line.position.x + coin.position.x) * k, g.position.y + (line.position.y + coin.position.y) * k, 0);
+    const pi = purse.icon ? purse.icon.position : Vec3.ZERO;
+    const to = new Vec3(purse.node.position.x + pi.x, purse.node.position.y + pi.y, 0);
+    const count = 8;
+    for (let i = 0; i < count; i++) {
+      const c = img(o, 'herd2/coin', 48, 48, 'flycoin');
+      at(c, from.x + (Math.random() - 0.5) * 70, from.y + (Math.random() - 0.5) * 50);
+      fx.flyArc(c, to.x, to.y, 0.5 + i * 0.05, 90, 'quadIn', () => {
+        c.destroy();
+        if (purse.icon?.isValid) fx.punch(purse.icon, 1.25, 0.14);
+        if (i === 0) sfx('coin');
+        if (i === count - 1 && purse.node.isValid) purse.set(total);
+      });
+    }
+  }
+
+  /**
+   * 离开过关页（下一关 / 回主页）：先按频控看该不该出插屏（ads.json 的 interstitial：从第几关起、两次之间隔多少秒和几关、
+   * 刚看完激励视频不出、买了去广告不出），出完再走。机器人代打不出
+   */
+  private async leaveWin(next: boolean): Promise<void> {
+    if (this.leaving) return;
+    this.leaving = true;
+    const run = this.run;
+    const level = this.level;
+    try {
+      if (!App.flags.autoplay) await interstitialAfterLevel(level);
+    } finally {
+      this.leaving = false;
+    }
+    // 等广告的时候已经换了关、离开了这一页（代打、返回键）：不再跳
+    if (run !== this.run) return;
+    if (next) void this.start(level + 1);
+    else ui.go('home');
   }
 }

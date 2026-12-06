@@ -109,8 +109,8 @@
     "cloudSave": "",
     "iap": ""
   },
-  "levelLab": true,
-  "_levelLabComment": "难度调试页（测试模式里的入口）：上架包（IPA、AAB）里连测试模式一起没有；写 false 别的包也不出",
+  "levelLab": false,
+  "_levelLabComment": "难度调试页（测试模式里的入口）：上架包（IPA、AAB）里连测试模式一起没有；写 false 别的包也不出。这款游戏写 false：那一页是给底座示例玩法的关卡用的，出圈玩法的试关、机器人代打在主页的「测试」键里（pages/herdHome.ts）",
   "ads": {
     "_comment": "enabled：广告总开关。false = 三端都没有广告：看广告的入口全部隐藏，iOS / Android 不把广告 SDK 打进包。ios / android 是 AdMob 后台建的真实广告位，只有上架包（IPA、AAB）用；其它包用 test 里 Google 官方的测试广告位。现在 ios / android 填的也是测试 ID——TODO：上架前换成自己的。微信只用微信官方的流量主广告位，空着 = 没有广告",
     "enabled": true,

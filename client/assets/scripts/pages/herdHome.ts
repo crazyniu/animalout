@@ -1,13 +1,17 @@
-// 主页（照已确认的设计图 art/approved/design/home.jpg）：牧场背景、logo、中间的 3D 吉祥物牛、左上金币、右上设置、两边各两个圆键、底下开始键和关号。
-// 版式照参考游戏的路子另做，不用底座的主页。文字一律现场画（多语言）。
+// 主页：牧场背景、logo、中间的 3D 吉祥物牛、左上金币、右上设置、两边各两个圆键、底下开始键和关号。
+// 版式是这款游戏自己的（不用底座的主页版式），部件用底座的（ui/kit.ts，docs/09）：金币条、设置键、开始键是平面按钮（底下一道深色粗边），
+// 设置是底座的设置弹窗。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
-import { bigButton, buttonContent, darkPill, K, label, tallScript } from '../game/herd/skin';
+import * as TestMode from '../devtools/testMode';
+import { herdConfig } from '../game/herd/herdPage';
+import { coinBar, levelLabel } from '../game/herd/hud';
 import { mascot3d } from '../game/herd/mascot3d';
-import { settingsSheet } from '../game/herd/settingsUi';
 import { App } from '../services/app';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, fmtCoins, img, onTap, tint } from '../ui/kit';
+import { at, box, button, Capsule, fmtCoins, img, keyButton, onTap, sizeOf, text, tint } from '../ui/kit';
+import { openPopup } from '../ui/popup';
+import { settingsPopup } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { Page, ui } from '../ui/shell';
 
@@ -15,13 +19,12 @@ import { Page, ui } from '../ui/shell';
 let jumped = false;
 
 export class HerdHomePage extends Page {
-  private coins!: Label;
+  private coins!: Capsule;
   private play!: Label;
-  private root!: Node;
-  private overlay: Node | null = null;
+  /** 测试模式开着才有的键：跳关、机器人代打 */
+  private testKey!: Node;
 
   build(root: Node): void {
-    this.root = root;
     tint(root, 3000, 4000, new Color(140, 210, 74, 255), 'grass');
     // 背景 1080×1920，按高铺满
     const h = Math.max(Screen.H, 1334) + 40;
@@ -34,18 +37,14 @@ export class HerdHomePage extends Page {
     // 3D 吉祥物（game/herd/mascot3d.ts）：站着呼吸、甩尾，隔几秒随机做个动作；点它跳起来转一圈、哞一声
     at(mascot3d(root, 'home', 640, 680, { w: 400, h: 380, dy: -62 }), 30, 21);
 
-    // 左上金币
-    const pill = darkPill(root, 186, 62, 'coins');
-    at(pill, Screen.left + 136, Screen.top - 66);
-    const coin = img(root, 'herd2/coin', 76, 76, 'coin');
-    at(coin, Screen.left + 52, Screen.top - 66);
-    this.coins = label(pill, '', 40, K.olive);
-    at(this.coins.node, 20, 1);
-
-    // 右上设置
-    const set = img(root, 'herd2/btn_settings', 90, 90, 'settings');
-    at(set, Screen.right - 64, Screen.top - 64);
-    onTap(set, () => this.settings());
+    // 左上金币条、右上设置键：和局内顶栏同一套（game/herd/hud.ts）
+    const hudY = Screen.top - 64;
+    this.coins = coinBar(root, '');
+    at(this.coins.node, Screen.left + 20 + sizeOf(this.coins.node).w / 2, hudY);
+    at(keyButton(root, 'blue', 'kit/ic_gear', 76, () => this.settings()), Screen.right - 58, hudY);
+    const test = button(root, { color: 'blue', w: 116, h: 64, label: '测试', fontSize: 28, onTap: () => void this.testPopup() });
+    this.testKey = test.node;
+    at(this.testKey, Screen.right - 78, hudY - 84);
 
     // 两边的圆键：签到、礼包、集市、皮肤（这几样还没做，先提示「敬请期待」）
     const side = (path: string, x: number, y: number): void => {
@@ -58,15 +57,13 @@ export class HerdHomePage extends Page {
     side('herd2/btn_icon_shop', Screen.right - 94, 30);
     side('herd2/btn_icon_brush', Screen.right - 94, -140);
 
-    // 开始键：绿色大键，键上写「开始」，下面写关号
-    // 开始键：绿色大胶囊（home.jpg 量的：480 × 150），下面白字写关号
-    const btn = bigButton(root, 500, 162, 'green', 'play');
-    at(btn, 0, Screen.bottom + 262);
-    buttonContent(btn, 500, 162, 'green', tr('HERD_PLAY'), null, tallScript() ? 76 : 116);
-    fx.breathe(btn, 0.04, 1.4);
-    onTap(btn, () => ui.go('game', { level: App.save.data.level }));
-    this.play = label(root, '', 46, K.greenDark);
-    at(this.play.node, 0, Screen.bottom + 118);
+    // 开始键：底座的绿色主按钮，下面白字写关号。放在一个壳里呼吸（按钮自己按下时要缩放，两样动画不能抢同一个节点）
+    const shell = box('play', root);
+    at(shell, 0, Screen.bottom + 262);
+    button(shell, { color: 'green', w: 460, h: 140, label: tr('HERD_PLAY'), fontSize: 64, onTap: () => ui.go('game', { level: App.save.data.level }) });
+    fx.breathe(shell, 0.04, 1.4);
+    this.play = levelLabel(root, '', 520);
+    at(this.play.node, 0, Screen.bottom + 132);
   }
 
   override show(): void {
@@ -82,34 +79,41 @@ export class HerdHomePage extends Page {
   }
 
   override refresh(): void {
-    this.coins.string = fmtCoins(App.save.data.coins);
+    this.coins.set(fmtCoins(App.save.data.coins));
     this.play.string = tr('UI_LEVEL', App.save.data.level);
+    this.testKey.active = TestMode.isOn();
   }
 
-  override back(): boolean {
-    if (this.overlay) {
-      this.closeSettings();
-      return false;
-    }
-    return true;
-  }
-
-  /** 设置：音效、音乐两个开关（和暂停面板同一套样子） */
-  /** 设置：和局内暂停同一套版式（game/herd/settingsUi.ts）：音效、音乐、震动，语言、恢复购买、隐私政策、隐私选项；测试模式下跳关、机器人代打 */
+  /**
+   * 设置：底座的设置弹窗（ui/popups.ts 的 settingsPopup('home')）——音乐、音效、震动，语言、恢复购买、隐私政策、隐私选项。
+   * 测试包里标题 10 秒内连点 10 下开关测试模式（devtools/testMode.ts）：开着时主页右上多一个「测试」键
+   */
   private settings(): void {
-    if (this.overlay) return;
-    this.overlay = settingsSheet(
-      this.root,
-      () => this.closeSettings(),
-      () => {
-        this.closeSettings();
-        this.settings();
-      },
-    );
+    settingsPopup('home', { onClose: () => (this.testKey.active = TestMode.isOn()) });
   }
 
-  private closeSettings(): void {
-    if (this.overlay?.isValid) this.overlay.destroy();
-    this.overlay = null;
+  /** 测试模式的键（调试用，字直接写）：跳到第几关、机器人代打（从这关起）。用临时存档（Save.sandbox，docs/10 第 9 节）：进度、金币只在内存里，回主页换回真存档 */
+  private async testPopup(): Promise<void> {
+    const levels = (await herdConfig()).levels;
+    const rows = Math.ceil(levels / 5);
+    const block = 56 + rows * 92;
+    const p = openPopup({ w: 600, h: block * 2 + 60, title: '测试' });
+    const keys = (top: number, title: string, color: 'blue' | 'green', fn: (k: number) => void): void => {
+      at(text(p.body, title, 28).node, 0, top - 24);
+      for (let k = 1; k <= levels; k++) {
+        const b = button(p.body, { color, w: 92, h: 80, label: String(k), fontSize: 36, onTap: () => (p.close(), fn(k)) });
+        at(b.node, (((k - 1) % 5) - 2) * 104, top - 56 - 46 - Math.floor((k - 1) / 5) * 92);
+      }
+    };
+    const top = (block * 2 + 60) / 2 - 30;
+    keys(top, '跳到第几关', 'blue', (k) => {
+      App.save.sandbox();
+      ui.go('game', { level: k });
+    });
+    keys(top - block, '机器人代打（从这关起）', 'green', (k) => {
+      App.save.sandbox();
+      App.flags.autoplay = true;
+      ui.go('game', { level: k });
+    });
   }
 }

@@ -16,16 +16,15 @@ import * as Tasks from '../core/meta/tasks';
 import { LoseReason, Status } from '../core/demo/rules';
 import * as Rules from '../core/demo/rules';
 import { Rng } from '../core/rng/rng';
-import type { InterstitialResult } from '../platform/platformBase';
 import { App } from '../services/app';
 import { playMusic, sfx } from '../services/audio';
-import { adNow, now, today } from '../services/clock';
+import { now, today } from '../services/clock';
 import { BANNER_GAP, bannerTop, hideBanner, loadBanner, showBanner } from '../ui/banner';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { COLOR, at, button, img, text } from '../ui/kit';
 import { closeAllPopups, openPopup, popupCount } from '../ui/popup';
-import { PAUSE_H, confirmLeave, giftPopup, livesPopup, offerAd, revealCards, settingsPopup, skillName, spend, trackAd, watchAd } from '../ui/popups';
+import { PAUSE_H, confirmLeave, giftPopup, interstitialAfterLevel, livesPopup, offerAd, revealCards, settingsPopup, skillName, spend, watchAd } from '../ui/popups';
 import { ui } from '../ui/shell';
 import * as TestMode from '../devtools/testMode';
 import type { GamePage } from './gameView';
@@ -609,21 +608,6 @@ export function takeUnlocks(): string[] {
 /** 正在离开的那一页结算（等插屏的时候）：再点「下一关」「回主页」、按返回键都不再走第二遍 */
 let leaving: WinData | null = null;
 
-/** 弹插屏。没有拉好的马上往下走，不出遮罩干等（顺手催一次，下一次用）；late：等太久先往下走了，后来才知道播出来了 */
-async function playInterstitial(late: () => void): Promise<InterstitialResult> {
-  if (!App.platform.interstitialReady()) return App.platform.showInterstitial('int_level_end', late);
-  ui.busy(true);
-  try {
-    return await App.platform.showInterstitial('int_level_end', late);
-  } catch (e) {
-    // 广告出错按没播处理，照常往下走（不能卡在结算页）
-    console.warn('插屏出错', e);
-    return 'failed';
-  } finally {
-    ui.busy(false);
-  }
-}
-
 export async function afterResult(d: WinData, next: boolean): Promise<void> {
   if (leaving === d) return;
   const s = App.save.data;
@@ -637,20 +621,8 @@ export async function afterResult(d: WinData, next: boolean): Promise<void> {
   // 这一次走完之前不再走第二遍：原来等插屏时连点两个键，两次都会跳转，广告关掉后又被带去先点的那页
   leaving = d;
   try {
-    // 真播出来了才记频控（没拉到广告不算一次）
-    if (Meta.shouldShowInterstitial(s, App.config.ads, d.level, adNow(s.ads))) {
-      const mark = () => {
-        // 等太久才知道播出来的：这会儿换了存档（试玩回主页、云存档换上）就不记了
-        if (App.save.data !== s) return;
-        Meta.markInterstitial(s, d.level, adNow());
-        App.save.write();
-      };
-      const result = await playInterstitial(mark);
-      // 到了该弹的时候记一笔：播出来了 shown / 没有拉好的 none / 有拉好的但没播成 failed / 等太久先往下走了 timeout。
-      // 这是「机会」，不是向 SDK 发的请求数，算填充率要用广告后台的请求数（docs/05 第 7 节）
-      trackAd('ad_interstitial', { level_name: String(d.level), shown: result === 'shown', result });
-      if (result === 'shown') mark();
-    }
+    // 该弹插屏就弹（频控、统计都在里面），弹完再走
+    await interstitialAfterLevel(d.level);
     for (const f of d.result.new_features) if (!pendingUnlocks.includes(f)) pendingUnlocks.push(f);
     if (next) startLevel(Math.min(d.level + 1, Math.max(s.level, App.flags.boost ? App.config.levelCount : 0)));
     else ui.go('home');
