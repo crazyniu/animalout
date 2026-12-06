@@ -1,8 +1,8 @@
 // 关卡生成：按规模随机摆满，再用求解器验一遍「不用道具能清空」，清不完就改掉卡住的那几只再验。
 // 生成是离线做的（tools/level/gen.ts），结果写成关卡文件，带参考解；游戏里只读文件。
 import { Rng } from '../rng/rng';
-import { CALF, Cage, Dir, DX, DY, exitable, footprint, GameState, held, HerdLevel, inside, TAG, Unit } from './rules';
-import { solve, SolveOptions, SOLVE_DEFAULT } from './solver';
+import { CALF, Cage, Dir, DX, DY, exitable, footprint, GameState, held, HerdLevel, inside, route, TAG, Unit } from './rules';
+import { Solution, solve, SolveOptions, SOLVE_DEFAULT } from './solver';
 
 export interface GenParams {
   /** 场地格数 */
@@ -24,11 +24,23 @@ export interface GenParams {
    * 特殊的牛（都挑普通牛来挂）：lock 每把锁上的数（几把锁就几个数），rope 每头拴着的牛几圈绳子，scissors 几头背剪刀，
    * bomb 每头背炸弹的经得起几次碰撞（参考游戏都是 3），home 几头拴在木桩上，timer 每个计时炸弹几秒。
    * 绳子最多的那头的圈数不能比剪刀多（剪不完就解不开）。
-   * 计时炸弹不影响能不能清空，摆完验过以后才挂：挑挡路的不多的（先放走挡路的、每只按 TIMER_PACE 秒算来得及），开局就能走的不挑
+   * 计时炸弹不影响能不能清空，摆完验过以后才挂：挑挡路的不多的（先放走挡路的、每只按 TIMER_PACE 秒算来得及），开局就能走的不挑。
+   * sleep 几头在睡觉。link 拴几对：摆完验过以后，挑挨着、朝向一样（或者背对背、掉一只头就一样）的两只普通牛拴上，拴上还能清空才留
    */
-  tags?: { lock?: readonly number[]; rope?: readonly number[]; scissors?: number; bomb?: readonly number[]; home?: number; timer?: readonly number[] };
+  tags?: {
+    lock?: readonly number[];
+    rope?: readonly number[];
+    scissors?: number;
+    bomb?: readonly number[];
+    home?: number;
+    timer?: readonly number[];
+    sleep?: number;
+    link?: number;
+  };
   /** 笼子（5×5，位置随机、互不重叠）：n 还要放走几只才开，look 长相（0 木头围栏、1 灌木围栏） */
   cages?: readonly { n: number; look?: number }[];
+  /** 拖拉机的路线（拐角点 x、y 连着写，见 rules.ts 的 Mover）：路线上的格子不摆牛，笼子不压路线 */
+  movers?: readonly (readonly number[])[];
   /** 各花色的比重 */
   skins: readonly number[];
   /**
@@ -88,6 +100,8 @@ class Layout {
   private grid: Uint8Array;
   constructor(private p: GenParams) {
     this.grid = new Uint8Array(p.w * p.h);
+    // 拖拉机的路留出来
+    for (const path of p.movers ?? []) for (const c of route(path, p.w)) this.grid[c] = 1;
   }
 
   fits(u: Unit, skip = -1): boolean {
@@ -185,6 +199,8 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
     for (let t = 0; t < 200 && !placed; t++) {
       const c: Cage = { x: rng.rangeI(1, p.w - CAGE_SIZE - 1), y: rng.rangeI(1, p.h - CAGE_SIZE - 1), w: CAGE_SIZE, h: CAGE_SIZE, n: def.n, look: def.look ?? 0 };
       if (lay.cages.some((o) => c.x < o.x + o.w && o.x < c.x + c.w && c.y < o.y + o.h && o.y < c.y + c.h)) continue;
+      const road = (p.movers ?? []).flatMap((path) => route(path, p.w));
+      if (road.some((k) => inside(c, { x: k % p.w, y: Math.floor(k / p.w), w: 1, h: 1 }))) continue;
       lay.cages.push(c);
       placed = true;
     }
@@ -233,6 +249,7 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
   for (let k = 0; k < (p.tags?.scissors ?? 0); k++) tags.push([TAG.SCISSORS, 0]);
   for (const n of p.tags?.bomb ?? []) tags.push([TAG.BOMB, n]);
   for (let k = 0; k < (p.tags?.home ?? 0); k++) tags.push([TAG.HOME, 0]);
+  for (let k = 0; k < (p.tags?.sleep ?? 0); k++) tags.push([TAG.SLEEP, 1]);
   const plain = lay.units.filter((u) => u.kind === 0);
   if (plain.length < tags.length) return null;
   rng.shuffle(plain);
@@ -242,16 +259,18 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
   for (let round = 0; round < 80; round++) {
     const lv: HerdLevel = { id, w: p.w, h: p.h, units: lay.units.map((u) => ({ ...u })), solution: [] };
     if (lay.cages.length) lv.cages = lay.cages.map((c) => ({ ...c }));
+    if (p.movers?.length) lv.movers = p.movers.map((path) => ({ path: [...path] }));
     const start = GameState.from(lv);
     // 开局就能自己走掉的小牛不要：还没点它就跑了
     let fix = exitable(start).filter((k) => lv.units[k].kind === CALF);
     if (fix.length === 0) {
       const sol = solve(start, opt);
-      if (sol.left === 0 && timers(lv, p.tags?.timer ?? [], start, rng)) {
-        lv.solution = sol.steps;
+      if (sol.left === 0) {
+        const fin = links(lv, p.tags?.link ?? 0, rng, opt, sol);
+        if (!fin || !timers(lv, p.tags?.timer ?? [], GameState.from(lv), rng)) return null;
+        lv.solution = fin.steps;
         return lv;
       }
-      if (sol.left === 0) return null;
       fix = sol.stuck;
     }
     const i = rng.pick(fix);
@@ -266,6 +285,56 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
     if (lay.units.length < p.count) return null;
   }
   return null;
+}
+
+/**
+ * 拴 pairs 对：挨着、同一条轴的两只普通牛（并排：朝向一样、肩并肩；前后：一只跟在另一只身后），朝向相反的掉一只头。
+ * 一对一对试，拴上还能清空才留。凑不够返回 null；够了返回最后的参考解
+ */
+function links(lv: HerdLevel, pairs: number, rng: Rng, opt: SolveOptions, sol: Solution): Solution | null {
+  if (pairs <= 0) return sol;
+  const start = GameState.from(lv);
+  const ok = (u: Unit, i: number): boolean => u.kind === 0 && !u.tag && start.units[i]?.cage === undefined;
+  const cand: [number, number][] = [];
+  lv.units.forEach((a, i) => {
+    if (!ok(a, i)) return;
+    lv.units.forEach((b, j) => {
+      if (j <= i || !ok(b, j) || a.dir % 2 !== b.dir % 2) return;
+      const side = a.dir % 2 === 0 ? a.y === b.y && Math.abs(a.x - b.x) === a.w : a.x === b.x && Math.abs(a.y - b.y) === a.h;
+      const line = a.dir % 2 === 0 ? a.x === b.x && Math.abs(a.y - b.y) === a.h : a.y === b.y && Math.abs(a.x - b.x) === a.w;
+      if (side || line) cand.push([i, j]);
+    });
+  });
+  rng.shuffle(cand);
+  const used = new Set<number>();
+  let made = 0;
+  let last = sol;
+  for (const [i, j] of cand) {
+    if (made >= pairs) break;
+    if (used.has(i) || used.has(j)) continue;
+    const b = lv.units[j];
+    const keep = { ...b };
+    const flip = b.dir !== lv.units[i].dir;
+    if (flip) {
+      const v: Unit = { ...b, dir: lv.units[i].dir };
+      if (lv.units.some((o, k) => k !== j && faceToFace(v, o))) continue;
+      lv.units[j] = v;
+    }
+    Object.assign(lv.units[i], { tag: TAG.LINK, n: j + 1 });
+    Object.assign(lv.units[j], { tag: TAG.LINK, n: i + 1 });
+    const s = GameState.from(lv);
+    const next = exitable(s).length > 0 ? solve(s, opt) : null;
+    if (next && next.left === 0) {
+      used.add(i).add(j);
+      made++;
+      last = next;
+      continue;
+    }
+    delete lv.units[i].tag;
+    delete lv.units[i].n;
+    lv.units[j] = keep;
+  }
+  return made >= pairs ? last : null;
 }
 
 /** 计时炸弹给玩家留的：先放走挡路的每一只算几秒（挡路的 n 只，挂的秒数至少 (n + 1) × 这么多） */
@@ -296,7 +365,7 @@ export function blockers(s: GameState, i: number, cap = 40): Set<number> | null 
       const j = v - 1;
       if (j === i || out.has(j)) continue;
       const b = s.units[j]!;
-      if (held(b) || b.tag === TAG.HOME) return null;
+      if (held(b) || b.tag === TAG.HOME || b.tag === TAG.LINK) return null;
       out.add(j);
       if (out.size > cap) return null;
       if (b.kind !== CALF) todo.push(j);
@@ -344,6 +413,8 @@ export interface LevelFile {
   units: number[][];
   /** 笼子每个一行 [x, y, 宽, 高, 数, 长相] */
   cages?: number[][];
+  /** 拖拉机每台一行：路线的拐角点 x、y 连着写 */
+  movers?: number[][];
   solution: number[];
 }
 
@@ -351,6 +422,7 @@ export function encode(lv: HerdLevel): LevelFile {
   const row = (u: Unit): number[] => (u.tag ? [u.x, u.y, u.dir, u.kind, u.skin, u.tag, u.n ?? 0] : [u.x, u.y, u.dir, u.kind, u.skin]);
   const f: LevelFile = { id: lv.id, w: lv.w, h: lv.h, units: lv.units.map(row), solution: lv.solution };
   if (lv.cages?.length) f.cages = lv.cages.map((c) => [c.x, c.y, c.w, c.h, c.n, c.look]);
+  if (lv.movers?.length) f.movers = lv.movers.map((m) => [...m.path]);
   return f;
 }
 
@@ -362,5 +434,6 @@ export function decode(f: LevelFile): HerdLevel {
   });
   const lv: HerdLevel = { id: f.id, w: f.w, h: f.h, units, solution: f.solution };
   if (f.cages?.length) lv.cages = f.cages.map(([x, y, w, h, n, look]) => ({ x, y, w, h, n, look }));
+  if (f.movers?.length) lv.movers = f.movers.map((path) => ({ path }));
   return lv;
 }

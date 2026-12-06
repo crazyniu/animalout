@@ -42,6 +42,8 @@ const AT = {
 const FACE = new Vec3(0, 0.021 * SCALE, 0.23 * SCALE + 0.01);
 /** 炸弹的圆面中心相对弹底（同样转到正对相机以后） */
 const BOMB_FACE = new Vec3(0, 0, 0.469 * SCALE + 0.01);
+/** 睡帽挂在牛头节点下的位置（Codex 量的，art/approved/models/README.md） */
+const CAP_AT = new Vec3(0, 0.46, -0.117);
 /** 计时炸弹的表盘中心相对钟底 */
 const TIMER_FACE = new Vec3(0, 0, 0.455 * SCALE + 0.01);
 /** 数字：字号（界面单位）和放进 3D 里的缩放（1 界面单位 = 多少格；两位数要放得进 0.42 宽的锁面） */
@@ -63,7 +65,14 @@ const COL = {
   halo: new Color(255, 206, 84, 255),
   clock: new Color(233, 88, 70, 255),
   stake: new Color(150, 98, 56, 255),
+  capBlue: new Color(92, 132, 220, 255),
+  snore: new Color(236, 244, 255, 255),
   leash: new Color(226, 170, 92, 255),
+  lasso: new Color(214, 158, 84, 255),
+  lassoKnot: new Color(186, 128, 62, 255),
+  tractor: new Color(221, 80, 60, 255),
+  tractorDark: new Color(101, 88, 89, 255),
+  smoke: new Color(214, 210, 204, 255),
 };
 
 export class Gear {
@@ -87,6 +96,7 @@ export class Gear {
     if (tag === TAG.LOCK && n > 0) this.buildLock();
     else if (tag === TAG.BOMB) this.buildBomb();
     else if (tag === TAG.TIMER) this.buildTimer();
+    else if (tag === TAG.SLEEP && n > 0) this.buildCap();
     else if (tag === TAG.ROPE && n > 0) {
       // 5 圈的用全部挂点；3 圈的用前三个。剪的时候从最后挂上的剪起
       for (let k = 0; k < Math.min(n, AT.loops.length); k++) this.loops.push(this.buildLoop(k));
@@ -101,6 +111,7 @@ export class Gear {
 
   /** 锁、炸弹每帧转到正对相机（牛掉头、颠的时候锁面也一直朝着玩家）；炸弹的引信火花一闪一闪 */
   face(cam: Quat, t = 0): void {
+    if (this.cap && this.n > 0) this.snore(cam, t);
     if (this.badge) this.badge.setWorldRotation(cam);
     if (this.spark) {
       const k = 0.75 + 0.45 * Math.abs(Math.sin(t * (this.n <= 1 ? 26 : 14)));
@@ -118,6 +129,10 @@ export class Gear {
     }
     if (this.tag === TAG.TIMER) {
       this.setTimer(n, was);
+      return;
+    }
+    if (this.tag === TAG.SLEEP) {
+      if (n <= 0 && was > 0) this.wake();
       return;
     }
     if (this.tag === TAG.LOCK && this.badge) {
@@ -250,6 +265,75 @@ export class Gear {
   }
 
   private plate: Node | null = null;
+
+  // ---------------------------------------------------------------- 睡觉的：头上一顶睡帽，冒「Z」；撞醒了帽子飞掉
+
+  private cap: Node | null = null;
+  private zIn = 0.6;
+  private zs: { node: Node; age: number }[] = [];
+  private lastT = 0;
+
+  private buildCap(): void {
+    const head = findDeep(this.holder, 'head');
+    const p = this.kit.models.get('nightcap');
+    let cap: Node;
+    if (p && head) {
+      // 帽子挂在牛头下（模型 README「随牛道具」：头的局部坐标）
+      cap = instantiate(p);
+      head.addChild(cap);
+      cap.setPosition(CAP_AT);
+    } else {
+      const k = this.kit;
+      cap = new Node('nightcap');
+      (head ?? this.holder).addChild(cap);
+      cap.setPosition(head ? CAP_AT : new Vec3(0, 1.05 * SCALE, -0.75 * SCALE));
+      k.part(cap, 'cone', k.cyl(), COL.capBlue, new Vec3(0, 0.12, 0), new Vec3(0.34, 0.24, 0.34));
+      k.part(cap, 'ball', k.sphere(), COL.face, new Vec3(0, 0.28, 0), new Vec3(0.14, 0.14, 0.14));
+    }
+    this.kit.layer(cap, true);
+    this.cap = cap;
+  }
+
+  /** 隔一会儿从头上冒一个「Z」，往上飘、变大、变淡 */
+  private snore(cam: Quat, t: number): void {
+    const dt = Math.min(0.1, Math.max(0, t - this.lastT));
+    this.lastT = t;
+    this.zIn -= dt;
+    if (this.zIn <= 0 && this.zs.length < 3) {
+      this.zIn = 1.1;
+      const z = new Node('z');
+      this.holder.addChild(z);
+      z.addComponent(RenderRoot2D);
+      text(z, 'Z', DIGIT.size, { color: COL.snore, outline: null, shadow: false });
+      setLayerDeep(z, Layers.Enum.DEFAULT);
+      this.zs.push({ node: z, age: 0 });
+    }
+    for (const z of this.zs) {
+      z.age += dt;
+      const k = DIGIT.scale * (0.55 + z.age * 0.35);
+      z.node.setScale(k, k, k);
+      z.node.setPosition(0.15 + z.age * 0.12, 1.15 * SCALE + z.age * 0.45, -0.6 * SCALE);
+      z.node.setWorldRotation(cam);
+      const l = z.node.getComponentInChildren(Label);
+      if (l) l.color = new Color(COL.snore.r, COL.snore.g, COL.snore.b, Math.max(0, Math.round(255 * (1 - z.age / 1.6))));
+    }
+    while (this.zs.length && this.zs[0].age >= 1.6) this.zs.shift()!.node.destroy();
+  }
+
+  /** 撞醒了：帽子往上一弹飞掉，Z 散掉 */
+  private wake(): void {
+    for (const z of this.zs) z.node.destroy();
+    this.zs = [];
+    const cap = this.cap;
+    this.cap = null;
+    if (!cap) return;
+    const p = cap.position.clone();
+    tween(cap)
+      .to(0.18, { position: new Vec3(p.x, p.y + 0.5, p.z + 0.2), scale: new Vec3(1.2, 1.2, 1.2) }, { easing: 'quadOut' })
+      .to(0.3, { position: new Vec3(p.x + 0.4, p.y + 0.2, p.z + 0.5), scale: new Vec3(0.01, 0.01, 0.01) }, { easing: 'quadIn' })
+      .call(() => cap.destroy())
+      .start();
+  }
 
   private showTime(n: number): void {
     if (!this.digit || !this.plate) return;
@@ -628,4 +712,149 @@ function findDeep(n: Node, name: string): Node | null {
     if (f) return f;
   }
   return null;
+}
+
+/** 拴在一起的绳子挂在背上的点：比木桩绳高一点，前后拴着的两只绳子搭在背上不陷进身子 */
+const LASSO_AT = new Vec3(0, 0.5, 0.05);
+
+/**
+ * 拴在一起的两只牛（docs/01「拴在一起的牛」）：两只背上各一个点，中间一根粗绳子、正中一个绳结。
+ * 两只一起走、一起停；一只被道具拿走、或者两只一起出场时绳子崩断
+ */
+export class Lasso {
+  private rope: Node;
+  private knot: Node;
+  private done = false;
+  private a = new Vec3();
+  private b = new Vec3();
+  private q = new Quat();
+
+  constructor(
+    kit: GearKit,
+    private parent: Node,
+    private one: Node,
+    private two: Node,
+  ) {
+    this.rope = kit.part(parent, 'lasso', kit.cyl(), COL.lasso, new Vec3(), new Vec3(0.08, 0.01, 0.08), false);
+    this.knot = kit.part(parent, 'knot', kit.sphere(), COL.lassoKnot, new Vec3(), new Vec3(0.17, 0.13, 0.17), false);
+    kit.layer(this.rope, false);
+    kit.layer(this.knot, false);
+    this.tick();
+  }
+
+  /** 每帧：绳子从一只背上连到另一只背上 */
+  tick(): void {
+    if (this.done || !this.one.isValid || !this.two.isValid) return;
+    Vec3.transformMat4(this.a, LASSO_AT, this.one.worldMatrix);
+    this.parent.inverseTransformPoint(this.a, this.a);
+    Vec3.transformMat4(this.b, LASSO_AT, this.two.worldMatrix);
+    this.parent.inverseTransformPoint(this.b, this.b);
+    const d = Vec3.subtract(new Vec3(), this.b, this.a);
+    const len = Math.max(0.01, d.length());
+    const mid = new Vec3((this.a.x + this.b.x) / 2, (this.a.y + this.b.y) / 2 + 0.03, (this.a.z + this.b.z) / 2);
+    this.rope.setPosition(mid);
+    Quat.rotationTo(this.q, Vec3.UNIT_Y, d.multiplyScalar(1 / len));
+    this.rope.setRotation(this.q);
+    this.rope.setScale(0.075, len, 0.075);
+    this.knot.setPosition(mid);
+  }
+
+  /** 绳子崩断：两截缩没 */
+  snap(): void {
+    if (this.done) return;
+    this.done = true;
+    for (const n of [this.rope, this.knot]) {
+      const s = n.scale.clone();
+      tween(n)
+        .to(0.16, { scale: new Vec3(s.x * 1.5, s.y * 0.25, s.z * 1.5) }, { easing: 'quadOut' })
+        .to(0.12, { scale: new Vec3(0.01, 0.01, 0.01) })
+        .call(() => n.destroy())
+        .start();
+    }
+  }
+}
+
+/**
+ * 拖拉机（docs/01「拖拉机」）：沿路线一格一格开（规则见 core/herd/rules.ts 的 Mover）。车头朝着开的方向，拐弯时边开边转，
+ * 轮子跟着转，排气管冒一小团烟。模型 tractor（车头朝 -Z、原点在占地中心地面），没有就用几块方块顶上
+ */
+export class Tractor {
+  readonly node: Node;
+  private wheels: Node[] = [];
+  private pipe: Node | null = null;
+
+  constructor(
+    private kit: GearKit,
+    parent: Node,
+    private cells: number[],
+    private w: number,
+    at: number,
+  ) {
+    const n = new Node('tractor');
+    parent.addChild(n);
+    this.node = n;
+    const m = kit.models.get('tractor');
+    if (m) {
+      const body = instantiate(m);
+      body.setScale(SCALE, SCALE, SCALE);
+      n.addChild(body);
+      for (const name of ['wheel_rear_l', 'wheel_rear_r', 'wheel_front_l', 'wheel_front_r']) {
+        const wh = findDeep(body, name);
+        if (wh) this.wheels.push(wh);
+      }
+      this.pipe = findDeep(body, 'exhaust');
+    } else {
+      kit.part(n, 'body', kit.box(), COL.tractor, new Vec3(0, 0.3, 0), new Vec3(0.5, 0.36, 0.86));
+      kit.part(n, 'cab', kit.box(), COL.tractorDark, new Vec3(0, 0.56, 0.18), new Vec3(0.42, 0.24, 0.34));
+    }
+    kit.layer(n, true);
+    n.setPosition(this.spot(at));
+    const next = cells[at + 1] ?? cells[at - 1];
+    if (next !== undefined) n.setRotationFromEuler(0, this.yaw(cells[at], next) + (cells[at + 1] === undefined ? 180 : 0), 0);
+  }
+
+  private spot(at: number): Vec3 {
+    const c = this.cells[at];
+    return new Vec3((c % this.w) + 0.5, 0, Math.floor(c / this.w) + 0.5);
+  }
+
+  /** 从格子 a 开到格子 b 车头朝哪（绕 Y 的角度，车头朝 -Z 时是 0） */
+  private yaw(a: number, b: number): number {
+    const dx = (b % this.w) - (a % this.w);
+    const dz = Math.floor(b / this.w) - Math.floor(a / this.w);
+    return (Math.atan2(-dx, -dz) * 180) / Math.PI;
+  }
+
+  /** 开到路线上第 at 格，sec 秒开到 */
+  drive(at: number, sec: number): void {
+    const n = this.node;
+    const from = n.position.clone();
+    const to = this.spot(at);
+    const fromCell = Math.round(from.z - 0.5) * this.w + Math.round(from.x - 0.5);
+    const want = new Quat();
+    Quat.fromEuler(want, 0, this.yaw(fromCell, this.cells[at]), 0);
+    Tween.stopAllByTarget(n);
+    tween(n).to(Math.min(0.2, sec * 0.4), { rotation: want }, { easing: 'quadOut' }).start();
+    tween(n).to(sec, { position: to }, { easing: 'quadInOut' }).start();
+    for (const wh of this.wheels) {
+      const r = wh.eulerAngles.clone();
+      tween(wh).by(sec, { eulerAngles: new Vec3(-360, 0, 0) }).call(() => wh.setRotationFromEuler(r.x, r.y, r.z)).start();
+    }
+    this.puff();
+  }
+
+  /** 排气管冒一小团灰烟，往上飘、变大、散掉 */
+  private puff(): void {
+    const at = this.pipe ? this.node.parent!.inverseTransformPoint(new Vec3(), this.pipe.worldPosition) : this.node.position.clone().add3f(0, 0.7, 0);
+    for (let k = 0; k < 2; k++) {
+      const p = this.kit.part(this.node.parent!, 'smoke', this.kit.sphere(), COL.smoke, at.clone(), new Vec3(0.1, 0.1, 0.1), false);
+      this.kit.layer(p, false);
+      tween(p)
+        .delay(k * 0.12)
+        .to(0.6, { position: at.clone().add3f(0.05 * (k ? 1 : -1), 0.55, 0), scale: new Vec3(0.3, 0.3, 0.3) }, { easing: 'quadOut' })
+        .to(0.2, { scale: new Vec3(0.01, 0.01, 0.01) })
+        .call(() => p.destroy())
+        .start();
+    }
+  }
 }

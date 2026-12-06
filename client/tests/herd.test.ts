@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { blockers, decode, encode, generate, GenParams, LevelFile, TIMER_PACE } from '../assets/scripts/core/herd/level';
-import { calfPath, Dir, elapse, exitable, footprint, GameState, HerdLevel, revive, Status, TAG, tap, Unit, useFlip, useRemove, useShuffle } from '../assets/scripts/core/herd/rules';
+import { calfPath, Dir, elapse, exitable, footprint, GameState, HerdLevel, revive, route, Status, TAG, tap, Unit, useFlip, useRemove, useShuffle } from '../assets/scripts/core/herd/rules';
 import { hint, solve } from '../assets/scripts/core/herd/solver';
 import { newcomer } from '../assets/scripts/core/herd/intro';
 import { CONFIG } from './helpers';
@@ -301,6 +301,139 @@ describe('特殊的牛', () => {
         assert.ok(b && (b.size + 1) * TIMER_PACE <= (u.n ?? 0), '挡路的放得完');
         assert.ok(!open.includes(i), '开局就能走的不挂');
       }
+      const play = GameState.from(lv);
+      for (const i of lv.solution) tap(play, i);
+      assert.equal(play.status, Status.WON);
+    }
+    assert.ok(made > 0);
+  });
+
+  it('睡觉的：点不动；别的撞上它就醒，醒了照常走；求解器会去撞醒它', () => {
+    const s = board(6, 1, unit(0, 0, 1), tagged(unit(4, 0, 1), TAG.SLEEP, 1));
+    assert.deepEqual(tap(s, 1), [{ type: 'refuse', unit: 1, why: 'sleep', n: 1 }]);
+    assert.deepEqual(tap(s, 0), [{ type: 'bump', unit: 0, steps: 2, hit: 1 }, { type: 'count', unit: 1, n: 0 }]);
+    assert.equal(tap(s, 1)[0].type, 'exit');
+    assert.equal(tap(s, 0)[0].type, 'exit');
+    assert.equal(s.status, Status.WON);
+    const fresh = board(6, 1, unit(0, 0, 1), tagged(unit(4, 0, 1), TAG.SLEEP, 1));
+    const sol = solve(fresh);
+    assert.equal(sol.left, 0);
+    for (const i of sol.steps) tap(fresh, i);
+    assert.equal(fresh.status, Status.WON);
+    // 没有谁能撞到它：卡住
+    assert.equal(board(6, 1, tagged(unit(4, 0, 1), TAG.SLEEP, 1)).status, Status.STUCK);
+  });
+
+  const linked = (a: Unit, j: number): Unit => tagged(a, TAG.LINK, j + 1);
+
+  it('拴在一起的：并排的两只一起走，走得少的那只领头撞上，另一只跟着停；两只都通了一起出去', () => {
+    const s = board(6, 3, linked(unit(0, 0, 1), 1), linked(unit(0, 1, 1), 0), unit(4, 1, 0));
+    assert.deepEqual(exitable(s), [2], '一只通一只不通：不算能出去');
+    assert.deepEqual(tap(s, 0), [{ type: 'bump', unit: 1, steps: 2, hit: 2 }, { type: 'drag', unit: 0, steps: 2 }]);
+    assert.equal(s.units[0]!.x, 2);
+    assert.equal(s.units[1]!.x, 2);
+    assert.equal(tap(s, 2)[0].type, 'exit');
+    const ev = tap(s, 1);
+    assert.deepEqual(ev.slice(0, 2), [{ type: 'exit', unit: 1, steps: 2 }, { type: 'exit', unit: 0, steps: 2 }]);
+    assert.equal(s.status, Status.WON);
+    assert.equal(s.exits, 3);
+  });
+
+  it('拴在一起的：前后的两只互相不挡，前面那只领头；求解器照着点能清空', () => {
+    const s = board(1, 7, linked(unit(0, 2, 0), 1), linked(unit(0, 4, 0), 0), tagged(unit(0, 0, 0), TAG.LOCK, 1));
+    assert.deepEqual(tap(s, 1).slice(0, 2), [{ type: 'bump', unit: 0, steps: 0, hit: 2 }, { type: 'drag', unit: 1, steps: 0 }]);
+    const open = board(1, 6, linked(unit(0, 2, 0), 1), linked(unit(0, 4, 0), 0));
+    assert.deepEqual(exitable(open), [0, 1]);
+    assert.deepEqual(tap(open, 1).slice(0, 2), [{ type: 'exit', unit: 1, steps: 4 }, { type: 'exit', unit: 0, steps: 2 }]);
+    assert.equal(open.status, Status.WON);
+    const q = board(6, 3, linked(unit(0, 0, 1), 1), linked(unit(0, 1, 1), 0), unit(4, 1, 0));
+    const sol = solve(q);
+    assert.equal(sol.left, 0);
+    for (const i of sol.steps) tap(q, i);
+    assert.equal(q.status, Status.WON);
+  });
+
+  it('拴在一起的：翻转两只一起掉头；洗牌不挑；移除一只，绳子断开、另一只各走各的', () => {
+    const s = board(6, 3, linked(unit(2, 0, 1), 1), linked(unit(2, 1, 1), 0), unit(0, 2, 1));
+    assert.deepEqual(useFlip(s, 1)[0], { type: 'flip', units: [1, 0] });
+    assert.equal(s.units[0]!.dir, 3);
+    assert.equal(s.units[1]!.dir, 3);
+    assert.equal(useShuffle(s, 5).length, 0);
+    const ev = useRemove(s, 0);
+    assert.deepEqual(ev.slice(0, 2), [{ type: 'remove', unit: 0 }, { type: 'unlink', unit: 1 }]);
+    assert.equal(s.units[1]!.tag, TAG.NONE);
+    assert.deepEqual(tap(s, 1), [{ type: 'exit', unit: 1, steps: 2 }]);
+  });
+
+  it('生成：睡觉的照只数挂；拴几对就几对，两只挨着、朝向一样，照参考解点完清空', () => {
+    const p: GenParams = { w: 12, h: 19, padX: 0, padY: 0, spread: 4, count: 70, mix: [1, 0, 0, 0], skins: [1], tags: { sleep: 4, link: 5 } };
+    let made = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const lv = generate(p, 1, seed);
+      if (!lv) continue;
+      made++;
+      assert.equal(lv.units.filter((u) => u.tag === TAG.SLEEP).length, 4);
+      const pairs = lv.units.map((u, i) => [u, i] as const).filter(([u]) => u.tag === TAG.LINK);
+      assert.equal(pairs.length, 10);
+      for (const [u, i] of pairs) {
+        const v: Unit = lv.units[u.n! - 1];
+        assert.equal(v.n, i + 1, '互相拴着');
+        assert.equal(v.dir, u.dir);
+        const gap = Math.abs(u.x - v.x) + Math.abs(u.y - v.y);
+        assert.ok(gap === 1 || gap === 2, '挨着');
+      }
+      const play = GameState.from(lv);
+      for (const i of lv.solution) tap(play, i);
+      assert.equal(play.status, Status.WON);
+      assert.deepEqual(decode(encode(lv)).units, lv.units);
+    }
+    assert.ok(made > 0);
+  });
+
+  const road = (w: number, h: number, path: number[], ...units: Unit[]): GameState =>
+    GameState.from({ id: 0, w, h, units, solution: [], movers: [{ path }] } as HerdLevel);
+
+  it('拖拉机：路线按拐角点一格格连起来；挡路，点一下牛（撞了也算）它往前开一格，到头掉头', () => {
+    assert.deepEqual(route([0, 2, 2, 2, 2, 0], 3), [6, 7, 8, 5, 2]);
+    const s = road(3, 4, [0, 2, 2, 2], unit(0, 0, 2));
+    assert.deepEqual(tap(s, 0), [{ type: 'bump', unit: 0, steps: 0, hit: 1 }, { type: 'drive', mover: 0, at: 1 }]);
+    assert.deepEqual(tap(s, 0), [{ type: 'exit', unit: 0, steps: 2 }, { type: 'drive', mover: 0, at: 2 }, { type: 'win' }]);
+    // 到头掉头：开到第 2 格以后往回开
+    const back = road(4, 4, [0, 2, 1, 2], unit(3, 0, 2), tagged(unit(3, 2, 2), TAG.LOCK, 9));
+    tap(back, 0);
+    assert.equal(back.movers[0].at, 1);
+    tap(back, 0);
+    assert.equal(back.movers[0].at, 0);
+  });
+
+  it('拖拉机：这一下有牛刚踩过的格子不进，等一下；前面有牛也等', () => {
+    const s = road(3, 4, [0, 2, 2, 2], unit(0, 0, 2), unit(1, 0, 2));
+    assert.deepEqual(tap(s, 1), [{ type: 'exit', unit: 1, steps: 2 }], '1 刚从 (1, 2) 过：拖拉机不动');
+    assert.equal(s.movers[0].at, 0);
+    const wait = road(3, 4, [0, 2, 2, 2], unit(0, 0, 2), unit(1, 2, 3));
+    assert.equal(tap(wait, 0).some((e) => e.type === 'drive'), false, '前面那格站着牛');
+  });
+
+  it('拖拉机：求解器把它开一格也算进去，照着点能清空；关卡文件读写一样', () => {
+    const s = road(3, 4, [0, 2, 2, 2], unit(0, 0, 2), unit(2, 0, 2));
+    const sol = solve(s);
+    assert.equal(sol.left, 0);
+    for (const i of sol.steps) tap(s, i);
+    assert.equal(s.status, Status.WON);
+    const lv: HerdLevel = { id: 1, w: 3, h: 4, units: [unit(0, 0, 2)], solution: [0], movers: [{ path: [0, 2, 2, 2] }] };
+    assert.deepEqual(decode(encode(lv)), lv);
+  });
+
+  it('生成：拖拉机的路上不摆牛，照参考解点完清空', () => {
+    const path = [3, 17, 11, 17, 11, 2];
+    const p: GenParams = { w: 12, h: 19, padX: 0, padY: 0, spread: 4, count: 70, mix: [1, 0, 0, 0], skins: [1], movers: [path] };
+    let made = 0;
+    for (const seed of [1, 2, 3]) {
+      const lv = generate(p, 1, seed);
+      if (!lv) continue;
+      made++;
+      const cells = new Set(route(path, 12));
+      for (const u of lv.units) for (let y = u.y; y < u.y + u.h; y++) for (let x = u.x; x < u.x + u.w; x++) assert.ok(!cells.has(y * 12 + x), '路上没有牛');
       const play = GameState.from(lv);
       for (const i of lv.solution) tap(play, i);
       assert.equal(play.status, Status.WON);

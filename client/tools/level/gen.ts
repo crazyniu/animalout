@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decode, encode, generate, GenParams, LevelFile, measure, Measure } from '../../assets/scripts/core/herd/level';
-import { HerdLevel, TAG } from '../../assets/scripts/core/herd/rules';
+import { HerdLevel, route, TAG } from '../../assets/scripts/core/herd/rules';
 
 interface PlanLevel extends GenParams {
   id: number;
@@ -49,7 +49,11 @@ function svg(lv: HerdLevel): string {
                 ? ['#6d4c41', 3.5, ' stroke-dasharray="2 3"']
                 : u.tag === TAG.TIMER
                   ? ['#ef6c00', 3.5, '']
-                  : ['#5d4037', 1.5, ''];
+                  : u.tag === TAG.SLEEP
+                    ? ['#5c6bc0', 3.5, ' stroke-dasharray="6 2"']
+                    : u.tag === TAG.LINK
+                      ? ['#8d6e63', 3.5, '']
+                      : ['#5d4037', 1.5, ''];
     out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${SKIN[u.skin % SKIN.length]}" stroke="${edge[0]}" stroke-width="${edge[1]}"${edge[2]}/>`);
     // 头那一端画一条深色带
     const band = 6;
@@ -59,9 +63,23 @@ function svg(lv: HerdLevel): string {
     const hh = u.dir === 0 || u.dir === 2 ? band : h;
     out.push(`<rect x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="3" fill="#e57373"/>`);
     out.push(`<text x="${x + w / 2}" y="${y + h / 2 + 4}" font-size="11" text-anchor="middle" fill="${INK[u.skin % INK.length]}">${ARROW[u.dir]}${i}</text>`);
-    const mark = u.tag === TAG.LOCK ? `锁${u.n}` : u.tag === TAG.ROPE ? `绳${u.n}` : u.tag === TAG.SCISSORS ? '剪' : u.tag === TAG.BOMB ? `弹${u.n}` : u.tag === TAG.HOME ? '桩' : u.tag === TAG.TIMER ? `时${u.n}` : '';
+    const mark = u.tag === TAG.LOCK ? `锁${u.n}` : u.tag === TAG.ROPE ? `绳${u.n}` : u.tag === TAG.SCISSORS ? '剪' : u.tag === TAG.BOMB ? `弹${u.n}` : u.tag === TAG.HOME ? '桩' : u.tag === TAG.TIMER ? `时${u.n}` : u.tag === TAG.SLEEP ? '睡' : '';
     if (mark) out.push(`<text x="${x + w / 2}" y="${y + h / 2 + 16}" font-size="10" text-anchor="middle" fill="#b71c1c">${mark}</text>`);
   });
+  // 拴在一起的两只：中心连一道粗线
+  lv.units.forEach((u, i) => {
+    const j = (u.n ?? 0) - 1;
+    if (u.tag !== TAG.LINK || j <= i) return;
+    const v = lv.units[j];
+    out.push(`<path d="M${(u.x + u.w / 2) * c} ${(u.y + u.h / 2) * c}L${(v.x + v.w / 2) * c} ${(v.y + v.h / 2) * c}" stroke="#6d4c41" stroke-width="5" stroke-linecap="round"/>`);
+  });
+  // 拖拉机：路线画成一道灰色宽带，起点一个红方块
+  for (const m of lv.movers ?? []) {
+    const cells = route(m.path, lv.w);
+    const d = cells.map((k, n) => `${n ? 'L' : 'M'}${((k % lv.w) + 0.5) * c} ${(Math.floor(k / lv.w) + 0.5) * c}`).join('');
+    out.push(`<path d="${d}" fill="none" stroke="#757575" stroke-opacity="0.55" stroke-width="16" stroke-linejoin="round"/>`);
+    out.push(`<rect x="${(cells[0] % lv.w) * c + 4}" y="${Math.floor(cells[0] / lv.w) * c + 4}" width="${c - 8}" height="${c - 8}" rx="4" fill="#dd503c"/>`);
+  }
   // 笼子：粗边框 + 角上的数（木头棕、灌木深绿）
   for (const c of lv.cages ?? []) {
     const col = c.look === 1 ? '#2e7d32' : '#795548';
@@ -113,6 +131,9 @@ for (const p of plan.levels) {
     ...(tagged(TAG.BOMB).length ? [`炸弹 × ${tagged(TAG.BOMB).length}`] : []),
     ...(tagged(TAG.HOME).length ? [`木桩 × ${tagged(TAG.HOME).length}`] : []),
     ...tagged(TAG.TIMER).map((n) => `计时 ${n} 秒`),
+    ...(tagged(TAG.SLEEP).length ? [`睡觉 × ${tagged(TAG.SLEEP).length}`] : []),
+    ...(tagged(TAG.LINK).length ? [`拴一起 × ${tagged(TAG.LINK).length / 2} 对`] : []),
+    ...(lv.movers?.length ? [`拖拉机 × ${lv.movers.length}`] : []),
     ...(lv.cages ?? []).map((c) => `${c.look === 1 ? '灌木' : '木'}笼 ${c.n}`),
   ].join('、');
   rows.push(`|[${p.id}](${name}.svg)|${lv.w}×${lv.h}|${lv.units.length}|${kinds[0]} / ${kinds[1]} / ${kinds[2]} / ${kinds[3]}|${special || '—'}|${m.open}|${m.bumps}|${m.locked}|`);
@@ -120,7 +141,7 @@ for (const p of plan.levels) {
 const md = [
   '# 关卡图册',
   '',
-  '`./run.sh level-gen` 生成，不要手改。绿色是场地，红边是头，数字是关卡文件里的下标。金边是上锁的（锁 N：还要放走 N 只），棕色虚线边是拴着绳子的（绳 N：N 圈），蓝边是背剪刀的，红边是背炸弹的（弹 N：经得起 N 次碰撞），棕色点线边是拴在木桩上的（桩），橙边是背计时炸弹的（时 N：N 秒）；粗虚线框是笼子（木笼 / 灌木笼 N：还要放走 N 只才开）。',
+  '`./run.sh level-gen` 生成，不要手改。绿色是场地，红边是头，数字是关卡文件里的下标。金边是上锁的（锁 N：还要放走 N 只），棕色虚线边是拴着绳子的（绳 N：N 圈），蓝边是背剪刀的，红边是背炸弹的（弹 N：经得起 N 次碰撞），棕色点线边是拴在木桩上的（桩），橙边是背计时炸弹的（时 N：N 秒），蓝紫虚线边是在睡觉的（睡），中心连着粗棕线的两只是拴在一起的；粗虚线框是笼子（木笼 / 灌木笼 N：还要放走 N 只才开），灰色宽带是拖拉机的路线（红方块是它开局停的地方）。',
   '',
   '|关|场地|只数|普通 / 小 / 马 / 大公牛|特殊的牛|开局可走|参考解碰撞|不撞会剩|',
   '|---:|---|---:|---|---|---:|---:|---:|',

@@ -7,9 +7,10 @@ export interface Newcomer {
   key: string;
   /** 文案键 */
   text: string;
-  /** 指着哪只（介绍笼子时是 -1，指着笼子 cage） */
+  /** 指着哪只（介绍笼子、拖拉机时是 -1，指着笼子 cage、拖拉机 mover） */
   unit: number;
   cage?: number;
+  mover?: number;
 }
 
 /** 按这个顺序挑，一关只介绍一样（同一关里有两样没见过的，另一样下一关再说） */
@@ -22,9 +23,12 @@ const ORDER: { key: string; text: string; is: (u: Unit) => boolean }[] = [
   { key: 'herd_new_bomb', text: 'HERD_NEW_BOMB', is: (u) => u.tag === TAG.BOMB },
   { key: 'herd_new_home', text: 'HERD_NEW_HOME', is: (u) => u.tag === TAG.HOME },
   { key: 'herd_new_timer', text: 'HERD_NEW_TIMER', is: (u) => u.tag === TAG.TIMER },
+  { key: 'herd_new_sleep', text: 'HERD_NEW_SLEEP', is: (u) => u.tag === TAG.SLEEP },
+  { key: 'herd_new_link', text: 'HERD_NEW_LINK', is: (u) => u.tag === TAG.LINK },
 ];
 
-export function newcomer(units: readonly (Unit | null)[], seen: Record<string, boolean>, cages: readonly Cage[] = []): Newcomer | null {
+export function newcomer(units: readonly (Unit | null)[], seen: Record<string, boolean>, cages: readonly Cage[] = [], movers: readonly unknown[] = []): Newcomer | null {
+  if (!seen.herd_new_tractor && movers.length > 0) return { key: 'herd_new_tractor', text: 'HERD_NEW_TRACTOR', unit: -1, mover: 0 };
   for (const o of ORDER) {
     if (seen[o.key]) continue;
     const unit = units.findIndex((u) => !!u && o.is(u));

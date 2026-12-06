@@ -271,7 +271,11 @@
   "HERD_NEW_BOMB": "炸弹上的数字：再撞几下就炸，小心",
   "HERD_NEW_HOME": "拴在木桩上：前面有挡就会被拉回来",
   "HERD_NEW_TIMER": "计时炸弹：时间到就炸，赶紧放它走",
-  "REVIVE_TIMER": "计时炸弹的时间回满，接着玩"
+  "REVIVE_TIMER": "计时炸弹的时间回满，接着玩",
+  "HERD_ASLEEP": "它在睡觉：撞它一下就醒了",
+  "HERD_NEW_SLEEP": "睡着的牛点不动：让别的牛撞醒它",
+  "HERD_NEW_LINK": "拴在一起的两头牛：点哪头都一起走",
+  "HERD_NEW_TRACTOR": "拖拉机会挡路：每点一下牛，它开一格"
  },
  "en": {
   "ADS_LEFT": "%d left",
@@ -545,7 +549,11 @@
   "HERD_NEW_BOMB": "It blows after this many bumps – careful!",
   "HERD_NEW_HOME": "Tied to a post – it snaps back if blocked",
   "HERD_NEW_TIMER": "Time bomb! Get it out before it hits 0",
-  "REVIVE_TIMER": "Reset the timers and keep going"
+  "REVIVE_TIMER": "Timers refilled – keep going",
+  "HERD_ASLEEP": "It’s asleep – bump it to wake it up",
+  "HERD_NEW_SLEEP": "Sleepy cows won’t move – bump one to wake it",
+  "HERD_NEW_LINK": "Tied together – these two always move as one",
+  "HERD_NEW_TRACTOR": "The tractor blocks the way – it moves one step each tap"
  },
  "zh_TW": {
   "ADS_LEFT": "剩 %d 次",
@@ -819,7 +827,11 @@
   "HERD_NEW_BOMB": "炸彈上的數字：再撞幾下就爆，小心",
   "HERD_NEW_HOME": "拴在木樁上：前面有擋就會被拉回來",
   "HERD_NEW_TIMER": "計時炸彈：時間到就爆，趕快放牠走",
-  "REVIVE_TIMER": "計時炸彈的時間回滿，接著玩"
+  "REVIVE_TIMER": "計時炸彈的時間回滿，接著玩",
+  "HERD_ASLEEP": "牠在睡覺：撞牠一下就醒了",
+  "HERD_NEW_SLEEP": "睡著的牛點不動：讓別的牛撞醒牠",
+  "HERD_NEW_LINK": "綁在一起的兩頭牛：點哪頭都一起走",
+  "HERD_NEW_TRACTOR": "拖拉機會擋路：每點一下牛，它開一格"
  },
  "ja": {
   "ADS_LEFT": "残り %d 回",
@@ -1093,7 +1105,11 @@
   "HERD_NEW_BOMB": "数字の回数ぶつかると爆発するよ！",
   "HERD_NEW_HOME": "杭につながれてるよ。ぶつかると元の場所に戻る",
   "HERD_NEW_TIMER": "時限爆弾！0になる前に出してあげて",
-  "REVIVE_TIMER": "時限爆弾の時間が元に戻るよ"
+  "REVIVE_TIMER": "時限爆弾の時間が元に戻るよ",
+  "HERD_ASLEEP": "寝てるよ。ぶつけると起きるよ",
+  "HERD_NEW_SLEEP": "寝てる牛は動かないよ。ぶつけて起こそう",
+  "HERD_NEW_LINK": "ロープでつながった2頭は、いつも一緒に動くよ",
+  "HERD_NEW_TRACTOR": "トラクターはジャマするよ。タップするたびに1マス進む"
  },
  "ko": {
   "ADS_LEFT": "%d회 남음",
@@ -1367,7 +1383,11 @@
   "HERD_NEW_BOMB": "숫자만큼 부딪히면 터져요. 조심!",
   "HERD_NEW_HOME": "말뚝에 묶여 있어요. 막히면 제자리로 돌아와요",
   "HERD_NEW_TIMER": "시한폭탄! 0이 되기 전에 내보내요",
-  "REVIVE_TIMER": "시한폭탄 시간이 다시 채워져요"
+  "REVIVE_TIMER": "시한폭탄 시간이 다시 채워져요",
+  "HERD_ASLEEP": "자고 있어요. 부딪히면 깨요",
+  "HERD_NEW_SLEEP": "자는 소는 안 움직여요. 부딪혀서 깨워요",
+  "HERD_NEW_LINK": "줄로 묶인 두 마리는 항상 같이 움직여요",
+  "HERD_NEW_TRACTOR": "트랙터가 길을 막아요. 탭할 때마다 한 칸씩 움직여요"
  },
  "de": {
   "ADS_LEFT": "Noch %d",
@@ -1641,7 +1661,11 @@
   "HERD_NEW_BOMB": "Nach so vielen Stößen knallt’s – Vorsicht!",
   "HERD_NEW_HOME": "Am Pflock angebunden – blockiert, geht’s zurück",
   "HERD_NEW_TIMER": "Zeitbombe! Raus damit, bevor sie auf 0 ist",
-  "REVIVE_TIMER": "Zeit wieder voll – weiter geht’s"
+  "REVIVE_TIMER": "Zeit wieder voll – weiter geht’s",
+  "HERD_ASLEEP": "Sie schläft – anstupsen, dann wacht sie auf",
+  "HERD_NEW_SLEEP": "Schlafende Kühe bewegen sich nicht – anstupsen!",
+  "HERD_NEW_LINK": "Zusammengebunden – die zwei laufen immer gemeinsam",
+  "HERD_NEW_TRACTOR": "Der Traktor steht im Weg – bei jedem Tipp fährt er ein Feld"
  },
  "fr": {
   "ADS_LEFT": "Reste %d",
@@ -1915,7 +1939,11 @@
   "HERD_NEW_BOMB": "Elle explose après ce nombre de chocs !",
   "HERD_NEW_HOME": "Attachée au piquet : elle revient si ça bloque",
   "HERD_NEW_TIMER": "Bombe à retardement ! Fais-la sortir avant 0",
-  "REVIVE_TIMER": "Chrono rechargé, on continue !"
+  "REVIVE_TIMER": "Chrono rechargé, on continue !",
+  "HERD_ASLEEP": "Elle dort : bouscule-la pour la réveiller",
+  "HERD_NEW_SLEEP": "Les vaches qui dorment ne bougent pas : bouscule-les !",
+  "HERD_NEW_LINK": "Attachées ensemble : ces deux-là bougent toujours en duo",
+  "HERD_NEW_TRACTOR": "Le tracteur bloque le passage : il avance d’une case à chaque tap"
  },
  "es": {
   "ADS_LEFT": "Quedan %d",
@@ -2189,7 +2217,11 @@
   "HERD_NEW_BOMB": "¡Explota tras tantos choques, cuidado!",
   "HERD_NEW_HOME": "Atada al poste: si choca, vuelve a su sitio",
   "HERD_NEW_TIMER": "¡Bomba de tiempo! Sácala antes de llegar a 0",
-  "REVIVE_TIMER": "Tiempo recargado, ¡sigue jugando!"
+  "REVIVE_TIMER": "Tiempo recargado, ¡sigue jugando!",
+  "HERD_ASLEEP": "Está dormida: choca con ella para despertarla",
+  "HERD_NEW_SLEEP": "Las vacas dormidas no se mueven: ¡choca para despertarlas!",
+  "HERD_NEW_LINK": "Atadas juntas: estas dos siempre se mueven a la vez",
+  "HERD_NEW_TRACTOR": "El tractor bloquea el paso: avanza una casilla con cada toque"
  },
  "pt": {
   "ADS_LEFT": "Restam %d",
@@ -2463,7 +2495,11 @@
   "HERD_NEW_BOMB": "Explode depois de tantas batidas, cuidado!",
   "HERD_NEW_HOME": "Presa à estaca: se bater, volta pro lugar",
   "HERD_NEW_TIMER": "Bomba-relógio! Tire antes de chegar a 0",
-  "REVIVE_TIMER": "Tempo recarregado, continue!"
+  "REVIVE_TIMER": "Tempo recarregado, continue!",
+  "HERD_ASLEEP": "Está dormindo: dê um esbarrão pra acordar",
+  "HERD_NEW_SLEEP": "Vaca dormindo não anda: esbarre pra acordar",
+  "HERD_NEW_LINK": "Amarradas juntas: essas duas sempre andam juntas",
+  "HERD_NEW_TRACTOR": "O trator bloqueia o caminho: anda uma casa a cada toque"
  },
  "it": {
   "ADS_LEFT": "Ne restano %d",
@@ -2737,7 +2773,11 @@
   "HERD_NEW_BOMB": "Esplode dopo questi urti, attento!",
   "HERD_NEW_HOME": "Legata al paletto: se urta, torna al suo posto",
   "HERD_NEW_TIMER": "Bomba a tempo! Falla uscire prima dello 0",
-  "REVIVE_TIMER": "Tempo ricaricato, si continua!"
+  "REVIVE_TIMER": "Tempo ricaricato, si continua!",
+  "HERD_ASLEEP": "Sta dormendo: urtala per svegliarla",
+  "HERD_NEW_SLEEP": "Le mucche che dormono non si muovono: urtale!",
+  "HERD_NEW_LINK": "Legate insieme: queste due si muovono sempre in coppia",
+  "HERD_NEW_TRACTOR": "Il trattore blocca la strada: avanza di una casella a ogni tocco"
  },
  "ru": {
   "ADS_LEFT": "Осталось %d",
@@ -3011,7 +3051,11 @@
   "HERD_NEW_BOMB": "Взорвётся после стольких ударов — осторожно!",
   "HERD_NEW_HOME": "Привязана к колышку: упрётся — вернётся назад",
   "HERD_NEW_TIMER": "Бомба с таймером! Выведи её, пока не 0",
-  "REVIVE_TIMER": "Время снова полное — играй дальше"
+  "REVIVE_TIMER": "Время снова полное — играй дальше",
+  "HERD_ASLEEP": "Она спит — толкни, чтобы разбудить",
+  "HERD_NEW_SLEEP": "Спящие коровы не ходят — толкни, чтобы проснулись",
+  "HERD_NEW_LINK": "Связаны вместе — эти двое ходят только парой",
+  "HERD_NEW_TRACTOR": "Трактор мешает — с каждым касанием он едет на клетку"
  },
  "tr": {
   "ADS_LEFT": "%d hak kaldı",
@@ -3285,7 +3329,11 @@
   "HERD_NEW_BOMB": "Bu kadar çarpınca patlar, dikkat!",
   "HERD_NEW_HOME": "Kazığa bağlı: çarparsa yerine geri döner",
   "HERD_NEW_TIMER": "Saatli bomba! 0 olmadan çıkar",
-  "REVIVE_TIMER": "Süre dolsun, devam et"
+  "REVIVE_TIMER": "Süre dolsun, devam et",
+  "HERD_ASLEEP": "Uyuyor, çarparak uyandır",
+  "HERD_NEW_SLEEP": "Uyuyan inek kımıldamaz, çarparak uyandır",
+  "HERD_NEW_LINK": "Birbirine bağlı: bu ikisi hep birlikte gider",
+  "HERD_NEW_TRACTOR": "Traktör yolu kapatır – her dokunuşta bir kare ilerler"
  },
  "id": {
   "ADS_LEFT": "Sisa %d",
@@ -3559,7 +3607,11 @@
   "HERD_NEW_BOMB": "Meledak setelah ditabrak segini, awas!",
   "HERD_NEW_HOME": "Diikat ke tiang: kalau terhalang, ditarik balik",
   "HERD_NEW_TIMER": "Bom waktu! Keluarkan sebelum jadi 0",
-  "REVIVE_TIMER": "Waktu diisi ulang, lanjut main"
+  "REVIVE_TIMER": "Waktu diisi ulang, lanjut main",
+  "HERD_ASLEEP": "Lagi tidur, tabrak biar bangun",
+  "HERD_NEW_SLEEP": "Sapi tidur nggak bisa jalan, tabrak biar bangun",
+  "HERD_NEW_LINK": "Terikat bersama – dua sapi ini selalu jalan bareng",
+  "HERD_NEW_TRACTOR": "Traktor menghalangi – tiap kamu ketuk, ia maju satu kotak"
  },
  "bn": {
   "ADS_LEFT": "আর %d বার",
@@ -3833,7 +3885,11 @@
   "HERD_NEW_BOMB": "এতবার ধাক্কা খেলেই ফাটবে, সাবধান!",
   "HERD_NEW_HOME": "খুঁটিতে বাঁধা: আটকালে আবার জায়গায় ফিরে আসবে",
   "HERD_NEW_TIMER": "টাইম বোমা! ০ হওয়ার আগেই বের করো",
-  "REVIVE_TIMER": "সময় আবার ভরে যাবে, খেলা চালাও"
+  "REVIVE_TIMER": "সময় আবার ভরে যাবে, খেলা চালাও",
+  "HERD_ASLEEP": "ঘুমাচ্ছে, ধাক্কা দিলেই জেগে উঠবে",
+  "HERD_NEW_SLEEP": "ঘুমন্ত গরু নড়ে না, ধাক্কা দিয়ে জাগাও",
+  "HERD_NEW_LINK": "একসাথে বাঁধা – এই দুটো সবসময় একসাথে চলে",
+  "HERD_NEW_TRACTOR": "ট্রাক্টর পথ আটকায় – প্রতি ট্যাপে এক ঘর এগোয়"
  },
  "vi": {
   "ADS_LEFT": "Còn %d",
@@ -4107,7 +4163,11 @@
   "HERD_NEW_BOMB": "Va chạm đủ số này là nổ, cẩn thận!",
   "HERD_NEW_HOME": "Bị buộc vào cọc: vướng là bị kéo về chỗ cũ",
   "HERD_NEW_TIMER": "Bom hẹn giờ! Thả nó ra trước khi về 0",
-  "REVIVE_TIMER": "Hồi đầy thời gian, chơi tiếp"
+  "REVIVE_TIMER": "Hồi đầy thời gian, chơi tiếp",
+  "HERD_ASLEEP": "Nó đang ngủ, tông vào là tỉnh",
+  "HERD_NEW_SLEEP": "Bò đang ngủ không đi đâu, tông cho nó tỉnh",
+  "HERD_NEW_LINK": "Buộc chung một dây – hai con này luôn đi cùng nhau",
+  "HERD_NEW_TRACTOR": "Máy kéo chắn đường – mỗi lần chạm nó đi một ô"
  },
  "th": {
   "ADS_LEFT": "เหลือ %d",
@@ -4381,7 +4441,11 @@
   "HERD_NEW_BOMB": "ชน​ครบ​ตาม​เลข​จะ​ระเบิด ระวัง​นะ!",
   "HERD_NEW_HOME": "ผูก​ไว้​กับ​หลัก ถ้า​ชน​จะ​ถูก​ดึง​กลับ​ที่​เดิม",
   "HERD_NEW_TIMER": "ระเบิด​เวลา! ปล่อย​ออก​ไป​ก่อน​ถึง 0",
-  "REVIVE_TIMER": "เติม​เวลา​ให้​เต็ม เล่น​ต่อ"
+  "REVIVE_TIMER": "เติม​เวลา​ให้​เต็ม เล่น​ต่อ",
+  "HERD_ASLEEP": "กำลัง​หลับ​อยู่ ชน​ที​เดียว​ก็​ตื่น",
+  "HERD_NEW_SLEEP": "วัว​ที่​หลับ​อยู่​ไม่​ขยับ ชน​ให้​ตื่น​ก่อน",
+  "HERD_NEW_LINK": "ผูก​ติด​กัน – สอง​ตัว​นี้​เดิน​ไป​ด้วย​กัน​เสมอ",
+  "HERD_NEW_TRACTOR": "รถ​ไถ​ขวาง​ทาง – แตะ​แต่ละ​ครั้ง​มัน​ขยับ​หนึ่ง​ช่อง"
  },
  "hi": {
   "ADS_LEFT": "%d बाकी",
@@ -4655,7 +4719,11 @@
   "HERD_NEW_BOMB": "इतनी बार टकराया तो फटेगा, ध्यान से!",
   "HERD_NEW_HOME": "खूँटे से बँधी है: टकराई तो वापस खिंच आएगी",
   "HERD_NEW_TIMER": "टाइम बम! 0 होने से पहले बाहर निकालो",
-  "REVIVE_TIMER": "समय फिर से भर जाएगा, खेलते रहो"
+  "REVIVE_TIMER": "समय फिर से भर जाएगा, खेलते रहो",
+  "HERD_ASLEEP": "सो रही है, टक्कर मारो तो जाग जाएगी",
+  "HERD_NEW_SLEEP": "सोती गाय नहीं हिलती, टक्कर मारकर जगाओ",
+  "HERD_NEW_LINK": "साथ बंधी हैं – ये दोनों हमेशा साथ चलती हैं",
+  "HERD_NEW_TRACTOR": "ट्रैक्टर रास्ता रोकता है – हर टैप पर एक खाना आगे बढ़ता है"
  },
  "ar": {
   "ADS_LEFT": "باقي %d",
@@ -4929,6 +4997,10 @@
   "HERD_NEW_BOMB": "تنفجر بعد هذا العدد من الاصطدامات، احذر!",
   "HERD_NEW_HOME": "مربوطة بوتد: إن اصطدمت تعود إلى مكانها",
   "HERD_NEW_TIMER": "قنبلة موقوتة! أخرجها قبل أن تصل إلى 0",
-  "REVIVE_TIMER": "أعد ضبط الوقت وتابع اللعب"
+  "REVIVE_TIMER": "أعد ضبط الوقت وتابع اللعب",
+  "HERD_ASLEEP": "إنها نائمة، اصطدم بها لتستيقظ",
+  "HERD_NEW_SLEEP": "البقرة النائمة لا تتحرك، اصطدم بها لتوقظها",
+  "HERD_NEW_LINK": "مربوطتان معًا – تتحركان دائمًا سويًا",
+  "HERD_NEW_TRACTOR": "الجرار يسد الطريق – يتقدم خانة مع كل لمسة"
  }
 }

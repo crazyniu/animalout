@@ -1,6 +1,6 @@
 // 求解器：能直接走出去的先全放走；一只都出不去时，往后搜几步「撞一下换位置」，直到又有能出去的。
 // 关卡生成用它保证「不用道具能清空」，提示也用它。搜不到不等于无解（只搜有限几步）。
-import { CALF, DX, DY, GameState, TAG } from './rules';
+import { CALF, DX, DY, GameState, moverMark, TAG } from './rules';
 
 export interface SolveOptions {
   /** 卡住时最多连撞几次去找出路 */
@@ -33,10 +33,17 @@ class Lean {
   /** 离场的 x 记成 -1 */
   grid = new Int16Array(0);
   left = 0;
-  /** 背炸弹的（下标）：碰撞会减它们的数，数要算进局面 */
+  /** 背炸弹的、睡觉的（下标）：碰撞会改它们的数（炸弹减 1、睡觉的醒），数要算进局面 */
   bombs: number[] = [];
   /** reach 挡住它的那一格上是谁（grid 值 - 1；走得出去是 -1） */
   hit = -1;
+  /** go 算拴在一起的两只时，哪只领头撞上（单只就是它自己） */
+  lead = -1;
+  /** 拖拉机：路线（共用）、在第几格、往哪头开；格子上记的数从 mark0 起（规则见 rules.ts 的 Mover） */
+  mcells: number[][] = [];
+  mat = new Int16Array(0);
+  mstep = new Int8Array(0);
+  mark0 = 0;
 
   static from(s: GameState): Lean {
     const q = new Lean();
@@ -71,10 +78,14 @@ class Lean {
       q.tag[i] = u.tag ?? 0;
       q.cnt[i] = u.n ?? 0;
       q.caged[i] = u.cage === undefined ? 0 : u.cage + 1;
-      if (u.tag === TAG.BOMB) q.bombs.push(i);
+      if (u.tag === TAG.BOMB || u.tag === TAG.SLEEP) q.bombs.push(i);
     }
     q.grid = s.grid.slice();
     q.left = s.left;
+    q.mcells = s.movers.map((m) => m.cells);
+    q.mat = Int16Array.from(s.movers.map((m) => m.at));
+    q.mstep = Int8Array.from(s.movers.map((m) => m.step));
+    q.mark0 = moverMark(s, 0);
     return q;
   }
 
@@ -98,6 +109,10 @@ class Lean {
     q.bombs = this.bombs;
     q.grid = this.grid.slice();
     q.left = this.left;
+    q.mcells = this.mcells;
+    q.mat = this.mat.slice();
+    q.mstep = this.mstep.slice();
+    q.mark0 = this.mark0;
     return q;
   }
 
@@ -141,6 +156,114 @@ class Lean {
     }
   }
 
+  /** 和 i 拴在一起、还在场上的那只；没有是 -1（规则见 rules.ts 的 partner） */
+  mate(i: number): number {
+    if (this.tag[i] !== TAG.LINK || this.cnt[i] <= 0) return -1;
+    const j = this.cnt[i] - 1;
+    return this.ux[j] >= 0 ? j : -1;
+  }
+
+  /** 点 i 能走几格、能出去返回 -1；拴在一起的两只一起算（规则见 rules.ts 的 reachPair）。hit、lead 记下谁撞了谁 */
+  go(i: number): number {
+    const j = this.mate(i);
+    this.lead = i;
+    if (j < 0) return this.reach(i);
+    this.paint(j, 0);
+    const a = this.reach(i);
+    const ha = this.hit;
+    this.paint(j, j + 1);
+    this.paint(i, 0);
+    const b = this.reach(j);
+    const hb = this.hit;
+    this.paint(i, i + 1);
+    if (a < 0 && b < 0) {
+      this.hit = -1;
+      return -1;
+    }
+    if (a < 0 || (b >= 0 && b < a)) {
+      this.lead = j;
+      this.hit = hb;
+      return b;
+    }
+    this.hit = ha;
+    return a;
+  }
+
+  /** i 往前走 steps 格（-1 = 走出场地）踩过的格子记进 out（规则见 rules.ts 的 sweep） */
+  sweep(i: number, steps: number, out: Set<number>): void {
+    const n = steps < 0 ? Math.max(this.w, this.h) : steps;
+    const d = this.ud[i];
+    for (let k = 0; k <= n; k++) {
+      const x0 = this.ux[i] + DX[d] * k;
+      const y0 = this.uy[i] + DY[d] * k;
+      if (x0 >= this.w || y0 >= this.h || x0 + this.uw[i] <= 0 || y0 + this.uh[i] <= 0) break;
+      for (let y = Math.max(0, y0); y < Math.min(this.h, y0 + this.uh[i]); y++) {
+        for (let x = Math.max(0, x0); x < Math.min(this.w, x0 + this.uw[i]); x++) out.add(y * this.w + x);
+      }
+    }
+  }
+
+  /** 点完一下（有拖拉机的关）：能自己走的小牛走掉（路过的格子记进 swept），拖拉机开一格（规则见 rules.ts 的 settle、drive） */
+  after(swept: Set<number>): void {
+    if (this.mcells.length === 0) return;
+    for (let again = true; again; ) {
+      again = false;
+      for (let i = 0; i < this.n; i++) {
+        if (this.ux[i] < 0 || !this.auto[i]) continue;
+        const path = this.calfCells(i);
+        if (!path) continue;
+        for (const c of path) swept.add(c);
+        this.remove(i);
+        again = true;
+      }
+    }
+    for (let k = 0; k < this.mcells.length; k++) {
+      const cells = this.mcells[k];
+      if (cells.length < 2) continue;
+      if (this.mat[k] + this.mstep[k] < 0 || this.mat[k] + this.mstep[k] >= cells.length) this.mstep[k] = -this.mstep[k];
+      const next = cells[this.mat[k] + this.mstep[k]];
+      if (this.grid[next] !== 0 || swept.has(next)) continue;
+      this.grid[cells[this.mat[k]]] = 0;
+      this.mat[k] += this.mstep[k];
+      this.grid[next] = this.mark0 + k;
+    }
+  }
+
+  /** 小牛的出路经过的格子（含起点）；没有路返回 null（和 rules.ts 的 calfPath 同一个搜法） */
+  calfCells(i: number): number[] | null {
+    const w = this.w;
+    const x0 = this.ux[i];
+    const y0 = this.uy[i];
+    if (this.caged[i]) return null;
+    const start = y0 * w + x0;
+    if (x0 === 0) return [start];
+    const goal = y0 * w;
+    if (this.grid[goal] !== 0) return null;
+    const from = new Int32Array(w * this.h).fill(-1);
+    from[start] = start;
+    const queue = [start];
+    for (let head = 0; head < queue.length; head++) {
+      const c = queue[head];
+      if (c === goal) {
+        const cells = [start];
+        for (let p = c; p !== start; p = from[p]) cells.push(p);
+        return cells;
+      }
+      const x = c % w;
+      const y = (c - x) / w;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX[d];
+        const ny = y + DY[d];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= this.h) continue;
+        const n = ny * w + nx;
+        if (from[n] !== -1 || this.grid[n] !== 0) continue;
+        from[n] = c;
+        queue.push(n);
+      }
+    }
+    return null;
+  }
+
   /** 小牛有没有出路：只走空格子能不能到它那一行最左边一列（规则见 rules.ts 的 calfPath） */
   canLeave(i: number): boolean {
     const w = this.w;
@@ -171,9 +294,14 @@ class Lean {
     return false;
   }
 
-  /** 锁着、拴着、关着：点不动 */
+  /** 锁着、拴着、关着、睡着：点不动 */
   held(i: number): boolean {
-    return this.caged[i] > 0 || (this.cnt[i] > 0 && (this.tag[i] === TAG.LOCK || this.tag[i] === TAG.ROPE));
+    return this.caged[i] > 0 || (this.cnt[i] > 0 && (this.tag[i] === TAG.LOCK || this.tag[i] === TAG.ROPE || this.tag[i] === TAG.SLEEP));
+  }
+
+  /** 撞上它会把它撞醒 */
+  sleeping(k: number): boolean {
+    return k >= 0 && k < this.n && this.tag[k] === TAG.SLEEP && this.cnt[k] > 0 && this.ux[k] >= 0;
   }
 
   /** 能点它让它走（不是小牛、没锁着拴着） */
@@ -184,7 +312,14 @@ class Lean {
   /** 这只现在走得掉吗 */
   free(i: number): boolean {
     if (this.auto[i]) return this.canLeave(i);
-    return !this.held(i) && this.reach(i) === -1;
+    return !this.held(i) && this.go(i) === -1;
+  }
+
+  /** 点 i 让它（和拴着的那只）走出去 */
+  leave(i: number): void {
+    const j = this.mate(i);
+    this.remove(i);
+    if (j >= 0) this.remove(j);
   }
 
   /** 离场：锁上的数减 1，背剪刀的给拴着的剪一圈（规则见 rules.ts 的 take） */
@@ -204,15 +339,20 @@ class Lean {
     }
   }
 
+  /** i（和拴着的那只一起）往前走 steps 格 */
   move(i: number, steps: number): void {
-    this.paint(i, 0);
-    this.ux[i] += DX[this.ud[i]] * steps;
-    this.uy[i] += DY[this.ud[i]] * steps;
-    this.paint(i, i + 1);
+    const units = [i, this.mate(i)].filter((k) => k >= 0);
+    for (const k of units) this.paint(k, 0);
+    for (const k of units) {
+      this.ux[k] += DX[this.ud[k]] * steps;
+      this.uy[k] += DY[this.ud[k]] * steps;
+    }
+    for (const k of units) this.paint(k, k + 1);
   }
 
-  /** 撞了一下：撞的、被撞的里面背炸弹的减 1；有炸弹到 0 返回 false（这一步不能走） */
+  /** 撞了一下：被撞的在睡觉就醒；撞的、被撞的里面背炸弹的减 1；有炸弹到 0 返回 false（这一步不能走） */
   collide(i: number, hit: number): boolean {
+    if (this.sleeping(hit)) this.cnt[hit] = 0;
     let ok = true;
     for (const k of hit === i ? [i] : [i, hit]) {
       if (k >= this.n || this.tag[k] !== TAG.BOMB || this.cnt[k] <= 0) continue;
@@ -222,8 +362,10 @@ class Lean {
   }
 
   key(): string {
-    const pos = String.fromCharCode(...this.ux.map((v) => v + 1)) + String.fromCharCode(...this.uy);
-    return this.bombs.length ? pos + String.fromCharCode(...this.bombs.map((b) => this.cnt[b])) : pos;
+    let k = String.fromCharCode(...this.ux.map((v) => v + 1)) + String.fromCharCode(...this.uy);
+    if (this.bombs.length) k += String.fromCharCode(...this.bombs.map((b) => this.cnt[b]));
+    if (this.mcells.length) k += String.fromCharCode(...this.mat) + String.fromCharCode(...this.mstep.map((v) => v + 2));
+    return k;
   }
 }
 
@@ -233,10 +375,19 @@ function drain(q: Lean, steps: number[]): number {
   for (let again = true; again; ) {
     again = false;
     for (let i = 0; i < q.n; i++) {
-      if (q.ux[i] < 0 || !q.free(i)) continue;
-      q.remove(i);
+      // 有拖拉机的关：小牛在每一下之后跟着走（after），这里只点牛
+      if (q.ux[i] < 0 || (q.mcells.length && q.auto[i]) || !q.free(i)) continue;
+      const j = q.mate(i);
+      const left = q.left;
+      const swept = new Set<number>();
+      if (q.mcells.length) {
+        q.sweep(i, -1, swept);
+        if (j >= 0) q.sweep(j, -1, swept);
+      }
+      q.leave(i);
       if (!q.auto[i]) steps.push(i);
-      n++;
+      q.after(swept);
+      n += left - q.left;
       again = true;
     }
   }
@@ -257,15 +408,27 @@ function unstick(q: Lean, opt: SolveOptions): { taps: number[]; state: Lean } | 
     const cur = nodes[head];
     if (cur.depth >= opt.depth) continue;
     for (let i = 0; i < q.n; i++) {
-      // 拴在木桩上的撞完被拉回原地，撞它没用
-      if (!cur.state.tappable(i) || q.tag[i] === TAG.HOME) continue;
-      const r = cur.state.reach(i);
-      if (r <= 0) continue;
+      if (!cur.state.tappable(i)) continue;
+      const r = cur.state.go(i);
+      if (r < 0) continue;
       const hit = cur.state.hit;
+      const lead = cur.state.lead;
+      // 有用的碰撞：挪了位置，或者撞醒了睡觉的。拴在木桩上的撞完被拉回原地，只有撞醒睡觉的才有用
+      const wake = cur.state.sleeping(hit);
+      const home = q.tag[i] === TAG.HOME;
+      // 有拖拉机的关：原地撞一下也算一步（让拖拉机开一格）
+      if (!wake && (r === 0 || home) && !q.mcells.length) continue;
       const next = cur.state.fork();
-      next.move(i, r);
+      const swept = new Set<number>();
+      if (q.mcells.length) {
+        next.sweep(i, r, swept);
+        const j = next.mate(i);
+        if (j >= 0) next.sweep(j, r, swept);
+      }
+      if (!home) next.move(i, r);
       // 会把炸弹撞炸的这一步不走
-      if (!next.collide(i, hit)) continue;
+      if (!next.collide(lead, hit)) continue;
+      next.after(swept);
       const k = next.key();
       if (seen.has(k)) continue;
       seen.add(k);
@@ -315,7 +478,7 @@ export function solve(s: GameState, opt: SolveOptions = SOLVE_DEFAULT): Solution
 export function hint(s: GameState, opt: SolveOptions = SOLVE_DEFAULT): number {
   const q = Lean.from(s);
   for (let i = 0; i < q.n; i++) if (q.tag[i] === TAG.TIMER && q.tappable(i) && q.reach(i) === -1) return i;
-  for (let i = 0; i < q.n; i++) if (q.tappable(i) && q.reach(i) === -1) return i;
+  for (let i = 0; i < q.n; i++) if (q.tappable(i) && q.go(i) === -1) return i;
   const way = unstick(q, opt);
   return way ? way.taps[0] : -1;
 }

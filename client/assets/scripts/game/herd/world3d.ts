@@ -31,9 +31,9 @@ import {
   utils,
   view,
 } from 'cc';
-import { Dir, DX, DY, GameEvent, GameState, HerdLevel, TAG } from '../../core/herd/rules';
+import { Dir, DX, DY, GameEvent, GameState, HerdLevel, route, TAG } from '../../core/herd/rules';
 import { sfx } from '../../services/audio';
-import { Gear, GearKit, Pen, Tether, flyScissors } from './gear3d';
+import { Gear, GearKit, Lasso, Pen, Tether, Tractor, flyScissors } from './gear3d';
 import { Rng } from '../../core/rng/rng';
 
 /** 环道宽（格） */
@@ -45,6 +45,8 @@ const PAD_R = 1.0;
  *  并排的两只之间留一条看得见草地的缝。不能只压宽度：那样牛细长细长的，不胖了（用户 2026-12-06）。
  *  不挤靠的是摆法（关卡生成时摆得匀，docs/13 第 5 节），不是把牛压瘦。小牛（1×1）同样缩 */
 const COW_SCALE = 0.84;
+/** 拖拉机开一格几秒 */
+const DRIVE_SEC = 0.35;
 /** 相机往下斜多少度（设计图是高机位俯视，近大远小不明显） */
 const TILT = 66;
 /** 竖直视角（小一点，透视不夸张；近处那条边没那么宽，场地能放大一点） */
@@ -156,6 +158,8 @@ interface View {
   gear: Gear | null;
   /** 拴在木桩上的：地上的木桩和绳子 */
   tether: Tether | null;
+  /** 和另一只拴在一起的绳子（两只共用一根） */
+  link: Lasso | null;
 }
 
 interface Sway {
@@ -613,8 +617,9 @@ export class World3D {
         shadow,
         graze: 0,
         biteIn: 0,
-        gear: u.tag ? new Gear(this.gearKit(), body, u.tag, u.n ?? 0) : null,
+        gear: u.tag && u.tag !== TAG.LINK ? new Gear(this.gearKit(), body, u.tag, u.n ?? 0) : null,
         tether: null,
+        link: null,
       };
       if (u.tag === TAG.HOME) {
         // 木桩钉在屁股后面、自己的占地里
@@ -637,6 +642,16 @@ export class World3D {
       return v;
     });
     this.pens = (this.lv.cages ?? []).map((c) => new Pen(this.gearKit(), this.units, c));
+    // 拴在一起的两只：中间一根绳子
+    this.lv.units.forEach((u, i) => {
+      const j = (u.n ?? 0) - 1;
+      if (u.tag !== TAG.LINK || j <= i || !this.views[j]) return;
+      const rope = new Lasso(this.gearKit(), this.units, this.views[i].node, this.views[j].node);
+      this.views[i].link = rope;
+      this.views[j].link = rope;
+    });
+    // 拖拉机：开局停在路线的起点
+    this.tractors = (this.lv.movers ?? []).map((m) => new Tractor(this.gearKit(), this.units, route(m.path, this.lv.w), this.lv.w, 0));
     this.collectSway(this.root);
     // 开局：牛蹦出来的时候棚门打开
     if (intro) this.openDoors(0.35);
@@ -1093,9 +1108,38 @@ export class World3D {
         for (const i of e.units) this.flip(i);
         t = 0.32;
         end = Math.max(end, 0.35);
+      } else if (e.type === 'drag') {
+        // 拴在一起的另一只：跟着领头的一起走、一起停
+        this.drag(e.unit, e.steps);
+      } else if (e.type === 'unlink') {
+        this.views[e.unit]?.link?.snap();
+      } else if (e.type === 'drive') {
+        // 牛先动，拖拉机跟着开一格
+        const tr = this.tractors[e.mover];
+        const at = e.at;
+        if (tr) tween(this.fxRoot).delay(t * 0.5).call(() => tr.drive(at, DRIVE_SEC)).start();
+        end = Math.max(end, t * 0.5 + DRIVE_SEC);
       }
     }
     return end;
+  }
+
+  /** 拴在一起、跟着走的那只：和领头的同样快，走到地方站住（不冒星星、不晕） */
+  private drag(i: number, steps: number): void {
+    const v = this.views[i];
+    if (!v || steps <= 0) return;
+    const to = new Vec3(v.x + v.w / 2 + DX[v.dir] * steps, 0, v.y + v.h / 2 + DY[v.dir] * steps);
+    v.x += DX[v.dir] * steps;
+    v.y += DY[v.dir] * steps;
+    const dur = Math.max(0.06, steps / this.speed());
+    v.moving++;
+    Tween.stopAllByTarget(v.node);
+    this.walkBob(v, dur);
+    this.dust(v, dur);
+    tween(v.node)
+      .to(dur, { position: to }, { easing: 'quadIn' })
+      .call(() => v.moving--)
+      .start();
   }
 
   private speed(): number {
@@ -1107,6 +1151,8 @@ export class World3D {
   private kit: GearKit | null = null;
   /** 笼子（第 51 关起） */
   private pens: Pen[] = [];
+  /** 拖拉机（第 131 关起） */
+  private tractors: Tractor[] = [];
   private gearKit(): GearKit {
     this.kit ??= {
       part,
@@ -1200,6 +1246,7 @@ export class World3D {
     for (const v of this.views) {
       if (v.gear && !v.gone) v.gear.face(camRot, t);
       v.tether?.tick();
+      v.link?.tick();
     }
     for (const p of this.pens) p.face(camRot);
     // 风一阵一阵的；树梢往右（顺风）歪得多、往回歪得少，再带一点前后晃
@@ -1544,8 +1591,9 @@ export class World3D {
   private exit(i: number, wait: number, path?: number[]): number {
     const v = this.views[i];
     v.gone = true;
-    // 拴在木桩上的：一走绳子就崩断
+    // 拴在木桩上的、拴在一起的：一走绳子就崩断
     v.tether?.snap();
+    v.link?.snap();
     v.graze = 0;
     this.clearDizzy(v);
     if (this.hintView === v) this.clearHint();
@@ -1885,6 +1933,8 @@ export class World3D {
   private abduct(i: number): number {
     const v = this.views[i];
     v.gone = true;
+    v.tether?.snap();
+    v.link?.snap();
     v.graze = 0;
     this.clearDizzy(v);
     Tween.stopAllByTarget(v.node);
@@ -1963,6 +2013,12 @@ export class World3D {
   cageUi(k: number, parent: Node): Vec3 | null {
     const p = this.pens[k];
     return p ? this.toUi(p.centre(), parent) : null;
+  }
+
+  /** 第 k 台拖拉机在界面上的位置（新面孔引导指着它） */
+  tractorUi(k: number, parent: Node): Vec3 | null {
+    const t = this.tractors[k];
+    return t ? this.toUi(t.node.position, parent) : null;
   }
 
   /** 场地中心在界面上的位置（双指引导放这里） */
