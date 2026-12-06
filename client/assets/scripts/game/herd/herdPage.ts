@@ -1055,6 +1055,8 @@ export class HerdPage extends Page {
     this.chip?.hide();
     sfx('win');
     const o = this.cover();
+    // 空了的场地盖一块草皮，欢呼的牛后面不是一格格的场地（world3d.ts 的 coverField）
+    this.world?.coverField();
 
     // 金币条再画一份在压暗的底上面（同一个位置）：领双倍时金币往这儿飞
     const purse = coinBar(o, fmtCoins(d.coins));

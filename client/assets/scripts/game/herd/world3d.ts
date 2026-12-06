@@ -250,6 +250,53 @@ function blobMaterial(): Material {
   return blobMat;
 }
 
+/**
+ * 过关时盖住空场地的草皮贴图：照整景外面那片大草地的颜色（meadow_12x19.glb 的地面贴图里没影子的地方量的平均色），
+ * 大块的深浅起伏加细碎的点，四边无缝、平铺。不用随机数：同一个哈希出来每次都一样
+ */
+const TURF = { base: [164, 188, 40], tile: 4, y: 0.05, grow: 0.04, fade: 0.3 };
+let turfMat: Material | null = null;
+function turfMaterial(): Material {
+  if (turfMat) return turfMat;
+  const n = 128;
+  const hash = (x: number, y: number): number => {
+    const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  // 周期为 cells 的值噪声：格点按 cells 取模，贴图左右、上下接得上
+  const noise = (x: number, y: number, cells: number): number => {
+    const fx = (x / n) * cells;
+    const fy = (y / n) * cells;
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const tx = fx - x0;
+    const ty = fy - y0;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const at = (i: number, j: number): number => hash(((i % cells) + cells) % cells, ((j % cells) + cells) % cells);
+    const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
+    const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
+    return a + (b - a) * sy;
+  };
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const k = 1 + (noise(x, y, 4) - 0.5) * 0.12 + (noise(x, y, 16) - 0.5) * 0.08 + (hash(x + 0.5, y + 0.5) - 0.5) * 0.06;
+      const i = (y * n + x) * 4;
+      for (let c = 0; c < 3; c++) data[i + c] = Math.max(0, Math.min(255, Math.round(TURF.base[c] * k)));
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new Texture2D();
+  tex.reset({ width: n, height: n, format: Texture2D.PixelFormat.RGBA8888 });
+  tex.setWrapMode(Texture2D.WrapMode.REPEAT, Texture2D.WrapMode.REPEAT);
+  tex.uploadData(data);
+  turfMat = new Material();
+  turfMat.initialize({ effectName: 'builtin-unlit', technique: 1, defines: { USE_TEXTURE: true } });
+  turfMat.setProperty('mainTexture', tex);
+  return turfMat;
+}
+
 function makeBlob(): Node {
   const n = new Node('shadow');
   n.layer = Layers.Enum.DEFAULT;
@@ -591,6 +638,8 @@ export class World3D {
   private house: Node | null = null;
   /** 这一局用的整景和它的尺寸（「宽x高」）：这一局结束后交给同样大的下一局接着用 */
   private sceneNode: Node | null = null;
+  /** 过关时盖在空场地上的草皮（coverField） */
+  private turf: Node | null = null;
   private sceneKey = '';
   /** 正在转门的缓动（转的是一个数，不是门的节点）：整景交出去之前停掉 */
   private doorTurns: { v: number }[] = [];
@@ -697,6 +746,66 @@ export class World3D {
   }
 
   /**
+   * 过关页出来时把空了的场地盖住（用户 2026-12-06：过关那头牛后面不要场地的草格）：
+   * 场地上剩下的拖拉机、车辙、围栏这些收起来，场地（连边上一圈）盖一块和外面大草地一样的草皮，淡入。
+   * 环道、牛棚、树照旧；换关、重试时跟着这一局一起拿走
+   */
+  coverField(): void {
+    if (this.dead || this.turf) return;
+    this.units.active = false;
+    const { w, h } = this.lv;
+    const e = PAD_M + TURF.grow;
+    const [x0, x1, z0, z1, r] = [-e, w + e, -e, h + e, PAD_R + TURF.grow];
+    // 圆角矩形：从中心扇形铺开，每个角 8 段
+    const ring: number[][] = [];
+    const corners = [
+      [x1 - r, z1 - r, 0],
+      [x0 + r, z1 - r, 90],
+      [x0 + r, z0 + r, 180],
+      [x1 - r, z0 + r, 270],
+    ];
+    for (const [cx, cz, a0] of corners) {
+      for (let i = 0; i <= 8; i++) {
+        const a = ((a0 + (i * 90) / 8) * Math.PI) / 180;
+        ring.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]);
+      }
+    }
+    const positions = [w / 2, TURF.y, h / 2];
+    const uvs = [w / 2 / TURF.tile, h / 2 / TURF.tile];
+    for (const [x, z] of ring) {
+      positions.push(x, TURF.y, z);
+      uvs.push(x / TURF.tile, z / TURF.tile);
+    }
+    const normals: number[] = [];
+    for (let i = 0; i < positions.length / 3; i++) normals.push(0, 1, 0);
+    const indices: number[] = [];
+    for (let i = 0; i < ring.length; i++) indices.push(0, 1 + ((i + 1) % ring.length), 1 + i);
+    const n = new Node('turf');
+    n.layer = Layers.Enum.DEFAULT;
+    this.root.addChild(n);
+    const mr = n.addComponent(MeshRenderer);
+    mr.mesh = utils.MeshUtils.createMesh({ positions, normals, uvs, indices });
+    mr.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF;
+    // 材质各自一份：淡入改的是透明度，别的草皮（下一局的）不跟着变
+    const m = new Material();
+    m.copy(turfMaterial());
+    mr.material = m;
+    this.turf = n;
+    const c = new Color(255, 255, 255, 0);
+    m.setProperty('mainColor', c);
+    const k = { a: 0 };
+    tween(k)
+      .to(TURF.fade, { a: 255 }, {
+        onUpdate: () => {
+          if (!n.isValid) return;
+          c.a = Math.round(k.a);
+          mr.material?.setProperty('mainColor', c);
+        },
+      })
+      .start();
+  }
+
+  /**
    * 这一局不玩了，马上有下一局接替（换关、重试）：牛、特效、接手指的那一层马上拿走，牧场的画面留在屏幕上，
    * 等接替的那一局搭好再换掉。还没搭好就被换掉的直接销毁（屏幕上留着的是更早那一局）
    */
@@ -713,6 +822,8 @@ export class World3D {
     for (const v of this.views) this.release(v);
     this.units.destroy();
     this.fxRoot.destroy();
+    if (this.turf?.isValid) this.turf.destroy();
+    this.turf = null;
     // 放大、拖动过的收回来：和接替的那一局同一个机位，换的那一帧看不出来
     this.zoom = 1;
     this.pan.set(0, 0, 0);
