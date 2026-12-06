@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """有音高的音效：用真实乐器采样（FluidR3_GM 音色库，MIT 许可）按谱子渲染出来，不用现成的音效素材。
-连击升档 / 断连、完成一组、星星、金币、开箱、功能开放、过关、失败都在这里；
+连击升档 / 断连、完成一组、星星、金币、开箱、功能开放、过关（末尾一声牛叫借 herd_sfx.py 的 moo）、失败都在这里；
 点中、落位、消除、连击命中、界面点击是合成音，见 prepare.py；
 水花、破泡、翻卡这类「拟音」仍然由 kenney.py 从 Kenney 的 CC0 包里挑。
 全部在 C 大调 / C 五声音阶上，和背景音乐（bgm.py，同一个音色库渲染）同调，叠在一起不打架。
@@ -198,22 +198,32 @@ def main() -> None:
     notes += [(0.15, GLOCK, C7 + 7, 78, 0.4), (0.23, GLOCK, C7 + 12, 84, 0.4)]
     save("unlock", reverb(r.render(notes, 1.2), 0.14, 0.45), 0.6, 0.9, 0.2)
 
-    # ---- 过关：小号 + 钢鼓的上行号角「sol do mi sol — mi sol DO」，落在大三和弦上：铜管、弦乐、定音鼓、吊镲，竖琴滑进去，钟琴在上面闪
-    u = 0.115
-    tune = [(0, 67, u), (u, 72, u), (2 * u, 76, u), (3 * u, 79, 2.7 * u), (6 * u, 76, 0.9 * u), (7 * u, 79, 1.1 * u)]
-    end = 8.3 * u
+    # ---- 过关：牧场小调。马林巴 + 卡林巴一段蹦蹦跳跳的上行「sol do mi sol — mi sol la sol DO」，
+    # 底下拨弦低音一拍一个、木鱼「嗒哒嗒哒」像马蹄、牛铃在强拍上；落到 C 大三和弦（马林巴滚奏、颤音琴、钟琴闪几下、铃鼓一抖），
+    # 和弦落下后一头牛开心地「哞——」一声（herd_sfx.py 的 moo，和场上的牛同一个声音，音高落在 C 上）。和背景音乐同一个马林巴、同调
+    u = 0.12
+    tune = [(0, 67, u), (u, 72, u), (2 * u, 76, u), (3 * u, 79, 1.5 * u), (4.5 * u, 76, 0.5 * u), (5 * u, 79, u), (6 * u, 81, u), (7 * u, 79, u)]
+    end = 8 * u
     notes = []
-    for t, k, d in tune + [(end, 84, 1.3)]:
-        notes += [(t, TRUMPET, k, 108, d), (t, STEEL, k, 104, d), (t, BRASS, k - 12, 88, d), (t, GLOCK, k + 12, 62, d)]
-    notes += [(end, BRASS, k, 96, 1.3) for k in (C4, C4 + 4, C4 + 7)]
-    notes += [(end, STRINGS, k, 84, 1.4) for k in (C4 - 12, C4 - 5, C4, C4 + 4, C5)]
-    notes += [(3 * u, TIMPANI, 43, 100, 0.4), (end - 0.09, TIMPANI, 48, 96, 0.2), (end, TIMPANI, 48, 120, 1.0)]
-    notes += [(0, DRUMS, 38, 70, 0.1), (u, DRUMS, 38, 78, 0.1), (2 * u, DRUMS, 38, 86, 0.1), (3 * u, DRUMS, 36, 100, 0.2)]
-    notes += [(end, DRUMS, 49, 112, 1.5), (end, DRUMS, 36, 112, 0.3)]
-    gl = penta(C4, 10)
-    notes += [(6.2 * u + i * 0.022, HARP, k, 66 + i * 4, 0.6) for i, k in enumerate(gl)]
-    notes += [(end + 0.16 + i * 0.07, GLOCK, k, 80, 0.4) for i, k in enumerate([C7, C7 + 4, C7 + 7, C7 + 12, C7 + 7, C7 + 12])]
-    save("win", reverb(r.render(notes, end + 2.0), 0.18, 0.8), 0.9, end + 1.7, 0.4)
+    for t, k, d in tune:
+        notes += [(t, MARIMBA, k, 104, d), (t, KALIMBA, k + 12, 70, d)]
+    for i, k in enumerate([48, 43, 48, 43]):
+        notes += [(i * 2 * u, PIZZ, k, 96, 2 * u)]
+    for i in range(8):
+        notes += [(i * u, DRUMS, 76 if i % 2 == 0 else 77, 92 if i % 2 == 0 else 72, 0.1)]
+    notes += [(i * 2 * u, DRUMS, 56, 70 if i else 84, 0.2) for i in range(4)]
+    chord = [C5, C5 + 4, C5 + 7, C6]
+    notes += [(end + i * 0.03, MARIMBA, k, 110, 1.2) for i, k in enumerate(chord)]
+    notes += [(end, MARIMBA, C4, 100, 1.2), (end, PIZZ, 36, 104, 1.0)]
+    notes += [(end, VIBES, k, 92, 1.4) for k in (C5 + 4, C5 + 7, C6)]
+    notes += [(end + 0.08 + i * 0.07, GLOCK, k, 76, 0.4) for i, k in enumerate([C7, C7 + 4, C7 + 7, C7 + 12])]
+    notes += [(end, DRUMS, 54, 96, 0.5), (end, DRUMS, 56, 96, 0.3), (end, DRUMS, 49, 64, 1.2)]
+    music = reverb(r.render(notes, end + 1.6), 0.16, 0.6)
+    from herd_sfx import SR as MOO_SR, moo
+    m = moo(0.95, 136, 124, 7)
+    m = np.interp(np.arange(int(len(m) * SR / MOO_SR)) * (MOO_SR / SR), np.arange(len(m)), m)
+    mix = add(music / np.abs(music).max(), reverb(m, 0.1, 0.4), end + 0.22, 0.42)
+    save("win", mix, 0.9, 0, 0.3)
 
     # ---- 失败：短、轻、不丧。马林巴 + 颤音琴往下走三个音（sol、降 mi、do），最后一个音下面垫一个低八度收住；不加弦乐
     notes = []

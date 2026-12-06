@@ -3,7 +3,7 @@
 - `mascot_cheer.png` · 716 × 900 px · 双蹄举起欢呼的奶牛
 - `chest.png` · 300 × 280 px · 闭合的金边木宝箱
 - `home_bg.jpg` · 1080 × 1920 px · 主页晴天牧场背景
-- `ribbon_gold.png` · 900 × 244 px · 过关金色空白缎带
+- `title_great.png` · 868 × 413 px · 过关标题「GREAT!」整张图：一行直排的金黄大字、深棕描边和厚边，上面三道黄光、两边星星（Codex Luna 画的，源图 `art/approved/title/great_src.png`；各语言都用这一张，不翻译）
 - `home_signin.png` · 155 × 155 px · 主页入口键上的图标：日历（签到）
 - `home_gift.png` · 153 × 153 px · 主页入口键上的图标：礼物盒（礼包）
 - `home_market.png` · 159 × 159 px · 主页入口键上的图标：小摊（集市）

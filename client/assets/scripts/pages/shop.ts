@@ -39,7 +39,7 @@ interface SkillCard {
 const ICON_K: Record<string, number> = { undo: 0.96, hint: 1, shuffle: 1.1, blow: 1.06, net: 1 };
 
 /** 蓝色面板上的次要文字（已有数量、今日次数）：比白色淡一档 */
-const SOFT = hex('#D4ECFF');
+const SOFT = hex('#FFE9CC');
 
 export class ShopPage extends Page {
   private cards: SkillCard[] = [];

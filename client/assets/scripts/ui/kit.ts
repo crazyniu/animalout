@@ -23,20 +23,22 @@ import { frame, frameAsync, hasFrame, peek, uiFont } from './res';
 
 export const RES = 3;
 
+// 界面风格（Animal Out，用户 2026-12-06）：照已确认的设计图 art/approved/design/——金黄、草绿的黏土质感部件，奶油色弹窗，
+// 底座的深蓝一律换成深棕（docs/09 第 2 节）。名字照底座的不改（navy 现在是深棕），页面代码不用动
 export const COLOR = {
   white: new Color(255, 255, 255, 255),
-  navy: new Color(11, 42, 115, 255),
-  ink: new Color(31, 86, 176, 255),
-  dim: new Color(0, 18, 60, 160),
+  navy: new Color(92, 48, 10, 255),
+  ink: new Color(110, 56, 12, 255),
+  dim: new Color(30, 24, 6, 110),
   yellow: new Color(255, 214, 64, 255),
   red: new Color(255, 76, 64, 255),
   green: new Color(100, 230, 60, 255),
-  gray: new Color(150, 162, 180, 255),
-  shadow: new Color(0, 20, 70, 140),
+  gray: new Color(170, 176, 162, 255),
+  shadow: new Color(60, 34, 8, 140),
 };
 
 // ---------------------------------------------------------------- 面的「墨色」
-// 设计规范（docs/09）：浅色卡片上用深藏青字、蓝色图标，深色底上白字；按钮各有自己的字色。
+// 设计规范（docs/09）：浅色卡片上用深棕字、金黄图标，深色底上白字；按钮各有自己的字色。
 // 部件建出来时登记在节点上，文字、图标按最近的祖先自动取色，页面代码不用分别写。
 
 export interface Ink {
@@ -53,24 +55,27 @@ export interface Ink {
 }
 
 export const INK = {
-  ink: hex('#1F56B0'),
-  sub: hex('#5E86C0'),
-  blue: hex('#1B6FD1'),
+  ink: hex('#6E380C'),
+  sub: hex('#A8784A'),
+  blue: hex('#D98300'),
   amber: hex('#D98200'),
 };
 
 const ON_DARK: Ink = { text: COLOR.white, accent: COLOR.yellow, glyph: null, outline: COLOR.navy };
-const ON_LIGHT: Ink = { text: INK.ink, accent: INK.amber, glyph: hex('#3F8DFF'), outline: null };
+const ON_LIGHT: Ink = { text: INK.ink, accent: INK.amber, glyph: hex('#E9A116'), outline: null };
 /** 平面的彩色部件：白字不描边，下面压一道和部件下边同色的实色 */
 const flatInk = (o: string, accent: Color = COLOR.white): Ink => ({ text: COLOR.white, accent, glyph: null, outline: null, depth: hex(o) });
-const ON_GREEN = flatInk('#268F1B');
-const ON_BLUE = flatInk('#1E55C4');
-const ON_AMBER = flatInk('#C47400');
-const ON_RED = flatInk('#BC3320');
-const ON_GRAY = flatInk('#7C889C');
-/** 蓝色的标签牌、列表行、技能键：强调色还是黄 */
-const ON_FLAT_BLUE = flatInk('#1A52BE', COLOR.yellow);
-const ON_GOLD = flatInk('#C47400');
+const ON_GREEN = flatInk('#3F8A00');
+const ON_BLUE = flatInk('#B86A00');
+const ON_AMBER = flatInk('#B87C00');
+const ON_RED = flatInk('#B8381A');
+const ON_GRAY = flatInk('#787E70');
+/** 绿色的标签牌、弹窗标题牌：强调色还是黄 */
+const ON_PLATE = flatInk('#3F8A00', COLOR.yellow);
+/** 金黄（底座叫蓝色）的列表行、技能键：强调色白 */
+const ON_FLAT_BLUE = flatInk('#B86A00');
+/** 底座的金色块（今天能领的一格）这款游戏是绿的 */
+const ON_GOLD = ON_GREEN;
 
 /** 部件 → 上面放的字用什么颜色 */
 const PART_INK: Record<string, Ink> = {
@@ -79,7 +84,7 @@ const PART_INK: Record<string, Ink> = {
   'skin/j_btn_amber': ON_AMBER,
   'skin/j_btn_red': ON_RED,
   'skin/j_btn_gray': ON_GRAY,
-  'skin/f_plate_blue': ON_FLAT_BLUE,
+  'skin/f_plate_blue': ON_PLATE,
   'skin/f_dock': ON_LIGHT,
   'skin/f_hud': ON_DARK,
   'skin/f_card': ON_LIGHT,
@@ -96,7 +101,7 @@ const PART_INK: Record<string, Ink> = {
   'skin/f_ribbon': ON_RED,
   'skin/f_node_green': ON_GREEN,
   'skin/f_node_blue': ON_BLUE,
-  'skin/f_node_purple': flatInk('#6B3CC4'),
+  'skin/f_node_purple': flatInk('#5E32AE'),
   'skin/f_node_gray': ON_GRAY,
 };
 

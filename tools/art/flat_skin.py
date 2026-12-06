@@ -33,7 +33,7 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / 'client/assets/resources/ui/skin'
@@ -45,29 +45,42 @@ CAP = 186         # 三宫格左右两头各留多宽（中间 4 像素横向拉
 MID = 4
 LIP = 0.11        # 下面那道粗边 = 部件高的几分之几
 
-# 面的颜色、下边的颜色
-BUTTONS = {
-    'green': ('#3CC62B', '#268F1B'),
-    'blue': ('#3F8DFF', '#1E55C4'),
-    'amber': ('#FFAA1C', '#D07C00'),
-    'red': ('#F2553E', '#BC3320'),
-    'gray': ('#B4C0CF', '#8894A8'),
+# 界面风格（Animal Out，用户 2026-12-06）：照已确认的设计图 art/approved/design/ 的哑光黏土质感——正面上浅下深的柔和渐变、
+# 顶上一道细亮边、下面一道同色系的深边。底座叫 blue 的部件（次行动按钮、图标键、凸起的块、路线圆牌）换成金黄，
+# 图标键是金黄圆牌（外面一圈奶黄），标签牌 / 弹窗标题牌是绿色，弹窗是奶油底、粗金边，看广告的按钮是柠檬黄。
+# 文件名照底座的不改，代码不用动。颜色：面 (上, 下, 亮边)、下边 (上, 下)
+TONES = {
+    'green': (('#8FD414', '#6CBA03', '#C2F05A'), ('#5AA702', '#3F8A00')),
+    'gold': (('#FFCB3C', '#F7A70E', '#FFE586'), ('#D98A00', '#B86A00')),
+    'lemon': (('#FFE34A', '#FDC40A', '#FFF29A'), ('#DCA000', '#C28400')),
+    'red': (('#FE7B4F', '#F2582C', '#FFA27C'), ('#D8482A', '#B8381A')),
+    'gray': (('#CDD0C4', '#AAB0A2', '#E8EAE2'), ('#8E9486', '#787E70')),
+    'purple': (('#B486FA', '#9A62F2', '#D6BCFF'), ('#7A46D0', '#5E32AE')),
+    'orange': (('#FF9A5A', '#FF7A3D', '#FFC29A'), ('#D8562A', '#B8401A')),
 }
-PLATE_BLUE = ('#2B7BEF', '#1A52BE')
-KEYS = {'blue': ('#3F8DFF', '#1E55C4'), 'green': ('#3CC62B', '#268F1B'), 'red': ('#F2553E', '#BC3320')}
-AVATAR = {'': ('#8AD6FF', '#2F80F6'), '_gold': ('#FFD75E', '#D08A00')}
+BUTTONS = {'green': TONES['green'], 'blue': TONES['gold'], 'amber': TONES['lemon'], 'red': TONES['red'], 'gray': TONES['gray']}
+PLATE_BLUE = TONES['green']
+KEYS = {'green': TONES['green'], 'red': TONES['red']}
+# 金黄圆牌（设置、入口、返回等图标键）：外圈奶黄、里面金黄，下面一道深金边
+MEDAL_RING = ('#FFF6CF', '#F4D272')
+AVATAR = {'': TONES['gold'], '_gold': TONES['lemon']}
 DOT = ('#F2453A', '#FFFFFF')
-BLOCK = ('#3585F2', '#1D58C2')
-BLOCK_GOLD = ('#FFB62E', '#D98A00')
-WHITE_CARD = (255, 255, 255, 240)
-INSET = '#E4EEFB'
-TRACK = (15, 55, 140, 190)
-TRACK_LIGHT = '#D3E1F4'
-FILLS = {'green': '#43CF2F', 'yellow': '#FFC531', 'blue': '#4DA3FF', 'purple': '#A066F5'}
-NODES = {'green': ('#43CF2F', '#268F1B'), 'blue': ('#3F8DFF', '#1E55C4'), 'purple': ('#A066F5', '#6B3CC4'), 'gray': ('#B4C0CF', '#8894A8'), 'orange': ('#FF7A3D', '#C2410C')}
+BLOCK = TONES['gold']
+BLOCK_GOLD = TONES['green']
+CREAM = (255, 248, 228)
+WHITE_CARD = CREAM + (244,)
+# 弹窗：奶油底、粗金边
+POPUP_EDGE = '#F2BE47'
+INSET = '#FBEBC4'
+TRACK = (36, 56, 26, 190)
+TRACK_LIGHT = '#EEDDB5'
+FILLS = {'green': '#7CC80A', 'yellow': '#FFC531', 'blue': '#F7B21A', 'purple': '#A066F5'}
+NODES = {'green': TONES['green'], 'blue': TONES['gold'], 'purple': TONES['purple'], 'gray': TONES['gray'], 'orange': TONES['orange']}
+# 局内顶上的信息条、技能格子：半透明的深橄榄绿（设计图的金币条）
+SMOKE = (36, 56, 26, 170)
 # 难关 / 超难关的小牌子（docs/09）：平面纯色圆头小条
 TAGS = {'hard': '#FF7A3D', 'boss': '#8E5CF7'}
-RIBBON = ('#F2553E', '#BC3320')
+RIBBON = TONES['red']
 # 收藏卡：卡框的面、下边，窗口里的底色
 RARITY = {
     'common': ('#7FB6F5', '#4C86CF', '#E8F3FF'),
@@ -78,15 +91,80 @@ RARITY = {
 }
 
 
-def raised(w: int, h: int, face: str, edge: str, radius: float, lip: float = LIP) -> Image.Image:
+def _rgb(c):
+    if isinstance(c, str):
+        c = c.lstrip('#')
+        return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+    return tuple(c) + ((255,) if len(c) == 3 else ())
+
+
+def _mask(size, box, r, ellipse=False) -> Image.Image:
+    m = Image.new('L', size, 0)
+    d = ImageDraw.Draw(m)
+    if ellipse:
+        d.ellipse(box, fill=255)
+    else:
+        d.rounded_rectangle(box, r, fill=255)
+    return m
+
+
+def _paint(im: Image.Image, mask: Image.Image, colors, y0: int, y1: int) -> None:
+    """按 mask 往 im 上涂：一个颜色是纯色；(上, 下, …) 是从 y0 到 y1 的竖向渐变"""
+    W, HH = im.size
+    if isinstance(colors, (str,)) or (isinstance(colors, tuple) and isinstance(colors[0], int)):
+        layer = Image.new('RGBA', (W, HH), _rgb(colors))
+    else:
+        a, b = _rgb(colors[0]), _rgb(colors[1])
+        col = Image.new('RGBA', (1, HH))
+        for y in range(HH):
+            t = min(1.0, max(0.0, (y - y0) / max(1, y1 - y0)))
+            col.putpixel((0, y), tuple(round(a[k] + (b[k] - a[k]) * t) for k in range(4)))
+        layer = col.resize((W, HH))
+    im.alpha_composite(Image.composite(layer, Image.new('RGBA', (W, HH), (0, 0, 0, 0)), mask))
+
+
+def _clay(im: Image.Image, box, r, face, edge, lp: int, ellipse=False) -> None:
+    """黏土质感的凸起件（设计图）：下面一块深边，面上浅下深，顶上一道细亮边。face=(上, 下, 亮边)，edge=(上, 下)；也可以给纯色"""
+    x0, y0, x1, y1 = box
+    _paint(im, _mask(im.size, (x0, y0 + lp, x1, y1), r, ellipse), edge, y0 + lp, y1)
+    fbox = (x0, y0, x1, y1 - lp)
+    fm = _mask(im.size, fbox, r, ellipse)
+    _paint(im, fm, face, y0, y1 - lp)
+    if not isinstance(face, str) and len(face) > 2:
+        t = max(2 * SS, round((y1 - lp - y0) * 0.045))
+        inner = _mask(im.size, (x0 + t, y0 + t, x1 - t, y1 - lp + t), max(0, r - t), ellipse)
+        rim = ImageChops.subtract(fm, inner)
+        rim = ImageChops.multiply(rim, _mask(im.size, (x0, y0, x1, y0 + (y1 - lp - y0) * 0.4), 0, False))
+        _paint(im, rim, face[2], y0, y1)
+
+
+def raised(w: int, h: int, face, edge, radius: float, lip: float = LIP) -> Image.Image:
     """凸起的圆角方块：底下一块深色的，面往上让出一道边。radius、lip 是高的几分之几。"""
     W, HH = w * SS, h * SS
     im = Image.new('RGBA', (W, HH), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    lp = round(HH * lip)
-    r = round(HH * radius)
-    d.rounded_rectangle((0, lp, W - 1, HH - 1), r, fill=edge)
-    d.rounded_rectangle((0, 0, W - 1, HH - 1 - lp), r, fill=face)
+    _clay(im, (0, 0, W - 1, HH - 1), round(HH * radius), face, edge, round(HH * lip))
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def medal(s: int) -> Image.Image:
+    """金黄圆牌（图标键）：外面一圈奶黄的圆环，里面金黄的面，下面一道深金边"""
+    S = s * SS
+    im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    lp = round(S * 0.07)
+    face, edge = TONES['gold']
+    _clay(im, (0, 0, S - 1, S - 1), 0, (MEDAL_RING[0], MEDAL_RING[1], '#FFFFFF'), edge, lp, True)
+    k = round(S * 0.085)
+    _clay(im, (k, k, S - 1 - k, S - 1 - lp - k * 0.55), 0, face, ('#E9A20E', '#E9A20E'), round(S * 0.02), True)
+    return im.resize((s, s), Image.LANCZOS)
+
+
+def popup_panel(w: int, h: int, r: int, border: int) -> Image.Image:
+    """弹窗底板：粗金边、奶油底（设计图的暂停框）"""
+    W, HH = w * SS, h * SS
+    im = Image.new('RGBA', (W, HH), (0, 0, 0, 0))
+    _paint(im, _mask(im.size, (0, 0, W - 1, HH - 1), r * SS), (POPUP_EDGE, '#E9A93A'), 0, HH)
+    b = border * SS
+    _paint(im, _mask(im.size, (b, b, W - 1 - b, HH - 1 - b), (r - border) * SS), ('#FFFBEE', '#FFF1D0'), b, HH - b)
     return im.resize((w, h), Image.LANCZOS)
 
 
@@ -149,9 +227,7 @@ def raised_px(w: int, h: int, face, edge, r: int, lp: int) -> Image.Image:
     """凸起的圆角方块，圆角和下边按像素给（九宫格部件：拉大以后圆角、下边粗细不变）。"""
     W, HH = w * SS, h * SS
     im = Image.new('RGBA', (W, HH), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, lp * SS, W - 1, HH - 1), r * SS, fill=edge)
-    d.rounded_rectangle((0, 0, W - 1, HH - 1 - lp * SS), r * SS, fill=face)
+    _clay(im, (0, 0, W - 1, HH - 1), r * SS, face, edge, lp * SS)
     return im.resize((w, h), Image.LANCZOS)
 
 
@@ -257,7 +333,7 @@ def toggle(on: bool) -> Image.Image:
     W, HH = w * SS, h * SS
     im = Image.new('RGBA', (W, HH), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, W - 1, HH - 1), HH // 2, fill='#3CC62B' if on else '#B9C5D6')
+    d.rounded_rectangle((0, 0, W - 1, HH - 1), HH // 2, fill='#6CBA03' if on else '#C9CBBE')
     m = round(HH * 0.12)
     x = W - HH + m if on else m
     d.ellipse((x, m, x + HH - 2 * m, HH - m), fill='white')
@@ -270,9 +346,7 @@ def node(face: str, edge: str) -> Image.Image:
     W, HH = w * SS, h * SS
     im = Image.new('RGBA', (W, HH), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    lp = 26 * SS
-    d.ellipse((0, lp, W - 1, HH - 1), fill=edge)
-    d.ellipse((0, 0, W - 1, HH - 1 - lp), fill=face)
+    _clay(im, (0, 0, W - 1, HH - 1), 0, face, edge, 26 * SS, True)
     return im.resize((w, h), Image.LANCZOS)
 
 
@@ -285,11 +359,10 @@ def ribbon(face: str, edge: str) -> Image.Image:
     tail = 70 * SS
     top, bot = round(HH * 0.3), round(HH * 0.92)
     for x0, x1, notch in ((0, tail * 2, tail * 0.7), (W - 1, W - 1 - tail * 2, W - 1 - tail * 0.7)):
-        d.polygon([(x0, top), (x1, top), (x1, bot), (x0, bot), (notch, (top + bot) / 2)], fill=edge)
+        d.polygon([(x0, top), (x1, top), (x1, bot), (x0, bot), (notch, (top + bot) / 2)], fill=edge[1])
     lp = round(HH * 0.1)
     r = round(HH * 0.16)
-    d.rounded_rectangle((tail, round(HH * 0.1) + lp, W - 1 - tail, round(HH * 0.8)), r, fill=edge)
-    d.rounded_rectangle((tail, round(HH * 0.1), W - 1 - tail, round(HH * 0.8) - lp), r, fill=face)
+    _clay(im, (tail, round(HH * 0.1), W - 1 - tail, round(HH * 0.8)), r, face, edge, lp)
     return im.resize((w3, H), Image.LANCZOS)
 
 
@@ -327,17 +400,18 @@ def main() -> None:
         save(f'j_btn_{name}', raised(w3, H, face, edge, 0.24), True)
     save('f_plate_blue', raised(w3, H, *PLATE_BLUE, 0.3, 0.12), True)
     # 白色圆角小条（容器一律是白的，上面写深蓝字）
-    save('f_dock', flat(w3, H, (255, 255, 255, 238), 0.3), True)
+    save('f_dock', flat(w3, H, CREAM + (240,), 0.3), True)
     # 局内顶上的信息条（已救几条、第几关）：和技能格子同一种半透明深蓝，白字（顶部不要白色卡片）
-    save('f_hud', flat(w3, H, (16, 52, 128, 150), 0.5), True)
+    save('f_hud', flat(w3, H, SMOKE, 0.5), True)
+    save('f_key_blue', medal(256))
     for name, (face, edge) in KEYS.items():
-        save(f'f_key_{name}', raised(256, 256, face, edge, 0.3))
+        save(f'f_key_{name}', raised(256, 256, face, edge, 0.5, 0.08))
     for name, (face, edge) in AVATAR.items():
         save(f'f_avatar{name}', raised(256, 256, face, edge, 0.26))
     # 入口图标后面垫的半透明白色方块：大小形状各不相同的图标放进同样的格子里，排起来才整齐
     save('f_card_glass', flat(256, 256, (255, 255, 255, 74), 0.24))
     # 局内技能键的格子：半透明的深蓝（图标里有白色的网、浅色的泡泡，垫白格子看不清；四个键同一块格子）
-    save('f_skill', flat(256, 256, (16, 52, 128, 150), 0.24))
+    save('f_skill', flat(256, 256, SMOKE, 0.24))
     save('f_dot', dot(96, *DOT))
     save('f_g_plus', glyph_plus(192))
     save('f_g_gear', glyph_gear(192))
@@ -349,7 +423,7 @@ def main() -> None:
     # 容器（九宫格，图是 3 倍的：圆角 30 → 90 像素）
     save('f_card', flat_px(240, 240, WHITE_CARD, 90), nine=116)
     save('f_card_s', flat_px(180, 180, WHITE_CARD, 60), nine=88)
-    save('f_popup', flat_px(300, 300, (255, 255, 255, 255), 126), nine=146)
+    save('f_popup', popup_panel(300, 300, 126, 12), nine=146)
     save('f_inset', flat_px(180, 180, INSET, 60), nine=88)
     # 凸起的块：圆角 26、下边 10（小的：20、8）
     save('f_block', raised_px(240, 240, *BLOCK, 78, 30), nine=110, bottom=126)

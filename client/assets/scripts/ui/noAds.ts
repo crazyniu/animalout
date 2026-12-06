@@ -1,9 +1,9 @@
-// 「去广告」的图标（主页入口、充值页）：蓝色圆底上一个白色视频记号，外面一圈红环、一道红斜杠。代码画的，不用图。
+// 「去广告」的图标（主页入口、充值页）：金黄圆底上一个白色视频记号，外面一圈红环、一道红斜杠。代码画的，不用图。
 // 页面开着以后再调（show() 里、弹窗里）：页面 build 里画的 Graphics 在安卓真机上显示不出来（docs/12）。
 import { Color, Graphics, Node } from 'cc';
 import { at, box, img } from './kit';
 
-const BLUE = new Color(46, 108, 214, 255);
+const BLUE = new Color(247, 167, 14, 255);
 const RED = new Color(240, 65, 62, 255);
 
 /** s = 直径 */

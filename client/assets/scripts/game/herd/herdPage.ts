@@ -49,6 +49,9 @@ const PROP_HEAD = 66;
 const HUD_ROW = 64;
 /** 贴着左右边的东西离边多远 */
 const EDGE = 20;
+/** 过关标题图显示多宽；图里字的中线比图中心低多少（868 宽的原图里低 71.5，按显示宽度缩） */
+const TITLE_W = 640;
+const TITLE_DY = Math.round((71.5 * TITLE_W) / 868);
 /**
  * 引导的手（ui/herd2/hand_point.png，206 × 260）：按原图的比例显示；指尖在图的右上角，
  * 离图的中心往右 HAND_TIP_X、往上 HAND_TIP_Y。换了手的图，这四个数跟着量一遍
@@ -130,14 +133,6 @@ function propCount(c: HerdConfig, id: Prop): number {
 function levelOf(arg: unknown): number | null {
   const level = (arg as Partial<HerdArg>)?.level;
   return typeof level === 'number' ? level : null;
-}
-
-/** 一条黄色的小撇（过关页飘带上面的光、提示字两边）：底座的黄色圆头条转个角度 */
-function streak(parent: Node, len: number, thick: number, x: number, y: number, angle: number): Node {
-  const n = plate(parent, 'skin/f_bar_yellow', len, thick, 'streak');
-  at(n, x, y);
-  n.angle = angle;
-  return n;
 }
 
 export class HerdPage extends Page {
@@ -1093,7 +1088,7 @@ export class HerdPage extends Page {
   }
 
   /**
-   * 过关：金色飘带「GREAT!」、这一关的金币（连击给的单列在旁边）、欢呼的牛、进度奖励条；
+   * 过关：一行直排的「GREAT!」、这一关的金币（连击给的单列在旁边）、欢呼的牛、进度奖励条；
    * 按钮是底座的：绿色「下一关」，下面蓝色主页键和黄色「看广告领双倍」（rv_double_coin）；底下放横幅（bn_result）。
    * 离开时按频控出插屏（int_level_end，docs/01 第 7 节）
    */
@@ -1120,6 +1115,8 @@ export class HerdPage extends Page {
     this.chip?.hide();
     sfx('win');
     const o = this.cover();
+    // 空了的场地盖一块草皮，欢呼的牛后面不是一格格的场地（world3d.ts 的 coverField）
+    this.world?.coverField();
 
     // 金币条再画一份在压暗的底上面（同一个位置）：领双倍时金币往这儿飞
     const purse = coinBar(o, fmtCoins(d.coins));
@@ -1149,18 +1146,11 @@ export class HerdPage extends Page {
     g.setScale(k, k, 1);
     fx.confetti(o, 0, g.position.y + 20 * k, 60);
 
-    // 飘带上方放射的几道黄光
-    const rays = box('rays', g);
-    for (const a of [-34, 0, 34]) {
-      const rad = (a * Math.PI) / 180;
-      streak(rays, a === 0 ? 50 : 42, 17, Math.sin(rad) * 172, 6 + Math.cos(rad) * 172, 90 - a);
-    }
-    fx.popIn(rays, 0.25, 0.3);
-    const ribbon = img(g, 'herd2/ribbon_gold', 680, 252, 'ribbon');
-    fx.popIn(ribbon, 0.05, 0.35);
-    // 「GREAT!」是图（client/tools/title_art.py），沿飘带的弧排字；常见的庆祝词各语言都不翻
-    const title = img(ribbon, 'herd2/title_great', 680, 252, 'title');
-    fx.popIn(title, 0.2, 0.3);
+    // 「GREAT!」是一整张图（herd2/title_great：直排的金黄大字、上面三道黄光、两边星星），不垫飘带、字不沿弧排，
+    // 各语言都用这一张、不翻译（用户 2026-12-06）。图里字的中线在图中心往下 TITLE_DY，整张往上挪这么多，字正好落在原来标题那一行
+    const head = img(g, 'herd2/title_great', TITLE_W, Math.round((TITLE_W * 413) / 868), 'title');
+    at(head, 0, TITLE_DY);
+    fx.popIn(head, 0.05, 0.35);
 
     // 这一关的金币：金币图 + 「+N」；连击给的单列成右边一个小牌子「COMBO +N」，让人看见连击挣了多少
     const line = box('coins', g);
