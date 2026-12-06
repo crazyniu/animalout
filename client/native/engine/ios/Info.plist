@@ -61,7 +61,7 @@
 		<string>arm64</string>
 	</array>
 	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<string>ca-app-pub-7415962042674276~8457139040</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>This lets us show you ads that are more relevant to you.</string>
 	<key>SKAdNetworkItems</key>

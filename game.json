@@ -58,8 +58,8 @@
     "minVersion": "15.0",
     "cloudSave": true,
     "_cloudSaveComment": "云存档（iCloud 键值存储，docs/10 第 5.2 节）：每个游戏都带，App ID 要有 iCloud 能力（自动签名时 Xcode 自己打开）",
-    "admobAppId": "ca-app-pub-3940256099942544~1458002511",
-    "_admobComment": "TODO：上架前换成 AdMob 后台建的 iOS 应用 ID（现在是 Google 官方的示例应用 ID）",
+    "admobAppId": "ca-app-pub-7415962042674276~8457139040",
+    "_admobComment": "AdMob 后台的 iOS 应用「Animal Out iOS」（2026-12-06 建）。还没关联商店，投放量受限：App Store 上架后在 AdMob 的应用列表里点「添加商店」关联、过审核才放开",
     "trackingText": {
       "en": "This lets us show you ads that are more relevant to you.",
       "zh_CN": "用来给你推荐更相关的广告。",
@@ -85,8 +85,8 @@
     "packageName": "dabudian.top.animalout",
     "minSdk": 24,
     "targetSdk": 36,
-    "admobAppId": "ca-app-pub-3940256099942544~3347511713",
-    "_admobComment": "TODO：上架前换成 AdMob 后台建的 Android 应用 ID（现在是 Google 官方的示例应用 ID）",
+    "admobAppId": "ca-app-pub-7415962042674276~8572689111",
+    "_admobComment": "AdMob 后台的 Android 应用「Animal Out Android」（2026-12-06 建）。还没关联商店，投放量受限：Google Play 上架后在 AdMob 的应用列表里点「添加商店」关联、过审核才放开",
     "playGamesProjectId": "",
     "_playGamesComment": "云存档（Play 游戏服务的「已保存的游戏」，docs/10 第 5.2 节）：填 Play 管理中心 → 发展 → Play 游戏服务 → 设置与管理 → 配置 里的项目 ID（一串数字）就打开。每个游戏都要建、要填（上架包不填打不出来）。空着时的测试包不带 Play 游戏服务、没有云存档，只有系统的自动备份"
   },
@@ -112,17 +112,17 @@
   "levelLab": false,
   "_levelLabComment": "难度调试页（测试模式里的入口）：上架包（IPA、AAB）里连测试模式一起没有；写 false 别的包也不出。这款游戏写 false：那一页是给底座示例玩法的关卡用的，出圈玩法的试关、机器人代打在主页的「测试」键里（pages/herdHome.ts）",
   "ads": {
-    "_comment": "enabled：广告总开关。false = 三端都没有广告：看广告的入口全部隐藏，iOS / Android 不把广告 SDK 打进包。ios / android 是 AdMob 后台建的真实广告位，只有上架包（IPA、AAB）用；其它包用 test 里 Google 官方的测试广告位。现在 ios / android 填的也是测试 ID——TODO：上架前换成自己的。微信只用微信官方的流量主广告位，空着 = 没有广告",
+    "_comment": "enabled：广告总开关。false = 三端都没有广告：看广告的入口全部隐藏，iOS / Android 不把广告 SDK 打进包。ios / android 是 AdMob 后台建的真实广告位，只有上架包（IPA、AAB）用；其它包用 test 里 Google 官方的测试广告位。ios / android 是 2026-12-06 在 AdMob 后台建的（广告位名「Animal Out iOS / Android - Rewarded / Interstitial / Banner」）。微信只用微信官方的流量主广告位，空着 = 没有广告",
     "enabled": true,
     "ios": {
-      "rewarded": "ca-app-pub-3940256099942544/1712485313",
-      "interstitial": "ca-app-pub-3940256099942544/4411468910",
-      "banner": "ca-app-pub-3940256099942544/2934735716"
+      "rewarded": "ca-app-pub-7415962042674276/8135694516",
+      "interstitial": "ca-app-pub-7415962042674276/8372157372",
+      "banner": "ca-app-pub-7415962042674276/1371634757"
     },
     "android": {
-      "rewarded": "ca-app-pub-3940256099942544/5224354917",
-      "interstitial": "ca-app-pub-3940256099942544/1033173712",
-      "banner": "ca-app-pub-3940256099942544/6300978111"
+      "rewarded": "ca-app-pub-7415962042674276/5450480569",
+      "interstitial": "ca-app-pub-7415962042674276/2381464096",
+      "banner": "ca-app-pub-7415962042674276/4709465729"
     },
     "test": {
       "ios": {

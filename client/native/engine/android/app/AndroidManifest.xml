@@ -31,7 +31,7 @@
 
         <!-- AdMob 应用 ID（tools/native/apply.mjs 按 game.json 改写；现在是 Google 的测试 ID） -->
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="ca-app-pub-7415962042674276~8572689111" />
 
         <!-- 收不收统计（Firebase Analytics）：只有上架包收（tools/native/apply.mjs 打包前改写，仓库里一直是 false），
              自己测试的不混进真实玩家的数（docs/10 第 5.1 节）。没带 Firebase 的包里这一项没有用 -->
