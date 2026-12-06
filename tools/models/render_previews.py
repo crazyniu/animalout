@@ -6,7 +6,8 @@ from mathutils import Vector
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from catalog import ART, ASSETS, PREVIEWS, ROOT
-from geometry import Mesh, PALETTE
+from game_camera import game_camera
+from geometry import Mesh, PALETTE, material
 from studio import Library, aim, camera_direction, daylight, render, setup
 
 
@@ -58,9 +59,52 @@ def contact_sheet():
     render(ART/"contact.png")
 
 
+def herd_sizes():
+    sizes = [("calf",1,1), ("cow_holstein",1,2), ("horse",1,3), ("bull",2,3)]
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    library = Library(name for name, _, _ in sizes)
+    scene = setup(1280,640)
+    daylight(-5,-4)
+    PALETTE.update(herd_floor="CFD9C9", herd_seam="74A24B", herd_light="ACCF72",
+                   herd_dark="9EC665", herd_label="455944")
+    floor = Mesh()
+
+    def rectangle(x, y, width, height, z, role):
+        floor.add([(x,y,z),(x+width,y,z),(x+width,y+height,z),(x,y+height,z)], [(0,1,2,3)], role)
+
+    rectangle(-50,-50,100,100,-.016,"herd_floor")
+    x = 0
+    for name, width, height in sizes:
+        y = -height / 2
+        rectangle(x,y,width,height,-.008,"herd_seam")
+        for i in range(width):
+            for j in range(height):
+                color = "herd_light" if (i+j)%2 == 0 else "herd_dark"
+                rectangle(x+i+.018,y+j+.018,.964,.964,-.004,color)
+        library.place(name,x+width/2,0,angle=180,size=.84)
+        bpy.ops.object.text_add(location=(x+width/2,-1.95,-.009))
+        label = bpy.context.object.data
+        label.body = f"{width} × {height}"
+        label.align_x = "CENTER"
+        label.size = .24
+        label.materials.append(material("herd_label"))
+        x += width + .74
+    floor.finish("Herd footprints")
+    width = x-.74
+    position, target = game_camera(9,4)
+    ray = Vector(position)-Vector(target)
+    camera = scene.camera
+    aim(camera, (width/2,0,.20), ray.normalized(), ray.length)
+    camera.data.sensor_fit = "HORIZONTAL"
+    camera.data.lens = camera.data.sensor_width * ray.length / (width+1.45)
+    render(PREVIEWS/"herd_sizes.png")
+
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 PREVIEWS.mkdir(parents=True,exist_ok=True)
-library=Library()
+args = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
+names = [name for name in args if name != "--herd-sizes"] if args else ASSETS
+library=Library(names)
 scene=setup(560,560)
 daylight(6,2)
 PALETTE["studio_floor"]="CFD9C9"
@@ -70,13 +114,13 @@ floor.add([(-100,-100,-.004),(100,-100,-.004),(100,100,-.004),(-100,100,-.004)],
 floor.finish("Studio floor")
 camera=scene.camera
 camera.data.type="ORTHO"
-for name in ASSETS:
+for name in names:
     model=library.place(name,0,0)
     # Turn the barn to its front; roll the other props to show their construction.
     angle=-155 if name=="farmhouse" else 52
     if name in ("hay_round","fence_2m"):
         angle=51 if name=="hay_round" else 23
-    direction=camera_direction(angle)
+    direction=camera_direction(angle, 34 if name=="horse" else 40 if name=="bull" else 50)
     for lamp,offset in (("Warm afternoon",-25),("Sky fill",155)):
         incident=camera_direction(angle+90+offset,53 if lamp=="Warm afternoon" else 48)
         bpy.data.objects[lamp].rotation_euler=(-incident).to_track_quat("-Z","Y").to_euler()
@@ -90,4 +134,7 @@ for name in ASSETS:
     camera.data.ortho_scale=max(max(u)-min(u),max(v)-min(v))*1.37
     render(PREVIEWS/(name+".png"))
     bpy.data.objects.remove(model,do_unlink=True)
-contact_sheet()
+if not args:
+    contact_sheet()
+if not args or "--herd-sizes" in args:
+    herd_sizes()

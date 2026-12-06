@@ -3,6 +3,7 @@ from pathlib import Path
 from cattle import make_cow
 from farmhouse import make_farmhouse
 from farm_props import bush, fence_run, hay_round, milk_can, pine, pond, rock, round_tree
+from large_herd import make_bull, make_horse
 from mascot import make_mascot
 from pasture_details import grass_tuft, mushrooms, stump, sunflowers, trough
 from props import flowers, hay_square, ufo
@@ -16,6 +17,7 @@ PREVIEWS = ART/"previews"
 # Order is also the reading order on the contact sheet.
 ASSETS = {
     "cow_holstein": make_cow, "cow_black": make_cow, "cow_brown": make_cow, "calf": make_cow,
+    "horse": make_horse, "bull": make_bull,
     "mascot_cow": make_mascot,
     "farmhouse": lambda _: make_farmhouse(standalone=True), "tree_round_a": round_tree, "tree_round_b": round_tree,
     "tree_round_c": round_tree, "pine_a": pine, "pine_b": pine, "bush": bush,

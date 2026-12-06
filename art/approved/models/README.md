@@ -8,6 +8,8 @@
 | cow_black | 3056 | 96,220 | 1.08 × 1.92 | 1.08 | 头朝 +Y | cow → body、head、tail |
 | cow_brown | 3056 | 100,896 | 1.08 × 1.92 | 1.08 | 头朝 +Y | cow → body、head、tail |
 | calf | 2256 | 85,696 | 1.06 × 0.91 | 0.75 | 头朝 +Y | cow → body、head、tail |
+| horse | 3496 | 88,952 | 0.95 × 2.91 | 1.50 | 头朝 +Y | horse → body、head、tail |
+| bull | 4408 | 107,516 | 1.97 × 2.96 | 1.62 | 头朝 +Y | bull → body、head、tail |
 | mascot_cow | 8918 | 240,384 | 1.38 × 1.84 | 1.60 | 脸朝 −Y | mascot → body<br>body → head、leg_fl、leg_fr、leg_bl、leg_br、tail<br>head → ear_l、ear_r、eyes_happy、eyes_open、mouth |
 | farmhouse | 19940 | 552,008 | 5.13 × 4.74 | 4.43 | 门朝 −Y | farmhouse → door、door_left、door_right、path_start |
 | tree_round_a | 1815 | 51,828 | 2.11 × 2.06 | 2.79 | — | tree_round_a |

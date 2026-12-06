@@ -29,7 +29,7 @@ def export(name, builder):
         child.location += shift
     glb = MODELS/(name+".glb")
     bpy.ops.export_scene.gltf(filepath=str(glb),export_format="GLB",export_cameras=False,
-                              export_lights=False,export_texcoords=root.name in {"cow","mascot"},export_animations=False)
+                              export_lights=False,export_texcoords=root.name in {"cow","mascot","horse","bull"},export_animations=False)
     with glb.open("rb") as stream:
         stream.seek(12)
         json_length, _ = struct.unpack("<II",stream.read(8))
@@ -38,7 +38,7 @@ def export(name, builder):
     nodes = root.name
     if children:
         nodes += " → " + "、".join(sorted(o.name for o in children))
-    direction = "头朝 +Y" if root.name=="cow" else "门朝 −Y" if name=="farmhouse" else (
+    direction = "头朝 +Y" if root.name in {"cow","horse","bull"} else "门朝 −Y" if name=="farmhouse" else (
         "横杆沿 X" if name=="fence_2m" else "光束向下" if name=="ufo" else "—")
     if name == "mascot_cow":
         direction = "脸朝 −Y"
@@ -54,8 +54,12 @@ if "--mascot-only" in sys.argv:
     sys.exit(0)
 if "--scenery-only" in sys.argv:
     for name, builder in ASSETS.items():
-        if name not in {"cow_holstein", "cow_black", "cow_brown", "calf", "mascot_cow", "ufo"}:
+        if name not in {"cow_holstein", "cow_black", "cow_brown", "calf", "horse", "bull", "mascot_cow", "ufo"}:
             export(name, builder)
+    sys.exit(0)
+if "--" in sys.argv and (names := sys.argv[sys.argv.index("--")+1:]):
+    for name in names:
+        print(export(name, ASSETS[name]))
     sys.exit(0)
 rows = [export(name, builder) for name,builder in ASSETS.items()]
 (ART/"README.md").write_text(
