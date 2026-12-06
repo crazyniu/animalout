@@ -26,7 +26,7 @@ import { Page, reportError, ui } from '../../ui/shell';
 import { CHIP_H, CHIP_W, coinBar, COIN_H, ComboChip, levelLabel, PROP_H, PROP_W, propKey, PropKey, textPill } from './hud';
 import { failPopup, revivePopup } from './lose';
 import { mascot3d } from './mascot3d';
-import { World3D } from './world3d';
+import { preloadWorld, unitsWarm, warmUnits, World3D, worldLoaded } from './world3d';
 
 export interface HerdArg {
   level: number;
@@ -57,11 +57,66 @@ const HAND_W = 103;
 const HAND_H = 130;
 const HAND_TIP_X = 34;
 const HAND_TIP_Y = 59;
+/** 开局后过几秒在后台读下一关（等开局的牛蹦完，读图不抢这一段动画） */
+const NEXT_PRELOAD = 1.5;
 
 let cfg: HerdConfig | null = null;
 export async function herdConfig(): Promise<HerdConfig> {
   if (!cfg) cfg = await loadJson<HerdConfig>('config/herd');
   return cfg;
+}
+
+/** 最近读过的几个关卡文件（原样的 JSON，用时再 decode）：这一关、下一关，重试和进下一关不用再等读文件 */
+const LEVEL_KEEP = 4;
+const levelFiles = new Map<number, LevelFile>();
+async function loadLevelFile(file: number): Promise<LevelFile> {
+  const hit = levelFiles.get(file);
+  if (hit) return hit;
+  const f = await loadJson<LevelFile>(`config/levels/level_${String(file).padStart(4, '0')}`);
+  levelFiles.set(file, f);
+  // 只留最近的几个（Map 按放进去的先后排）
+  for (const old of levelFiles.keys()) {
+    if (levelFiles.size <= LEVEL_KEEP) break;
+    levelFiles.delete(old);
+  }
+  return f;
+}
+
+/**
+ * 进一关之前，把这一关要用的备好：数值、关卡文件、牛和道具的模型、这个尺寸的整景读进来（levelLoaded），
+ * 再把这一关的牛要用的模型、影子在池子里补够（levelReady；一帧建几个，画面不卡，game/herd/pool3d.ts）。
+ * 备好了再进，点下去的那一帧场地就搭好了、几乎不卡；没备好就进也能玩，只是先卡一下或者先露一两秒空的。
+ * 主页一出来就备当前这一关，局内开局后备下一关。读不出来不在这里报：真进关时 start() 再读一遍、照常报错
+ */
+export function prepareLevel(level: number): Promise<void> {
+  return (async () => {
+    const c = await herdConfig();
+    const f = await loadLevelFile(levelFile(c, level));
+    await preloadWorld(f.w, f.h);
+    await warmUnits(decode(f).units);
+  })().catch(() => undefined);
+}
+
+/** 只读进来、不等池子补够（启动页等的是这个：主页露出来以后池子在后台接着补） */
+export function loadLevel(level: number): Promise<void> {
+  return (async () => {
+    const c = await herdConfig();
+    const f = await loadLevelFile(levelFile(c, level));
+    await preloadWorld(f.w, f.h);
+  })().catch(() => undefined);
+}
+
+/** 第 level 关要用的都读进来了：现在进关当场就能搭（不用等读文件、读图） */
+export function levelLoaded(level: number): boolean {
+  if (!cfg) return false;
+  const f = levelFiles.get(levelFile(cfg, level));
+  return f !== undefined && worldLoaded(f.w, f.h);
+}
+
+/** 读进来了，牛的模型、影子在池子里也够了：现在进关，点下去的那一帧就摆完 */
+export function levelReady(level: number): boolean {
+  if (!cfg || !levelLoaded(level)) return false;
+  return unitsWarm(decode(levelFiles.get(levelFile(cfg, level))!).units);
 }
 
 /** 存档里道具的键；新档按配置送 */
@@ -134,6 +189,8 @@ export class HerdPage extends Page {
   private revived = false;
   /** 换关、离开后，上一关还没到的回调作废 */
   private run = 0;
+  /** 最近开的这一局搭好没有（whenReady） */
+  private ready: Promise<void> = Promise.resolve();
 
   build(root: Node): void {
     // 底下是 3D 场景，这一页不铺背景
@@ -142,6 +199,14 @@ export class HerdPage extends Page {
 
   override show(arg?: unknown): void {
     void this.start(levelOf(arg) ?? App.save.data.level);
+  }
+
+  /**
+   * 最近开的这一局，场地搭好、牛摆上了才算好（没搭成、中途被下一局顶掉也算完，不会一直等）。
+   * 冷启动直接进关时启动页等它再收（Boot.ts 按页面有没有这个方法来等，没有就不等），玩家看到的第一眼就是摆好牛的牧场
+   */
+  whenReady(): Promise<void> {
+    return this.ready;
   }
 
   override hide(): void {
@@ -166,64 +231,114 @@ export class HerdPage extends Page {
     return this.ended || this.paused || popupCount() > 0;
   }
 
-  private async start(level: number): Promise<void> {
+  /**
+   * 开一局（进关、重试、下一关）。
+   * 这一关要用的都读进来了（levelLoaded：主页上读当前关，局内读下一关）就当场搭完，中间一个 await 都没有：
+   * 点按是在这一帧的更新里派发的，await 后面的要等这一帧画完才接着跑，那一帧页面已经换了、场地还没搭，露出来的是一屏空底色。
+   * 没读进来的（冷启动直接进关、跳关）走 begin()：等读完再搭，这中间上一局的牧场留着（world.retire），冷启动时启动页盖着
+   */
+  private start(level: number): Promise<void> {
+    if (cfg && levelLoaded(level)) {
+      const run = ++this.run;
+      try {
+        this.cfg = cfg;
+        setAmbience(cfg.ambience);
+        this.setup(level, decode(levelFiles.get(levelFile(cfg, level))!));
+        if (this.world!.buildNow(true)) {
+          this.opening();
+          this.preloadNext(level);
+          this.ready = Promise.resolve();
+          return this.ready;
+        }
+        // 当场搭不了（不该走到这里）：接着等它读完
+        this.ready = this.finish(run, level);
+      } catch (e) {
+        reportError('herd.start', e);
+        this.ready = Promise.resolve();
+      }
+      return this.ready;
+    }
+    this.ready = this.begin(level);
+    return this.ready;
+  }
+
+  private async begin(level: number): Promise<void> {
     const run = ++this.run;
     try {
       this.cfg = await herdConfig();
       // 局内不放背景音乐，换成农场环境声（照参考游戏）
       setAmbience(this.cfg.ambience);
-      const file = levelFile(this.cfg, level);
-      const lv = decode(await loadJson<LevelFile>(`config/levels/level_${String(file).padStart(4, '0')}`));
+      const lv = decode(await loadLevelFile(levelFile(this.cfg, level)));
       if (run !== this.run) return;
-      this.level = level;
-      this.lv = lv;
-      this.s = GameState.from(lv);
-      this.earned = 0;
-      this.comboEarned = 0;
-      this.bestCombo = 0;
-      this.seconds = 0;
-      this.ended = false;
-      this.paused = false;
-      this.leaving = false;
-      this.mode = null;
-      this.idle = 0;
-      this.hinting = false;
-      this.combo = 0;
-      this.comboLeft = 0;
-      this.chip = null;
-      this.prompt = null;
-      this.guide = null;
-      this.stuckShown = false;
-      this.revived = false;
-      this.tutorialStep = -1;
-      this.keys.clear();
-      // 上一局的牧场画面留到这一局搭好再换（world3d 的 retire）：换关、重试时不闪一下空底色
-      this.world?.retire();
-      this.stage?.destroy();
-      this.measure();
-      this.stage = box('stage', this.root, Screen.W, Screen.H);
-      this.world = new World3D(this.stage, lv, () => this.s, {
-        cellsPerSec: this.cfg.cellsPerSec,
-        hopSec: this.cfg.hopSec,
-        fitTop: TOP_BAR + Screen.safeTop,
-        fitBottom: this.barBottom,
-        onTap: (i) => this.tapUnit(i),
-        onHome: (i) => this.home(i),
-        onBump: () => {
-          sfx('bump');
-          buzz('light');
-        },
-        onZoom: () => this.zoomed(),
-        onDoors: (open) => sfx(open ? 'door_open' : 'door_shut', 0, open ? 0.5 : 0.8),
-      });
-      this.layout();
-      this.track('level_start');
-      await this.world.build(true);
-      if (run !== this.run) return;
-      this.opening();
+      this.setup(level, lv);
+      await this.finish(run, level);
     } catch (e) {
       reportError('herd.start', e);
     }
+  }
+
+  /** 等场地搭好，开局 */
+  private async finish(run: number, level: number): Promise<void> {
+    try {
+      await this.world!.build(true);
+      if (run !== this.run) return;
+      this.opening();
+      this.preloadNext(level);
+    } catch (e) {
+      reportError('herd.start', e);
+    }
+  }
+
+  /** 开局的牛蹦完了，在后台把下一关要用的读好、把不够的模型补上：过关点「下一关」当场就换 */
+  private preloadNext(level: number): void {
+    fx.delay(this.stage!, NEXT_PRELOAD, () => void prepareLevel(level + 1));
+  }
+
+  /** 这一局的状态清零，换上新的界面和场地（场地还没搭：接着调 world.buildNow / build） */
+  private setup(level: number, lv: HerdLevel): void {
+    this.level = level;
+    this.lv = lv;
+    this.s = GameState.from(lv);
+    this.earned = 0;
+    this.comboEarned = 0;
+    this.bestCombo = 0;
+    this.seconds = 0;
+    this.ended = false;
+    this.paused = false;
+    this.leaving = false;
+    this.mode = null;
+    this.idle = 0;
+    this.hinting = false;
+    this.combo = 0;
+    this.comboLeft = 0;
+    this.chip = null;
+    this.prompt = null;
+    this.guide = null;
+    this.stuckShown = false;
+    this.revived = false;
+    this.tutorialStep = -1;
+    this.keys.clear();
+    // 上一局的牧场画面留到这一局搭好再换（world3d 的 retire）：换关、重试时不闪一下空底色
+    this.world?.retire();
+    this.stage?.destroy();
+    this.measure();
+    this.stage = box('stage', this.root, Screen.W, Screen.H);
+    this.world = new World3D(this.stage, lv, () => this.s, {
+      cellsPerSec: this.cfg.cellsPerSec,
+      hopSec: this.cfg.hopSec,
+      fitTop: TOP_BAR + Screen.safeTop,
+      fitBottom: this.barBottom,
+      onTap: (i) => this.tapUnit(i),
+      onHome: (i) => this.home(i),
+      onBump: () => {
+        sfx('bump');
+        buzz('light');
+      },
+      onZoom: () => this.zoomed(),
+      onDoors: (open) => sfx(open ? 'door_open' : 'door_shut', 0, open ? 0.5 : 0.8),
+    });
+    this.layout();
+    this.track('level_start');
   }
 
   /**

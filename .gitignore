@@ -11,6 +11,7 @@ client/.levels_lab_stash/
 art/raw/
 client/tools/audio/.synth/
 client/tools/audio/.farm/
+client/tools/audio/.bgm/
 __pycache__/
 
 # 系统与编辑器
