@@ -68,7 +68,9 @@ const COL = {
   clock: new Color(233, 88, 70, 255),
   stake: new Color(150, 98, 56, 255),
   capBlue: new Color(92, 132, 220, 255),
-  snore: new Color(236, 244, 255, 255),
+  // 睡觉的「Z」：深蓝字、白描边（原来近白色不描边，压在亮绿的草上真机上看不清）
+  snore: new Color(58, 84, 190, 255),
+  snoreEdge: new Color(255, 255, 255, 255),
   leash: new Color(226, 170, 92, 255),
   lasso: new Color(244, 200, 92, 255),
   lassoKnot: new Color(196, 132, 52, 255),
@@ -306,18 +308,22 @@ export class Gear {
       const z = new Node('z');
       this.holder.addChild(z);
       z.addComponent(RenderRoot2D);
-      text(z, 'Z', DIGIT.size, { color: COL.snore, outline: null, shadow: false });
+      text(z, 'Z', DIGIT.size, { color: COL.snore, outline: COL.snoreEdge, outlineWidth: 7, shadow: false });
       setLayerDeep(z, Layers.Enum.DEFAULT);
       this.zs.push({ node: z, age: 0 });
     }
     for (const z of this.zs) {
       z.age += dt;
-      const k = DIGIT.scale * (0.55 + z.age * 0.35);
+      const k = DIGIT.scale * (0.7 + z.age * 0.35);
       z.node.setScale(k, k, k);
       z.node.setPosition(0.15 + z.age * 0.12, 1.15 * SCALE + z.age * 0.45, -0.6 * SCALE);
       z.node.setWorldRotation(cam);
       const l = z.node.getComponentInChildren(Label);
-      if (l) l.color = new Color(COL.snore.r, COL.snore.g, COL.snore.b, Math.max(0, Math.round(255 * (1 - z.age / 1.6))));
+      if (l) {
+        const a = Math.max(0, Math.round(255 * (1 - z.age / 1.6)));
+        l.color = new Color(COL.snore.r, COL.snore.g, COL.snore.b, a);
+        l.outlineColor = new Color(COL.snoreEdge.r, COL.snoreEdge.g, COL.snoreEdge.b, a);
+      }
     }
     while (this.zs.length && this.zs[0].age >= 1.6) this.zs.shift()!.node.destroy();
   }
