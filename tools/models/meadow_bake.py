@@ -56,10 +56,12 @@ def daylight_camera(width, height):
     scene.render.dither_intensity = .4
     sky = bpy.data.worlds.new("Open sky")
     sky.use_nodes = True
-    sky.node_tree.nodes["Background"].inputs["Color"].default_value = (.80, .89, 1, 1)
+    # 天光偏暖的中性色：原来偏蓝（.80, .89, 1），背光面、树荫发蓝灰；设计图的暗面是暖的
+    sky.node_tree.nodes["Background"].inputs["Color"].default_value = (.93, .95, 1, 1)
     sky.node_tree.nodes["Background"].inputs["Strength"].default_value = .60
     scene.world = sky
-    sun("Morning sun", sun_vector(), 1.75, linear_color("FFF4E0"), 5)
+    # 太阳暖一点、影子边软一点（设计图的影子是柔的）
+    sun("Morning sun", sun_vector(), 1.75, linear_color("FFEED4"), 9)
     camera = bpy.data.cameras.new("Portrait 30 degrees")
     camera.type = "PERSP"
     camera.sensor_fit = "VERTICAL"
