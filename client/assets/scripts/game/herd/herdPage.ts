@@ -544,7 +544,8 @@ export class HerdPage extends Page {
     const o = this.cover();
 
     // 飘带、金币、欢呼的牛、进度条、提示字是一组，放在顶栏和底下两个键之间的正中；放不下（矮屏）整组缩小
-    const by = Screen.bottom + 230;
+    // 两个键在底下道具栏的上面（道具栏顶在 bottom + 204），不压住道具
+    const by = Screen.bottom + 306;
     const g = box('win', o);
     const groupTop = 210;
     const groupBottom = -790;
@@ -575,8 +576,8 @@ export class HerdPage extends Page {
     at(img(g, 'herd2/coin', coinW, coinW, 'coin'), x0 + coinW / 2, -186);
     at(plus.node, x0 + coinW + 14 + pw / 2, -182);
 
-    const mascot = img(g, 'herd2/mascot_cheer', 440, 440, 'mascot');
-    at(mascot, 0, -440);
+    const mascot = img(g, 'herd2/mascot_cheer', 500, 500, 'mascot');
+    at(mascot, 0, -452);
     fx.popIn(mascot, 0.15, 0.35);
     fx.bob(mascot, 8, 1.6);
 
