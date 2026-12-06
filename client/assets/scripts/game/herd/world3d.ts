@@ -467,12 +467,25 @@ function placeholderCow(kind: number, skin: number): Node {
 
 // ---------------------------------------------------------------- 场景
 
+/**
+ * 上一局留在屏幕上的画面（只剩牧场和相机，牛、特效已经拿走）：接替的那一局搭好的同一帧才换掉。
+ * 换关、重试时新一局要读图、摆一百多只牛，得一两秒；不留着的话这一两秒屏幕上是一片空底色
+ */
+let lingering: World3D | null = null;
+/** 界面相机原来的优先级：第一局改之前记下，整个局内页走的时候还回去 */
+let uiCamPriority: number | null = null;
+
 export class World3D {
   readonly root: Node;
   private camNode: Node;
   private cam: Camera;
   private uiCam: Camera | null = null;
-  private uiCamPriority = 0;
+  /** 搭好了、画面已经上屏 */
+  private shown = false;
+  /** 不玩了、只留着画面（retire） */
+  private retired = false;
+  /** 已经销毁 */
+  private dead = false;
   private units: Node;
   private fxRoot: Node;
   private views: View[] = [];
@@ -527,9 +540,11 @@ export class World3D {
     this.cam.visibility = Layers.Enum.DEFAULT;
     this.cam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
     this.cam.clearColor = COL.sky;
+    // 上一局的画面还留在屏幕上：这一局搭好之前先不画（build() 末尾换上）
+    if (lingering) this.cam.enabled = false;
     this.uiCam = scene.getChildByName('Canvas')?.getChildByName('UICamera')?.getComponent(Camera) ?? null;
     if (this.uiCam) {
-      this.uiCamPriority = this.uiCam.priority;
+      if (uiCamPriority === null) uiCamPriority = this.uiCam.priority;
       this.uiCam.priority = 100;
       this.uiCam.clearFlags = Camera.ClearFlag.DEPTH_ONLY;
     }
@@ -566,20 +581,57 @@ export class World3D {
     this.root.addComponent(Ticker).fn = (dt) => this.tick(dt);
   }
 
+  /** 整个局内页走了：连留着的上一局画面一起销毁，界面相机还原 */
   destroy(): void {
-    this.clearHint();
-    this.catcher.destroy();
-    this.root.destroy();
+    if (lingering && lingering !== this) lingering.kill();
+    lingering = null;
+    this.kill();
     if (this.uiCam?.isValid) {
       this.uiCam.clearFlags = Camera.ClearFlag.SOLID_COLOR;
-      this.uiCam.priority = this.uiCamPriority;
+      if (uiCamPriority !== null) this.uiCam.priority = uiCamPriority;
     }
+    uiCamPriority = null;
+  }
+
+  /**
+   * 这一局不玩了，马上有下一局接替（换关、重试）：牛、特效、接手指的那一层马上拿走，牧场的画面留在屏幕上，
+   * 等接替的那一局搭好再换掉。还没搭好就被换掉的直接销毁（屏幕上留着的是更早那一局）
+   */
+  retire(): void {
+    if (this.dead || this.retired) return;
+    if (!this.shown) {
+      this.kill();
+      return;
+    }
+    this.retired = true;
+    this.clearHint();
+    if (this.catcher.isValid) this.catcher.destroy();
+    this.units.destroy();
+    this.fxRoot.destroy();
+    // 放大、拖动过的收回来：和接替的那一局同一个机位，换的那一帧看不出来
+    this.zoom = 1;
+    this.pan.set(0, 0, 0);
+    this.place();
+    if (lingering && lingering !== this) lingering.kill();
+    lingering = this;
+  }
+
+  private kill(): void {
+    if (this.dead) return;
+    this.dead = true;
+    if (!this.retired) this.clearHint();
+    if (this.catcher.isValid) this.catcher.destroy();
+    this.root.destroy();
+    if (lingering === this) lingering = null;
   }
 
   /** 读模型、搭场景、摆牛 */
   async build(intro: boolean): Promise<void> {
     this.models = await loadModels();
+    if (this.dead) return;
     const scene = await loadScene(this.lv.w, this.lv.h);
+    // 读图的工夫已经被换掉了（连点重试、退回主页）：不搭了
+    if (this.dead) return;
     if (scene) this.wholeScene(scene);
     else {
       this.ground();
@@ -662,6 +714,11 @@ export class World3D {
     // 开局：牛蹦出来的时候棚门打开
     if (intro) this.openDoors(0.35);
     else for (const d of this.doors) d.node.setRotation(d.open);
+    // 搭好了：上一局留着的画面这一帧换掉，这一局的相机开始画
+    this.shown = true;
+    if (lingering && lingering !== this) lingering.kill();
+    lingering = null;
+    this.cam.enabled = true;
   }
 
   private cowModel(kind: number, skin: number): Node {
@@ -1271,6 +1328,8 @@ export class World3D {
   }
 
   private tick(dt: number): void {
+    // 只留着画面的上一局：牛已经拿走，不再动
+    if (this.retired || this.dead) return;
     this.time += dt;
     const t = this.time;
     // 锁面一直正对相机

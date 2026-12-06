@@ -197,7 +197,8 @@ export class HerdPage extends Page {
       this.revived = false;
       this.tutorialStep = -1;
       this.keys.clear();
-      this.world?.destroy();
+      // 上一局的牧场画面留到这一局搭好再换（world3d 的 retire）：换关、重试时不闪一下空底色
+      this.world?.retire();
       this.stage?.destroy();
       this.measure();
       this.stage = box('stage', this.root, Screen.W, Screen.H);
