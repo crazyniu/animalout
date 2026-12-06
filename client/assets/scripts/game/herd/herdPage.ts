@@ -11,10 +11,10 @@ import { applySettings, buzz, sfx } from '../../services/audio';
 import { loadJson } from '../../services/config';
 import * as fx from '../../ui/fx';
 import { tr } from '../../ui/i18n';
-import { at, blockInput, box, fmtCoins, img, onTap, opacity, tint } from '../../ui/kit';
+import { at, blockInput, box, fit, fmtCoins, img, onTap, opacity, textWidth, tint } from '../../ui/kit';
 import { Screen } from '../../ui/screen';
 import { Page, reportError, ui } from '../../ui/shell';
-import { banner, bigButton, bubble, buttonContent, caps, capsSmall, capsTitle, circleKey, closeKey, comboChip, darkCaps, darkPill, iconOn, itemButton, K, label, panel, pauseKey, progressBar, toggle, Tone } from './skin';
+import { banner, bigButton, bubble, buttonContent, caps, capsSmall, capsTitle, circleKey, closeKey, comboChip, darkCaps, darkPill, heroLabel, iconOn, itemButton, K, label, panel, pauseKey, progressBar, ray, toggle, Tone } from './skin';
 import { World3D } from './world3d';
 
 export interface HerdArg {
@@ -542,39 +542,66 @@ export class HerdPage extends Page {
     this.refreshCoins();
     sfx('win');
     const o = this.cover();
-    fx.confetti(o, 0, Screen.top - 260, 60);
 
-    const top = Screen.top;
-    const ribbon = img(o, 'herd2/ribbon_gold', 620, 230, 'ribbon');
-    at(ribbon, 0, top - 250);
+    // 飘带、金币、欢呼的牛、进度条、提示字是一组，放在顶栏和底下两个键之间的正中；放不下（矮屏）整组缩小
+    const by = Screen.bottom + 230;
+    const g = box('win', o);
+    const groupTop = 210;
+    const groupBottom = -790;
+    const roomTop = Screen.top - 104;
+    const roomBottom = by + 86;
+    const k = Math.min(1, (roomTop - roomBottom) / (groupTop - groupBottom));
+    at(g, 0, (roomTop + roomBottom) / 2 - ((groupTop + groupBottom) / 2) * k);
+    g.setScale(k, k, 1);
+    fx.confetti(o, 0, g.position.y + 20 * k, 60);
+
+    // 飘带上方放射的几道黄光
+    const rays = box('rays', g);
+    for (const a of [-34, 0, 34]) {
+      const rad = (a * Math.PI) / 180;
+      ray(rays, a === 0 ? 50 : 42, 17, Math.sin(rad) * 172, 6 + Math.cos(rad) * 172, a);
+    }
+    fx.popIn(rays, 0.25, 0.3);
+    const ribbon = img(g, 'herd2/ribbon_gold', 680, 252, 'ribbon');
     fx.popIn(ribbon, 0.05, 0.35);
-    const title = label(ribbon, caps(tr('HERD_GREAT')), 76, new Color(184, 78, 0, 255));
-    at(title.node, 0, 14);
+    const title = heroLabel(ribbon, caps(tr('HERD_GREAT')), 104, new Color(178, 70, 8, 255), new Color(120, 44, 0, 255));
+    if (textWidth(title) > 500) fit(title, 500);
+    at(title.node, 0, 18);
 
-    const coin = img(o, 'herd2/coin', 84, 84, 'coin');
-    at(coin, -66, top - 420);
-    at(label(o, `+${got}`, 64, K.brown).node, 44, top - 420);
+    const plus = heroLabel(g, `+${got}`, 88, new Color(110, 52, 12, 255), new Color(80, 34, 4, 255));
+    const coinW = 118;
+    const pw = textWidth(plus);
+    const x0 = -(coinW + 14 + pw) / 2;
+    at(img(g, 'herd2/coin', coinW, coinW, 'coin'), x0 + coinW / 2, -186);
+    at(plus.node, x0 + coinW + 14 + pw / 2, -182);
 
-    const mascot = img(o, 'herd2/mascot_cheer', 420, 420, 'mascot');
-    at(mascot, 0, top - 680);
+    const mascot = img(g, 'herd2/mascot_cheer', 440, 440, 'mascot');
+    at(mascot, 0, -440);
     fx.popIn(mascot, 0.15, 0.35);
     fx.bob(mascot, 8, 1.6);
 
     if (prog.need > 0) {
-      const y = top - 940;
-      const bar = progressBar(o, 500, 52, prog.have / prog.need);
-      at(bar, -30, y);
-      at(label(bar, `${prog.have}/${prog.need}`, 34, K.greenDark).node, 0, 1);
-      const chest = img(o, 'herd2/chest', 124, 124, 'chest');
-      at(chest, 250, y + 8);
+      const y = -680;
+      const bar = progressBar(g, 560, 80, prog.have / prog.need);
+      at(bar, -34, y);
+      at(label(bar, `${prog.have}/${prog.need}`, 46, K.greenDark).node, 0, 2);
+      const chest = img(g, 'herd2/chest', 150, 150, 'chest');
+      at(chest, 262, y + 12);
       const left = prog.need - prog.have;
       const tip = prog.got ? `+${this.cfg.milestoneCoins}` : left === 1 ? tr('HERD_REWARD_IN_1') : tr('HERD_REWARD_IN', left);
-      at(label(o, tip, 32, K.brown, K.white, 600).node, 0, y - 64);
+      const tl = label(g, tip, 38, K.brown, K.white);
+      if (textWidth(tl) > 560) fit(tl, 560);
+      at(tl.node, 0, y - 82);
+      // 提示字两边各两道往外放射的小撇（win.jpg）
+      const half = textWidth(tl) / 2 + 30;
+      for (const side of [-1, 1]) {
+        ray(g, 26, 11, side * half, y - 68, side * 62);
+        ray(g, 26, 11, side * half, y - 96, side * 118);
+      }
       if (prog.got) fx.punch(chest, 1.3, 0.3);
     }
 
     // 主页：蓝色圆角方块，图标在上、字在下；下一关：绿色大胶囊（win.jpg）
-    const by = Screen.bottom + 230;
     const home = bigButton(o, 150, 136, 'blue', 'home', 34);
     at(home, -186, by);
     iconOn(home, 'herd2/icon_home', 70, 'blue', 0, 16);
@@ -595,7 +622,7 @@ export class HerdPage extends Page {
     fx.popIn(p, 0, 0.25);
     const rib = img(p, 'herd2/ribbon_green', 510, 138, 'ribbon');
     at(rib, 0, 404);
-    at(capsTitle(rib, tr('HERD_PAUSED'), 72, 'green', 380).node, 0, 16);
+    at(capsTitle(rib, tr('HERD_PAUSED'), 80, 'green', 380).node, 0, 16);
     at(closeKey(p, 78, () => this.closeOverlay()), 256, 392);
 
     const set = App.save.data.settings;
@@ -614,8 +641,8 @@ export class HerdPage extends Page {
       App.save.write();
       applySettings();
     });
-    this.bigBtn(p, 0, -12, 450, 92, 'green', tr('HERD_RESUME'), 'herd2/icon_play', () => this.closeOverlay());
-    this.bigBtn(p, 0, -146, 450, 92, 'amber', tr('HERD_RESTART'), 'herd2/icon_restart', () => void this.start(this.level));
-    this.bigBtn(p, 0, -280, 450, 92, 'blue', tr('HERD_HOME'), 'herd2/icon_home', () => ui.go('home'));
+    this.bigBtn(p, 0, -12, 450, 106, 'green', tr('HERD_RESUME'), 'herd2/icon_play', () => this.closeOverlay());
+    this.bigBtn(p, 0, -146, 450, 106, 'amber', tr('HERD_RESTART'), 'herd2/icon_restart', () => void this.start(this.level));
+    this.bigBtn(p, 0, -280, 450, 106, 'blue', tr('HERD_HOME'), 'herd2/icon_home', () => ui.go('home'));
   }
 }

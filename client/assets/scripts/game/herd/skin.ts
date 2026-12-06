@@ -34,7 +34,7 @@ export const K = {
   red: c('f05a2c'),
   redDark: c('b8381a'),
   panelEdge: c('f0be46'),
-  dim: c('0a1e0a', 150),
+  dim: c('0a1e0a', 110),
 };
 
 export type Tone = 'green' | 'blue' | 'amber' | 'red';
@@ -187,11 +187,36 @@ export function panel(parent: Node, w: number, h: number): Node {
 
 /** 进度条（过关页）：奶油色槽、绿色进度 */
 export function progressBar(parent: Node, w: number, h: number, frac: number): Node {
-  const n = chip(parent, w, h, { r: h / 2, top: c('e8d2a0'), bottom: c('f6e8c4'), ring: 4, ringTop: c('fffaec'), ringBottom: c('fff4d8'), lip: 4, lipTop: c('c8a868'), shadow: 0.3, shadowY: 4 }, 'bar');
-  const fw = Math.max(h, (w - 8) * Math.min(1, frac));
+  // 外面一圈粗的奶白边，里面浅棕的槽，绿色的进度（win.jpg）
+  const ring = Math.max(4, Math.round(h * 0.13));
+  const n = chip(parent, w, h, { r: h / 2, top: c('dcc28a'), bottom: c('ecd9ac'), ring, ringTop: c('fffbf0'), ringBottom: c('fbefd2'), lip: 5, lipTop: c('d2b47a'), lipBottom: c('c4a466'), shadow: 0.3, shadowY: 4 }, 'bar');
+  const inner = h - ring * 2;
+  const fw = Math.max(inner, (w - ring * 2) * Math.min(1, frac));
   const t = TONE.green;
-  const fill = chip(n, fw, h - 8, { r: (h - 8) / 2, top: c('9ee02a'), bottom: t.bottom, rim: c('c8f070'), rimW: 3 }, 'fill');
-  at(fill, -(w - 8) / 2 + fw / 2, 0);
+  const fill = chip(n, fw, inner, { r: inner / 2, top: c('9ee02a'), bottom: t.bottom, rim: c('c8f070'), rimW: 3 }, 'fill');
+  at(fill, -(w - ring * 2) / 2 + fw / 2, 0);
+  return n;
+}
+
+/** 大标题字（过关的「太棒了」）：白字、粗的深橙描边、下面一道深棕投影（win.jpg） */
+export function heroLabel(parent: Node, s: string, size: number, outline: Color, shadow: Color, width?: number): Label {
+  const sharp = 2;
+  const l = text(parent, s, size, { color: K.ink, outline: null, shadow: false, bold: true, width, align: 'center', sharp });
+  l.enableOutline = true;
+  l.outlineColor = outline;
+  l.outlineWidth = Math.round((size * sharp) / 9);
+  l.enableShadow = true;
+  l.shadowColor = shadow;
+  l.shadowOffset = new Vec2(0, -Math.round((size * sharp) / 11));
+  l.shadowBlur = 2;
+  return l;
+}
+
+/** 一道黄色的短光（标题上方放射的光、提示字两边的小撇）：圆头小条，angle 是朝向（度，0 朝上） */
+export function ray(parent: Node, len: number, thick: number, x: number, y: number, angle: number): Node {
+  const n = chip(parent, thick, len, { r: thick / 2, top: c('ffe34a'), bottom: c('ffc61a'), lip: 0 }, 'ray');
+  at(n, x, y);
+  n.angle = -angle;
   return n;
 }
 

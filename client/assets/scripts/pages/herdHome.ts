@@ -100,12 +100,15 @@ export class HerdHomePage extends Page {
     const dim = tint(o, 3000, 4000, K.dim, 'dim');
     blockInput(dim);
     onTap(dim, () => this.closeSettings(), { sound: null, press: 0 });
-    const p = panel(o, 546, 470);
+    // 测试模式开着时下面多一排跳关键，面板高一截
+    const ph = TestMode.isOn() ? 470 : 380;
+    const top = ph / 2;
+    const p = panel(o, 546, ph);
     at(p, 0, 40);
     fx.popIn(p, 0, 0.25);
     const rib = img(p, 'herd2/ribbon_green', 510, 138, 'ribbon');
-    at(rib, 0, 244);
-    at(capsTitle(rib, tr('HERD_SETTINGS'), 64, 'green', 380).node, 0, 16);
+    at(rib, 0, top + 9);
+    at(capsTitle(rib, tr('HERD_SETTINGS'), 74, 'green', 380).node, 0, 16);
     // 隐藏入口（只有测试包有，devtools/testMode.ts）：标题 10 秒内连点 10 下开关测试模式；开着时下面出 1–5 关的跳关键
     if (TestMode.available()) {
       onTap(
@@ -122,7 +125,7 @@ export class HerdHomePage extends Page {
     if (TestMode.isOn()) {
       for (let k = 1; k <= 5; k++) {
         const b = bigButton(p, 76, 76, 'blue', `jump${k}`, 22);
-        at(b, (k - 3) * 92, -190);
+        at(b, (k - 3) * 92, top - 425);
         buttonContent(b, 76, 76, 'blue', String(k), null, 40);
         onTap(b, () => {
           this.closeSettings();
@@ -132,9 +135,9 @@ export class HerdHomePage extends Page {
     }
     const s = App.save.data.settings;
     const row = (x: number, icon: string, name: string, on: boolean, fn: (v: boolean) => void): void => {
-      at(circleKey(p, 124, 'green', icon), x, 90);
-      at(darkCaps(p, name, 38).node, x, 4);
-      at(toggle(p, on, tr('HERD_ON'), tr('HERD_OFF'), fn), x, -56);
+      at(circleKey(p, 124, 'green', icon), x, top - 145);
+      at(darkCaps(p, name, 38).node, x, top - 231);
+      at(toggle(p, on, tr('HERD_ON'), tr('HERD_OFF'), fn), x, top - 291);
     };
     row(-114, 'herd2/icon_sound', tr('HERD_SOUND'), s.sound, (v) => {
       s.sound = v;
@@ -146,7 +149,7 @@ export class HerdHomePage extends Page {
       App.save.write();
       applySettings();
     });
-    at(closeKey(p, 78, () => this.closeSettings()), 256, 232);
+    at(closeKey(p, 78, () => this.closeSettings()), 256, top - 3);
     this.overlay = o;
   }
 
