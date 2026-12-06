@@ -374,7 +374,7 @@ export class Boot extends Component {
     camera.projection = Camera.ProjectionType.ORTHO;
     camera.visibility = Layers.Enum.UI_2D;
     camera.clearFlags = Camera.ClearFlag.SOLID_COLOR;
-    camera.clearColor = new Color(18, 74, 160, 255);
+    camera.clearColor = new Color(132, 196, 70, 255);
     camera.near = 1;
     camera.far = 2000;
     const canvas = canvasNode.addComponent(Canvas);

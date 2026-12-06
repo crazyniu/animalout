@@ -19,7 +19,7 @@ const CARD_H = 470;
 const GAP_X = 24;
 const GAP_Y = 26;
 /** 没到的章节画面压暗一点（再灰掉），还看得出是什么地方 */
-const DIM = new Color(185, 192, 210, 255);
+const DIM = new Color(200, 190, 176, 255);
 
 export class MapPage extends Page {
   private root!: Node;
