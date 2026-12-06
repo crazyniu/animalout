@@ -74,5 +74,7 @@ rows = [export(name, builder) for name,builder in ASSETS.items()]
     "`tools/models/mascot_previews.py` 从 GLB 渲染[动作图](previews/mascot_poses.png)和[设计对照](previews/mascot_vs_design.png)。\n\n"
     "单件由 Blender 5.2 运行 `tools/models/export_models.py` 导出。三种整景分别用 `scene_meadow.py` 的 `--width` 和 `--height` 生成。\n\n"
     "茅草牛棚预览：[单件](previews/barn_thatch.png) · [游戏相机](previews/barn_thatch_game.png) · "
-    "[开门与关门](previews/barn_thatch_doors.png)。前一版整景的[模型打磨报告](model-polish.md)。\n",
+    "[开门与关门](previews/barn_thatch_doors.png)。\n\n"
+    "圆树 A 保留素冠，B 开白花，C 结红苹果。浆果灌木、蘑菇丛、草簇、向日葵、木水槽和树桩为独立模型。见[植被与道具改前改后](previews/foliage_before_after.png)和[12 × 19 整景预览](previews/foliage_meadow_12x19.png)。\n\n"
+    "早期牛群、农舍与牧场的设计对照见[模型打磨报告](model-polish.md)。\n",
     encoding="utf-8")
