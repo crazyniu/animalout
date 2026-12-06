@@ -14,7 +14,7 @@ import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
 import { at, blockInput, box, button, Capsule, fmtCoins, img, keyButton, opacity, redDot, sizeOf, text, tint } from '../ui/kit';
 import { openPopup } from '../ui/popup';
-import { settingsPopup } from '../ui/popups';
+import { settingsPopup, storeOpen } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { Page, ui } from '../ui/shell';
 import { arriveHome, openSide, sideState, SideId } from './herdSide';
@@ -61,7 +61,7 @@ export class HerdHomePage extends Page {
     // 左上金币条、右上设置键：和局内顶栏同一套（game/herd/hud.ts）
     const hudY = Screen.top - 64;
     // 金币条点了进充值页（金币包、礼包、去广告、恢复购买都在那页，pages/store.ts）
-    this.coins = coinBar(root, '', () => ui.go('store'));
+    this.coins = coinBar(root, '', storeOpen() ? () => ui.go('store') : undefined);
     at(this.coins.node, Screen.left + 20 + sizeOf(this.coins.node).w / 2, hudY);
     at(keyButton(root, 'blue', 'kit/ic_gear', 76, () => this.settings()), Screen.right - 58, hudY);
     const test = button(root, { color: 'blue', w: 116, h: 64, label: '测试', fontSize: 28, onTap: () => void this.testPopup() });

@@ -420,6 +420,7 @@ export class PlatformNative extends PlatformBase {
     // 隐私政策和有没有广告无关，一直要有（苹果 5.1.1、Google Play 用户数据政策）
     if (cap === 'privacy_policy') return !!this.cfg?.privacyPolicy;
     // 充值：商店查到价钱了才算能用
+    if (cap === 'iap_restore') return true;
     if (cap === 'iap') return Object.keys(this.prices).length > 0;
     return cap === 'share' || cap === 'vibrate';
   }

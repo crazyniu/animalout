@@ -142,7 +142,12 @@ export interface EconomyConfig {
   toolMaxFree: number;
   dupeCoins: Record<Rarity, number>;
   /** 充值的商品（core/meta/iap.ts）：金币、道具和去广告 */
-  iap?: { products: import('./meta/iap').IapProduct[]; tools?: string[] };
+  iap?: {
+    products: import('./meta/iap').IapProduct[];
+    tools?: string[];
+    /** 旧礼包发错的库存键 → 对应的现用键；只转有订单记录、尚未花掉的数量。 */
+    legacyPaidTools?: Record<string, string>;
+  };
   freeCoin: { amount: number; daily: number };
   easeAfterFails: number[];
   combo: ComboConfig;

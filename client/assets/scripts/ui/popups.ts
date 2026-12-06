@@ -206,6 +206,7 @@ export function cardName(id: string): string {
 }
 
 export function skillName(id: string): string {
+  if (id.startsWith('herd_')) return tr(id.toUpperCase());
   return tr(`H_SKILL_${id.toUpperCase()}`);
 }
 
@@ -380,9 +381,9 @@ export function rewardPopup(
 
 // ---------------------------------------------------------------- 充值和去广告
 
-/** 这一版能不能充值：平台接了付款（商店查到价钱了），或者是试玩包（不真付款，直接到账，看流程用） */
+/** 平台有商店接口就能进充值页和恢复购买；真正能买哪些仍按各商品的当地价格决定。 */
 export function storeOpen(): boolean {
-  return Iap.products(App.config.eco).length > 0 && (App.platform.hasCapability('iap') || App.config.ui.playtest === true);
+  return Iap.products(App.config.eco).length > 0 && (App.platform.hasCapability('iap_restore') || App.platform.hasCapability('iap') || App.config.ui.playtest === true);
 }
 
 /** 试玩包里商店还没连上（后台没建商品）：不真付款，直接到账 */
