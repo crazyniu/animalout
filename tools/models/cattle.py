@@ -55,63 +55,69 @@ def skin(mesh, center, radii, base, patches, face=False, small=False):
 
 
 def make_cow(name):
+    """设计图那种圆滚滚的黏土牛：身子胖、头大且抬得高（游戏相机从上往下斜看也看得到脸）、
+    粉色大鼻头、圆点花斑；黑牛也是粉鼻头。尺寸：大牛占 1 x 2 格（y 从 -0.9 到 1），小牛 1 x 1。"""
     calf = name == "calf"
     holstein = name in ("cow_holstein", "calf")
     base = "cow_white" if holstein else name
-    muzzle = "muzzle_smoke" if name == "cow_black" else "muzzle_pink"
+    muzzle = "muzzle_pink"
     body, head, tail = Mesh(), Mesh(), Mesh()
+    # 花斑在皮的 (绕身子的角度 a：0 是背脊、正的往右, 顺着身子 t：-pi/2 屁股到 pi/2 前胸) 上画圆斑
     if holstein:
         patches = [
-            (-.45, -.36, .95, .45, -.28, .3, "cow_black"),
-            (1.35, .30, .73, .37, .54, 1.5, "cow_black"),
-            (-1.65, .70, .49, .34, .20, .8, "cow_black"),
+            (.30, -.78, .62, .38, 0, .3, "cow_black"),     # 屁股上一大块
+            (-.62, .25, .55, .42, .05, 1.5, "cow_black"),  # 左边背上
+            (1.25, .55, .48, .34, -.05, .8, "cow_black"),  # 右肩
+            (-1.65, -.62, .44, .30, 0, 2.1, "cow_black"),  # 左后腰下
+            (.15, .98, .30, .22, 0, 2.6, "cow_black"),     # 脖子后面一小点
         ]
-        face_patches = [(-1.34, .70, .74, .49, -.24, .7, "cow_black")]
+        face_patches = [(-1.0, .55, .50, .42, 0, .7, "cow_black")]
     elif name == "cow_brown":
-        patches = [(-.76, -.47, 1.11, .44, .26, .4, "cow_white")]
-        face_patches = [(0, .45, .28, .82, -.11, .45, "cow_white")]
+        patches = [(-.95, -.35, .58, .42, 0, .4, "cow_white"), (1.15, .45, .45, .34, 0, 1.1, "cow_white"),
+                   (.25, -.95, .36, .26, 0, 2.2, "cow_white")]
+        face_patches = [(0, .45, .30, .80, 0, .45, "cow_white")]
     else:
         patches, face_patches = [], []
-    skin(body, (0,-.20,.395), (.417,.645,.331), base, patches, small=calf)
-    skin(head, (0,.528,.52), (.314,.29,.276), base, face_patches, face=True, small=calf)
+    skin(body, (0,-.17,.43), (.44,.63,.37), base, patches, small=calf)
+    skin(head, (0,.56,.60), (.35,.31,.31), base, face_patches, face=True, small=calf)
 
     for sign in (-1, 1):
         for y in (-.56,.17):
-            x = sign*.232
+            x = sign*.24
             body.lathe((x,y,0), [(.000,.083,.101),(.026,.091,.110),(.075,.092,.108)],
                        "hoof", 8)
-            body.lathe((x,y,0), [(.066,.093,.109),(.099,.101,.117),(.204,.107,.115),(.26,.088,.092)],
+            body.lathe((x,y,0), [(.066,.093,.109),(.099,.101,.117),(.204,.107,.115),(.30,.090,.094)],
                        base, 8)
 
-        ear_center = (.334*sign,.454,.680)
-        ear_rotation = (-.10, -.31*sign, -.27*sign)
+        ear_center = (.385*sign,.50,.78)
+        ear_rotation = (-.10, -.31*sign, -.30*sign)
         ear_role = "cow_black" if holstein else base
         if calf:
-            ear_center = (.36*sign,.465,.681)
-        head.oval(ear_center, (.141 if calf else .117,.070,.063), ear_role, 10, 5, ear_rotation)
-        head.oval((ear_center[0]+sign*.009,ear_center[1]+.037,.698),
-                  (.086 if calf else .069,.044,.035), "ear_inner", 8, 4, ear_rotation)
+            ear_center = (.40*sign,.50,.78)
+        head.oval(ear_center, (.15 if calf else .13,.075,.068), ear_role, 10, 5, ear_rotation)
+        head.oval((ear_center[0]+sign*.01,ear_center[1]+.04,ear_center[2]+.02),
+                  (.09 if calf else .08,.047,.036), "ear_inner", 8, 4, ear_rotation)
         if not calf:
-            head.tube([(sign*.160,.458,.722),(sign*.180,.450,.773),(sign*.202,.445,.827),
-                       (sign*.210,.453,.864),(sign*.204,.462,.877)],
-                      [.061,.061,.043,.024,.007], "horn", 9)
-        angle = (.65, -.04*sign, -.45*sign)
-        eye_x = sign*(.140 if not calf else .149)
+            head.tube([(sign*.17,.49,.84),(sign*.195,.48,.90),(sign*.22,.475,.96),
+                       (sign*.232,.48,1.0),(sign*.226,.49,1.015)],
+                      [.066,.062,.045,.026,.008], "horn", 9)
+        angle = (.62, -.04*sign, -.62*sign)
+        eye_x = sign*(.19 if not calf else .20)
         if name == "cow_black":
-            head.oval((eye_x,.747,.675), (.054,.027,.065), "cow_white", 9, 5, angle)
-        head.oval((eye_x,.755,.681), (.048 if calf else .043,.027,.058 if calf else .052),
+            head.oval((eye_x,.772,.735), (.06,.03,.072), "cow_white", 9, 5, angle)
+        head.oval((eye_x,.782,.74), (.054 if calf else .05,.03,.064 if calf else .06),
                   "eye", 10, 5, angle)
-        head.oval((eye_x-.008,.770,.710), (.009,.006,.010), "cow_white", 6, 3, angle)
+        head.oval((eye_x-.01*sign,.80,.775), (.011,.007,.012), "cow_white", 6, 3, angle)
 
-    head.oval((0,.764,.473), (.258,.170,.153), muzzle, 16 if not calf else 12, 8 if not calf else 6,
-              rotation=(.08,0,0))
+    head.oval((0,.80,.53), (.29,.19,.18), muzzle, 16 if not calf else 12, 8 if not calf else 6,
+              rotation=(.12,0,0))
     for sign in (-1, 1):
-        head.oval((sign*.100,.895,.532), (.026,.015,.026), "nostril", 9 if not calf else 8, 4,
-                  rotation=(.54,0,-sign*.30))
-    tail.tube([(-.09,-.783,.48),(-.146,-.835,.520),(-.20,-.875,.469),
-               (-.217,-.889,.380),(-.247,-.895,.325)],
-              [.042,.038,.029,.023,.023], base, 8)
-    tail.oval((-.261,-.899,.302), (.054,.036,.072), "cow_black" if holstein else "hoof",
+        head.oval((sign*.11,.955,.60), (.03,.018,.03), "nostril", 9 if not calf else 8, 4,
+                  rotation=(.70,0,-sign*.30))
+    tail.tube([(-.09,-.79,.56),(-.15,-.845,.60),(-.205,-.885,.55),
+               (-.222,-.90,.46),(-.25,-.905,.40)],
+              [.044,.040,.030,.024,.024], base, 8)
+    tail.oval((-.264,-.909,.375), (.056,.038,.075), "cow_black" if holstein else "hoof",
               9,5, rotation=(-.13,.46,.02))
 
     def fitted(p, part):
@@ -119,13 +125,13 @@ def make_cow(name):
         if calf:
             # Compress the torso while retaining the face and widening the ears.
             if part == "head":
-                return (x*.91, .190+(y-.528)*.64, z*.754)
-            return (x*.84, -.115+(y+.20)*.475, z*.754)
+                return (x*.91, .190+(y-.56)*.64, z*.754)
+            return (x*.84, -.115+(y+.17)*.475, z*.754)
         return x, y, z
 
     root = empty("cow")
-    for part, mesh, pivot in (("body",body,(0,0,0)), ("head",head,(0,.320,.490)),
-                              ("tail",tail,(-.09,-.783,.48))):
+    for part, mesh, pivot in (("body",body,(0,0,0)), ("head",head,(0,.36,.52)),
+                              ("tail",tail,(-.09,-.79,.56))):
         mesh.vertices = [fitted(v,part) for v in mesh.vertices]
         pivot = (0,0,0) if part == "body" else fitted(pivot,part)
         mesh.finish(part, pivot, root)

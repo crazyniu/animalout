@@ -92,7 +92,8 @@ def pine(name):
             coords = [(cx+.028*p.x/cap_radius,y+(.50+.21*p.y/cap_radius)/len(segments)) for p in points]
         else:
             us = cylinder_angles(points,0,0,"Z")
-            coords = [(.025+.79*t,y+.021+(1/len(segments)-.042)*(p.z-z)/h) for t,p in zip(us,points)]
+            # 绕一圈的 u 跨过接缝的那几块会到 1.05；要留在底盖那块小圆（x 从 .842 起）左边，不然接缝烘成一道黑缝
+            coords = [(.025+.74*t,y+.021+(1/len(segments)-.042)*(p.z-z)/h) for t,p in zip(us,points)]
         for i,coord in zip(f.loop_indices,coords):
             uv.uv[i].vector = coord
     return obj
