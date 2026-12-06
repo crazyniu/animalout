@@ -48,8 +48,8 @@
   "legend": 500
  },
  "freeCoin": {
-  "amount": 60,
-  "daily": 5
+  "amount": 100,
+  "daily": 3
  },
  "easeAfterFails": [
   2,

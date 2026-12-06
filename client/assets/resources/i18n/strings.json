@@ -257,7 +257,6 @@
   "HERD_HARDER": "难度提升！",
   "HERD_NEXT": "下一关",
   "HERD_PLAY": "开始",
-  "HERD_SOON": "敬请期待",
   "HERD_LOCKED": "再放走 %d 只就开锁",
   "HERD_ROPED": "先放走背剪刀的牛",
   "HERD_NEW_HORSE": "马身子长，前面要空出更多地方",
@@ -275,7 +274,13 @@
   "HERD_ASLEEP": "它在睡觉：撞它一下就醒了",
   "HERD_NEW_SLEEP": "睡着的牛点不动：让别的牛撞醒它",
   "HERD_NEW_LINK": "拴在一起的两头牛：点哪头都一起走",
-  "HERD_NEW_TRACTOR": "拖拉机会挡路：每点一下牛，它开一格"
+  "HERD_NEW_TRACTOR": "拖拉机会挡路：每点一下牛，它开一格",
+  "HERD_GIFT_TITLE": "免费礼包",
+  "HERD_GIFT_OPEN": "打开",
+  "HERD_MARKET_TITLE": "集市",
+  "HERD_MARKET_NEW": "%s 后上新货",
+  "HERD_REROLL": "换一批",
+  "HERD_SOLD": "已售"
  },
  "en": {
   "ADS_LEFT": "%d left",
@@ -535,7 +540,6 @@
   "HERD_HARDER": "Harder level!",
   "HERD_NEXT": "NEXT",
   "HERD_PLAY": "PLAY",
-  "HERD_SOON": "Coming soon",
   "HERD_LOCKED": "Free %d more to unlock",
   "HERD_ROPED": "Free the cows with scissors first",
   "HERD_NEW_HORSE": "Horses are long – they need more room",
@@ -553,7 +557,13 @@
   "HERD_ASLEEP": "It’s asleep – bump it to wake it up",
   "HERD_NEW_SLEEP": "Sleepy cows won’t move – bump one to wake it",
   "HERD_NEW_LINK": "Tied together – these two always move as one",
-  "HERD_NEW_TRACTOR": "The tractor blocks the way – it moves one step each tap"
+  "HERD_NEW_TRACTOR": "The tractor blocks the way – it moves one step each tap",
+  "HERD_GIFT_TITLE": "Free Gifts",
+  "HERD_GIFT_OPEN": "Open",
+  "HERD_MARKET_TITLE": "Market",
+  "HERD_MARKET_NEW": "New stock in %s",
+  "HERD_REROLL": "Refresh",
+  "HERD_SOLD": "Sold"
  },
  "zh_TW": {
   "ADS_LEFT": "剩 %d 次",
@@ -813,7 +823,6 @@
   "HERD_HARDER": "難度升級！",
   "HERD_NEXT": "下一關",
   "HERD_PLAY": "開始",
-  "HERD_SOON": "即將推出",
   "HERD_LOCKED": "再放走 %d 隻就開鎖",
   "HERD_ROPED": "先放走背剪刀的牛",
   "HERD_NEW_HORSE": "馬身子長，前面要空出更多地方",
@@ -831,7 +840,13 @@
   "HERD_ASLEEP": "牠在睡覺：撞牠一下就醒了",
   "HERD_NEW_SLEEP": "睡著的牛點不動：讓別的牛撞醒牠",
   "HERD_NEW_LINK": "綁在一起的兩頭牛：點哪頭都一起走",
-  "HERD_NEW_TRACTOR": "拖拉機會擋路：每點一下牛，它開一格"
+  "HERD_NEW_TRACTOR": "拖拉機會擋路：每點一下牛，它開一格",
+  "HERD_GIFT_TITLE": "免費禮包",
+  "HERD_GIFT_OPEN": "打開",
+  "HERD_MARKET_TITLE": "市集",
+  "HERD_MARKET_NEW": "%s 後上新貨",
+  "HERD_REROLL": "換一批",
+  "HERD_SOLD": "已售"
  },
  "ja": {
   "ADS_LEFT": "残り %d 回",
@@ -1091,7 +1106,6 @@
   "HERD_HARDER": "難易度アップ！",
   "HERD_NEXT": "次へ",
   "HERD_PLAY": "スタート",
-  "HERD_SOON": "近日公開",
   "HERD_LOCKED": "あと %d 頭出すと開くよ",
   "HERD_ROPED": "先にハサミの牛を出そう",
   "HERD_NEW_HORSE": "馬は長いから広い道がいるよ",
@@ -1109,7 +1123,13 @@
   "HERD_ASLEEP": "寝てるよ。ぶつけると起きるよ",
   "HERD_NEW_SLEEP": "寝てる牛は動かないよ。ぶつけて起こそう",
   "HERD_NEW_LINK": "ロープでつながった2頭は、いつも一緒に動くよ",
-  "HERD_NEW_TRACTOR": "トラクターはジャマするよ。タップするたびに1マス進む"
+  "HERD_NEW_TRACTOR": "トラクターはジャマするよ。タップするたびに1マス進む",
+  "HERD_GIFT_TITLE": "無料ギフト",
+  "HERD_GIFT_OPEN": "開ける",
+  "HERD_MARKET_TITLE": "マーケット",
+  "HERD_MARKET_NEW": "入荷まで %s",
+  "HERD_REROLL": "入れ替え",
+  "HERD_SOLD": "売り切れ"
  },
  "ko": {
   "ADS_LEFT": "%d회 남음",
@@ -1369,7 +1389,6 @@
   "HERD_HARDER": "난이도 상승!",
   "HERD_NEXT": "다음",
   "HERD_PLAY": "시작",
-  "HERD_SOON": "곧 공개",
   "HERD_LOCKED": "%d마리 더 내보내면 열려요",
   "HERD_ROPED": "가위 멘 소부터 내보내요",
   "HERD_NEW_HORSE": "말은 길어서 길이 더 필요해요",
@@ -1387,7 +1406,13 @@
   "HERD_ASLEEP": "자고 있어요. 부딪히면 깨요",
   "HERD_NEW_SLEEP": "자는 소는 안 움직여요. 부딪혀서 깨워요",
   "HERD_NEW_LINK": "줄로 묶인 두 마리는 항상 같이 움직여요",
-  "HERD_NEW_TRACTOR": "트랙터가 길을 막아요. 탭할 때마다 한 칸씩 움직여요"
+  "HERD_NEW_TRACTOR": "트랙터가 길을 막아요. 탭할 때마다 한 칸씩 움직여요",
+  "HERD_GIFT_TITLE": "무료 선물",
+  "HERD_GIFT_OPEN": "열기",
+  "HERD_MARKET_TITLE": "장터",
+  "HERD_MARKET_NEW": "%s 후 새 상품",
+  "HERD_REROLL": "새로고침",
+  "HERD_SOLD": "품절"
  },
  "de": {
   "ADS_LEFT": "Noch %d",
@@ -1647,7 +1672,6 @@
   "HERD_HARDER": "Jetzt wird’s knifflig!",
   "HERD_NEXT": "Weiter",
   "HERD_PLAY": "Spielen",
-  "HERD_SOON": "Demnächst",
   "HERD_LOCKED": "Noch %d befreien zum Öffnen",
   "HERD_ROPED": "Erst die Kühe mit Schere befreien",
   "HERD_NEW_HORSE": "Pferde sind lang – sie brauchen mehr Platz",
@@ -1665,7 +1689,13 @@
   "HERD_ASLEEP": "Sie schläft – anstupsen, dann wacht sie auf",
   "HERD_NEW_SLEEP": "Schlafende Kühe bewegen sich nicht – anstupsen!",
   "HERD_NEW_LINK": "Zusammengebunden – die zwei laufen immer gemeinsam",
-  "HERD_NEW_TRACTOR": "Der Traktor steht im Weg – bei jedem Tipp fährt er ein Feld"
+  "HERD_NEW_TRACTOR": "Der Traktor steht im Weg – bei jedem Tipp fährt er ein Feld",
+  "HERD_GIFT_TITLE": "Gratis-Geschenke",
+  "HERD_GIFT_OPEN": "Öffnen",
+  "HERD_MARKET_TITLE": "Markt",
+  "HERD_MARKET_NEW": "Neue Ware in %s",
+  "HERD_REROLL": "Neue Auswahl",
+  "HERD_SOLD": "Verkauft"
  },
  "fr": {
   "ADS_LEFT": "Reste %d",
@@ -1925,7 +1955,6 @@
   "HERD_HARDER": "Ça se corse !",
   "HERD_NEXT": "Suivant",
   "HERD_PLAY": "Jouer",
-  "HERD_SOON": "Bientôt disponible",
   "HERD_LOCKED": "Libère-en encore %d pour ouvrir",
   "HERD_ROPED": "Libère d’abord les vaches aux ciseaux",
   "HERD_NEW_HORSE": "Les chevaux sont longs : il leur faut de la place",
@@ -1943,7 +1972,13 @@
   "HERD_ASLEEP": "Elle dort : bouscule-la pour la réveiller",
   "HERD_NEW_SLEEP": "Les vaches qui dorment ne bougent pas : bouscule-les !",
   "HERD_NEW_LINK": "Attachées ensemble : ces deux-là bougent toujours en duo",
-  "HERD_NEW_TRACTOR": "Le tracteur bloque le passage : il avance d’une case à chaque tap"
+  "HERD_NEW_TRACTOR": "Le tracteur bloque le passage : il avance d’une case à chaque tap",
+  "HERD_GIFT_TITLE": "Cadeaux gratuits",
+  "HERD_GIFT_OPEN": "Ouvrir",
+  "HERD_MARKET_TITLE": "Marché",
+  "HERD_MARKET_NEW": "Nouveautés dans %s",
+  "HERD_REROLL": "Renouveler",
+  "HERD_SOLD": "Vendu"
  },
  "es": {
   "ADS_LEFT": "Quedan %d",
@@ -2203,7 +2238,6 @@
   "HERD_HARDER": "¡Sube la dificultad!",
   "HERD_NEXT": "Siguiente",
   "HERD_PLAY": "Jugar",
-  "HERD_SOON": "Próximamente",
   "HERD_LOCKED": "Libera %d más para abrir",
   "HERD_ROPED": "Primero libera las vacas con tijeras",
   "HERD_NEW_HORSE": "Los caballos son largos: necesitan más espacio",
@@ -2221,7 +2255,13 @@
   "HERD_ASLEEP": "Está dormida: choca con ella para despertarla",
   "HERD_NEW_SLEEP": "Las vacas dormidas no se mueven: ¡choca para despertarlas!",
   "HERD_NEW_LINK": "Atadas juntas: estas dos siempre se mueven a la vez",
-  "HERD_NEW_TRACTOR": "El tractor bloquea el paso: avanza una casilla con cada toque"
+  "HERD_NEW_TRACTOR": "El tractor bloquea el paso: avanza una casilla con cada toque",
+  "HERD_GIFT_TITLE": "Regalos gratis",
+  "HERD_GIFT_OPEN": "Abrir",
+  "HERD_MARKET_TITLE": "Mercado",
+  "HERD_MARKET_NEW": "Novedades en %s",
+  "HERD_REROLL": "Renovar",
+  "HERD_SOLD": "Vendido"
  },
  "pt": {
   "ADS_LEFT": "Restam %d",
@@ -2481,7 +2521,6 @@
   "HERD_HARDER": "Ficou mais difícil!",
   "HERD_NEXT": "Avançar",
   "HERD_PLAY": "Jogar",
-  "HERD_SOON": "Em breve",
   "HERD_LOCKED": "Solte mais %d para abrir",
   "HERD_ROPED": "Primeiro solte as vacas com tesoura",
   "HERD_NEW_HORSE": "Cavalos são longos: precisam de mais espaço",
@@ -2499,7 +2538,13 @@
   "HERD_ASLEEP": "Está dormindo: dê um esbarrão pra acordar",
   "HERD_NEW_SLEEP": "Vaca dormindo não anda: esbarre pra acordar",
   "HERD_NEW_LINK": "Amarradas juntas: essas duas sempre andam juntas",
-  "HERD_NEW_TRACTOR": "O trator bloqueia o caminho: anda uma casa a cada toque"
+  "HERD_NEW_TRACTOR": "O trator bloqueia o caminho: anda uma casa a cada toque",
+  "HERD_GIFT_TITLE": "Presentes grátis",
+  "HERD_GIFT_OPEN": "Abrir",
+  "HERD_MARKET_TITLE": "Feira",
+  "HERD_MARKET_NEW": "Novidades em %s",
+  "HERD_REROLL": "Renovar",
+  "HERD_SOLD": "Vendido"
  },
  "it": {
   "ADS_LEFT": "Ne restano %d",
@@ -2759,7 +2804,6 @@
   "HERD_HARDER": "Si fa più dura!",
   "HERD_NEXT": "Avanti",
   "HERD_PLAY": "Gioca",
-  "HERD_SOON": "In arrivo",
   "HERD_LOCKED": "Liberane altri %d per aprire",
   "HERD_ROPED": "Prima libera le mucche con le forbici",
   "HERD_NEW_HORSE": "I cavalli sono lunghi: serve più spazio",
@@ -2777,7 +2821,13 @@
   "HERD_ASLEEP": "Sta dormendo: urtala per svegliarla",
   "HERD_NEW_SLEEP": "Le mucche che dormono non si muovono: urtale!",
   "HERD_NEW_LINK": "Legate insieme: queste due si muovono sempre in coppia",
-  "HERD_NEW_TRACTOR": "Il trattore blocca la strada: avanza di una casella a ogni tocco"
+  "HERD_NEW_TRACTOR": "Il trattore blocca la strada: avanza di una casella a ogni tocco",
+  "HERD_GIFT_TITLE": "Regali gratis",
+  "HERD_GIFT_OPEN": "Apri",
+  "HERD_MARKET_TITLE": "Mercato",
+  "HERD_MARKET_NEW": "Novità tra %s",
+  "HERD_REROLL": "Rinnova",
+  "HERD_SOLD": "Venduto"
  },
  "ru": {
   "ADS_LEFT": "Осталось %d",
@@ -3037,7 +3087,6 @@
   "HERD_HARDER": "Теперь сложнее!",
   "HERD_NEXT": "Дальше",
   "HERD_PLAY": "Играть",
-  "HERD_SOON": "Скоро",
   "HERD_LOCKED": "Выпусти ещё %d, чтобы открыть",
   "HERD_ROPED": "Сначала выпусти коров с ножницами",
   "HERD_NEW_HORSE": "Лошадь длинная – ей нужно больше места",
@@ -3055,7 +3104,13 @@
   "HERD_ASLEEP": "Она спит — толкни, чтобы разбудить",
   "HERD_NEW_SLEEP": "Спящие коровы не ходят — толкни, чтобы проснулись",
   "HERD_NEW_LINK": "Связаны вместе — эти двое ходят только парой",
-  "HERD_NEW_TRACTOR": "Трактор мешает — с каждым касанием он едет на клетку"
+  "HERD_NEW_TRACTOR": "Трактор мешает — с каждым касанием он едет на клетку",
+  "HERD_GIFT_TITLE": "Бесплатные подарки",
+  "HERD_GIFT_OPEN": "Открыть",
+  "HERD_MARKET_TITLE": "Рынок",
+  "HERD_MARKET_NEW": "Новый товар через %s",
+  "HERD_REROLL": "Обновить",
+  "HERD_SOLD": "Продано"
  },
  "tr": {
   "ADS_LEFT": "%d hak kaldı",
@@ -3315,7 +3370,6 @@
   "HERD_HARDER": "Şimdi daha zor!",
   "HERD_NEXT": "İleri",
   "HERD_PLAY": "Oyna",
-  "HERD_SOON": "Çok yakında",
   "HERD_LOCKED": "Açmak için %d tane daha çıkar",
   "HERD_ROPED": "Önce makaslı inekleri çıkar",
   "HERD_NEW_HORSE": "Atlar uzun, daha çok yer ister",
@@ -3333,7 +3387,13 @@
   "HERD_ASLEEP": "Uyuyor, çarparak uyandır",
   "HERD_NEW_SLEEP": "Uyuyan inek kımıldamaz, çarparak uyandır",
   "HERD_NEW_LINK": "Birbirine bağlı: bu ikisi hep birlikte gider",
-  "HERD_NEW_TRACTOR": "Traktör yolu kapatır – her dokunuşta bir kare ilerler"
+  "HERD_NEW_TRACTOR": "Traktör yolu kapatır – her dokunuşta bir kare ilerler",
+  "HERD_GIFT_TITLE": "Bedava hediyeler",
+  "HERD_GIFT_OPEN": "Aç",
+  "HERD_MARKET_TITLE": "Pazar",
+  "HERD_MARKET_NEW": "Yeni ürünler: %s",
+  "HERD_REROLL": "Yenile",
+  "HERD_SOLD": "Satıldı"
  },
  "id": {
   "ADS_LEFT": "Sisa %d",
@@ -3593,7 +3653,6 @@
   "HERD_HARDER": "Makin sulit!",
   "HERD_NEXT": "Lanjut",
   "HERD_PLAY": "Main",
-  "HERD_SOON": "Segera hadir",
   "HERD_LOCKED": "Keluarkan %d lagi untuk membuka",
   "HERD_ROPED": "Keluarkan dulu sapi bergunting",
   "HERD_NEW_HORSE": "Kuda itu panjang, butuh ruang lebih",
@@ -3611,7 +3670,13 @@
   "HERD_ASLEEP": "Lagi tidur, tabrak biar bangun",
   "HERD_NEW_SLEEP": "Sapi tidur nggak bisa jalan, tabrak biar bangun",
   "HERD_NEW_LINK": "Terikat bersama – dua sapi ini selalu jalan bareng",
-  "HERD_NEW_TRACTOR": "Traktor menghalangi – tiap kamu ketuk, ia maju satu kotak"
+  "HERD_NEW_TRACTOR": "Traktor menghalangi – tiap kamu ketuk, ia maju satu kotak",
+  "HERD_GIFT_TITLE": "Hadiah gratis",
+  "HERD_GIFT_OPEN": "Buka",
+  "HERD_MARKET_TITLE": "Pasar",
+  "HERD_MARKET_NEW": "Stok baru dalam %s",
+  "HERD_REROLL": "Ganti",
+  "HERD_SOLD": "Terjual"
  },
  "bn": {
   "ADS_LEFT": "আর %d বার",
@@ -3871,7 +3936,6 @@
   "HERD_HARDER": "এবার আরও কঠিন!",
   "HERD_NEXT": "পরেরটা",
   "HERD_PLAY": "খেলো",
-  "HERD_SOON": "শিগগিরই আসছে",
   "HERD_LOCKED": "খুলতে আরও %dটা ছাড়ো",
   "HERD_ROPED": "আগে কাঁচিওয়ালা গরু ছাড়ো",
   "HERD_NEW_HORSE": "ঘোড়া লম্বা, ওর বেশি জায়গা লাগে",
@@ -3889,7 +3953,13 @@
   "HERD_ASLEEP": "ঘুমাচ্ছে, ধাক্কা দিলেই জেগে উঠবে",
   "HERD_NEW_SLEEP": "ঘুমন্ত গরু নড়ে না, ধাক্কা দিয়ে জাগাও",
   "HERD_NEW_LINK": "একসাথে বাঁধা – এই দুটো সবসময় একসাথে চলে",
-  "HERD_NEW_TRACTOR": "ট্রাক্টর পথ আটকায় – প্রতি ট্যাপে এক ঘর এগোয়"
+  "HERD_NEW_TRACTOR": "ট্রাক্টর পথ আটকায় – প্রতি ট্যাপে এক ঘর এগোয়",
+  "HERD_GIFT_TITLE": "ফ্রি উপহার",
+  "HERD_GIFT_OPEN": "খোলো",
+  "HERD_MARKET_TITLE": "বাজার",
+  "HERD_MARKET_NEW": "%s পরে নতুন মাল",
+  "HERD_REROLL": "বদলাও",
+  "HERD_SOLD": "বিক্রি"
  },
  "vi": {
   "ADS_LEFT": "Còn %d",
@@ -4149,7 +4219,6 @@
   "HERD_HARDER": "Khó hơn rồi!",
   "HERD_NEXT": "Màn sau",
   "HERD_PLAY": "Chơi",
-  "HERD_SOON": "Sắp ra mắt",
   "HERD_LOCKED": "Thả thêm %d con để mở khóa",
   "HERD_ROPED": "Thả bò mang kéo trước đã",
   "HERD_NEW_HORSE": "Ngựa dài, cần nhiều chỗ hơn",
@@ -4167,7 +4236,13 @@
   "HERD_ASLEEP": "Nó đang ngủ, tông vào là tỉnh",
   "HERD_NEW_SLEEP": "Bò đang ngủ không đi đâu, tông cho nó tỉnh",
   "HERD_NEW_LINK": "Buộc chung một dây – hai con này luôn đi cùng nhau",
-  "HERD_NEW_TRACTOR": "Máy kéo chắn đường – mỗi lần chạm nó đi một ô"
+  "HERD_NEW_TRACTOR": "Máy kéo chắn đường – mỗi lần chạm nó đi một ô",
+  "HERD_GIFT_TITLE": "Quà miễn phí",
+  "HERD_GIFT_OPEN": "Mở",
+  "HERD_MARKET_TITLE": "Chợ",
+  "HERD_MARKET_NEW": "Hàng mới sau %s",
+  "HERD_REROLL": "Làm mới",
+  "HERD_SOLD": "Đã bán"
  },
  "th": {
   "ADS_LEFT": "เหลือ %d",
@@ -4427,7 +4502,6 @@
   "HERD_HARDER": "ยาก​ขึ้น​แล้ว!",
   "HERD_NEXT": "ด่าน​ต่อ​ไป",
   "HERD_PLAY": "เล่น",
-  "HERD_SOON": "เร็ว ๆ นี้",
   "HERD_LOCKED": "ปล่อย​อีก %d ตัว​เพื่อ​ปลด​ล็อก",
   "HERD_ROPED": "ปล่อย​วัว​ที่​แบก​กรรไกร​ก่อน",
   "HERD_NEW_HORSE": "ม้า​ตัว​ยาว ต้อง​เว้น​ทาง​ให้​มาก​หน่อย",
@@ -4445,7 +4519,13 @@
   "HERD_ASLEEP": "กำลัง​หลับ​อยู่ ชน​ที​เดียว​ก็​ตื่น",
   "HERD_NEW_SLEEP": "วัว​ที่​หลับ​อยู่​ไม่​ขยับ ชน​ให้​ตื่น​ก่อน",
   "HERD_NEW_LINK": "ผูก​ติด​กัน – สอง​ตัว​นี้​เดิน​ไป​ด้วย​กัน​เสมอ",
-  "HERD_NEW_TRACTOR": "รถ​ไถ​ขวาง​ทาง – แตะ​แต่ละ​ครั้ง​มัน​ขยับ​หนึ่ง​ช่อง"
+  "HERD_NEW_TRACTOR": "รถ​ไถ​ขวาง​ทาง – แตะ​แต่ละ​ครั้ง​มัน​ขยับ​หนึ่ง​ช่อง",
+  "HERD_GIFT_TITLE": "ของ​ขวัญ​ฟรี",
+  "HERD_GIFT_OPEN": "เปิด",
+  "HERD_MARKET_TITLE": "ตลาด",
+  "HERD_MARKET_NEW": "ของ​ใหม่​ใน %s",
+  "HERD_REROLL": "สุ่ม​ใหม่",
+  "HERD_SOLD": "ขาย​แล้ว"
  },
  "hi": {
   "ADS_LEFT": "%d बाकी",
@@ -4705,7 +4785,6 @@
   "HERD_HARDER": "अब थोड़ा मुश्किल!",
   "HERD_NEXT": "अगला",
   "HERD_PLAY": "खेलें",
-  "HERD_SOON": "जल्द ही",
   "HERD_LOCKED": "खोलने के लिए %d और निकालो",
   "HERD_ROPED": "पहले कैंची वाली गायें निकालो",
   "HERD_NEW_HORSE": "घोड़ा लंबा है, उसे ज़्यादा जगह चाहिए",
@@ -4723,7 +4802,13 @@
   "HERD_ASLEEP": "सो रही है, टक्कर मारो तो जाग जाएगी",
   "HERD_NEW_SLEEP": "सोती गाय नहीं हिलती, टक्कर मारकर जगाओ",
   "HERD_NEW_LINK": "साथ बंधी हैं – ये दोनों हमेशा साथ चलती हैं",
-  "HERD_NEW_TRACTOR": "ट्रैक्टर रास्ता रोकता है – हर टैप पर एक खाना आगे बढ़ता है"
+  "HERD_NEW_TRACTOR": "ट्रैक्टर रास्ता रोकता है – हर टैप पर एक खाना आगे बढ़ता है",
+  "HERD_GIFT_TITLE": "मुफ़्त तोहफ़े",
+  "HERD_GIFT_OPEN": "खोलें",
+  "HERD_MARKET_TITLE": "बाज़ार",
+  "HERD_MARKET_NEW": "%s में नया माल",
+  "HERD_REROLL": "बदलें",
+  "HERD_SOLD": "बिक गया"
  },
  "ar": {
   "ADS_LEFT": "باقي %d",
@@ -4983,7 +5068,6 @@
   "HERD_HARDER": "المرحلة أصعب!",
   "HERD_NEXT": "التالي",
   "HERD_PLAY": "العب",
-  "HERD_SOON": "قريبًا",
   "HERD_LOCKED": "أخرج %d أخرى لفتح القفل",
   "HERD_ROPED": "أخرج الأبقار ذات المقص أولًا",
   "HERD_NEW_HORSE": "الحصان طويل ويحتاج مساحة أكبر",
@@ -5001,6 +5085,12 @@
   "HERD_ASLEEP": "إنها نائمة، اصطدم بها لتستيقظ",
   "HERD_NEW_SLEEP": "البقرة النائمة لا تتحرك، اصطدم بها لتوقظها",
   "HERD_NEW_LINK": "مربوطتان معًا – تتحركان دائمًا سويًا",
-  "HERD_NEW_TRACTOR": "الجرار يسد الطريق – يتقدم خانة مع كل لمسة"
+  "HERD_NEW_TRACTOR": "الجرار يسد الطريق – يتقدم خانة مع كل لمسة",
+  "HERD_GIFT_TITLE": "هدايا مجانية",
+  "HERD_GIFT_OPEN": "افتح",
+  "HERD_MARKET_TITLE": "السوق",
+  "HERD_MARKET_NEW": "بضائع جديدة بعد %s",
+  "HERD_REROLL": "تحديث",
+  "HERD_SOLD": "مُباع"
  }
 }

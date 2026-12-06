@@ -96,11 +96,12 @@
     "cloudEnv": "",
     "remoteUrl": ""
   },
-  "privacyPolicy": "",
-  "_privacyPolicyComment": "TODO：隐私政策网页地址：商店后台填的也是这个，App 设置里的「隐私政策」打开它（苹果、Google Play 都要求 App 内能打开）",
+  "privacyPolicy": "https://littlejoy.dev/en/privacy/",
+  "_privacyPolicyComment": "隐私政策网页地址（和工作室其它几款游戏同一页）：商店后台填的也是这个，App 设置里的「隐私政策」打开它（苹果、Google Play 都要求 App 内能打开）",
   "firebase": {
     "_comment": "Firebase：统计（Analytics）+ 崩溃报告（Crashlytics），只有 iOS、Android（微信用不了）。enabled 为 true，再把 Firebase 控制台下载的 google-services.json、GoogleService-Info.plist 放进仓库根目录的 firebase/（不进仓库），打包时就编进去；哪个平台的文件没放，那个平台就不带。见 docs/10 第 5.1 节",
-    "enabled": true
+    "enabled": true,
+    "_project": "Firebase 项目 animal-out-147791（Animal Out，2026-12-06 建，GA4 媒体资源 567614022，和其它几款游戏同一个 Analytics 账号）；两个配置文件在 firebase/，不进仓库"
   },
   "optOut": {
     "_comment": "每个游戏上架时必须带广告、统计、云存档、内购和付费去广告，缺了上架包打不出来（docs/00「每个游戏都要带的」）。主人决定这一款不带哪一样，在对应那项写原因；空着 = 要带",
