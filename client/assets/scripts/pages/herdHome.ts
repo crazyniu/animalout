@@ -23,6 +23,8 @@ export class HerdHomePage extends Page {
   private play!: Label;
   /** 测试模式开着才有的键：跳关、机器人代打 */
   private testKey!: Node;
+  /** 测试弹窗上次选到第几关（0 = 还没选过） */
+  private testLevel = 0;
 
   build(root: Node): void {
     tint(root, 3000, 4000, new Color(140, 210, 74, 255), 'grass');
@@ -92,28 +94,39 @@ export class HerdHomePage extends Page {
     settingsPopup('home', { onClose: () => (this.testKey.active = TestMode.isOn()) });
   }
 
-  /** 测试模式的键（调试用，字直接写）：跳到第几关、机器人代打（从这关起）。用临时存档（Save.sandbox，docs/10 第 9 节）：进度、金币只在内存里，回主页换回真存档 */
+  /**
+   * 测试模式的键（调试用，字直接写）：选一关，跳过去，或者让机器人从这关起代打。
+   * 关多了一关一个键摆不下（70 关时弹窗比屏幕还高、关闭键都出了屏幕），所以是加减着选关：-10 / -1 / +1 / +10。
+   * 用临时存档（Save.sandbox，docs/10 第 9 节）：进度、金币只在内存里，回主页换回真存档
+   */
   private async testPopup(): Promise<void> {
     const levels = (await herdConfig()).levels;
-    const rows = Math.ceil(levels / 5);
-    const block = 56 + rows * 92;
-    const p = openPopup({ w: 600, h: block * 2 + 60, title: '测试' });
-    const keys = (top: number, title: string, color: 'blue' | 'green', fn: (k: number) => void): void => {
-      at(text(p.body, title, 28).node, 0, top - 24);
-      for (let k = 1; k <= levels; k++) {
-        const b = button(p.body, { color, w: 92, h: 80, label: String(k), fontSize: 36, onTap: () => (p.close(), fn(k)) });
-        at(b.node, (((k - 1) % 5) - 2) * 104, top - 56 - 46 - Math.floor((k - 1) / 5) * 92);
-      }
+    const clamp = (k: number): number => Math.min(levels, Math.max(1, k));
+    const p = openPopup({ w: 620, h: 440, title: '测试' });
+    // 上次选到哪一关接着用；第一次从真存档打到的那一关起
+    let n = clamp(this.testLevel || App.save.data.level);
+    const label = text(p.body, '', 56);
+    at(label.node, 0, 112);
+    const show = (): void => {
+      this.testLevel = n;
+      label.string = `第 ${n} 关 / 共 ${levels} 关`;
     };
-    const top = (block * 2 + 60) / 2 - 30;
-    keys(top, '跳到第几关', 'blue', (k) => {
-      App.save.sandbox();
-      ui.go('game', { level: k });
+    const steps = [-10, -1, 1, 10];
+    steps.forEach((d, i) => {
+      const b = button(p.body, { color: 'blue', w: 124, h: 88, label: d > 0 ? `+${d}` : String(d), fontSize: 38, onTap: () => {
+        n = clamp(n + d);
+        show();
+      } });
+      at(b.node, (i - 1.5) * 140, 2);
     });
-    keys(top - block, '机器人代打（从这关起）', 'green', (k) => {
+    const start = (bot: boolean): void => {
+      p.close();
       App.save.sandbox();
-      App.flags.autoplay = true;
-      ui.go('game', { level: k });
-    });
+      App.flags.autoplay = bot;
+      ui.go('game', { level: n });
+    };
+    at(button(p.body, { color: 'green', w: 270, h: 104, label: '跳到这一关', fontSize: 36, onTap: () => start(false) }).node, -143, -128);
+    at(button(p.body, { color: 'yellow', w: 270, h: 104, label: '机器人代打', fontSize: 36, onTap: () => start(true) }).node, 143, -128);
+    show();
   }
 }
