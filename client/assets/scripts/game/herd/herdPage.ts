@@ -914,7 +914,7 @@ export class HerdPage extends Page {
   }
 
   /**
-   * 过关：金色飘带「GREAT!」、这一关的金币（连击给的单列在旁边）、欢呼的牛、进度奖励条；
+   * 过关：一行直排的「GREAT!」、这一关的金币（连击给的单列在旁边）、欢呼的牛、进度奖励条；
    * 按钮是底座的：绿色「下一关」，下面蓝色主页键和黄色「看广告领双倍」（rv_double_coin）；底下放横幅（bn_result）。
    * 离开时按频控出插屏（int_level_end，docs/01 第 7 节）
    */
@@ -969,18 +969,22 @@ export class HerdPage extends Page {
     g.setScale(k, k, 1);
     fx.confetti(o, 0, g.position.y + 20 * k, 60);
 
-    // 飘带上方放射的几道黄光
+    // 标题上方放射的几道黄光
     const rays = box('rays', g);
     for (const a of [-34, 0, 34]) {
       const rad = (a * Math.PI) / 180;
-      streak(rays, a === 0 ? 50 : 42, 17, Math.sin(rad) * 172, 6 + Math.cos(rad) * 172, 90 - a);
+      streak(rays, a === 0 ? 50 : 42, 17, Math.sin(rad) * 150, 6 + Math.cos(rad) * 150, 90 - a);
     }
     fx.popIn(rays, 0.25, 0.3);
-    const ribbon = img(g, 'herd2/ribbon_gold', 680, 252, 'ribbon');
-    fx.popIn(ribbon, 0.05, 0.35);
-    // 「GREAT!」是图（client/tools/title_art.py），沿飘带的弧排字；常见的庆祝词各语言都不翻
-    const title = img(ribbon, 'herd2/title_great', 680, 252, 'title');
-    fx.popIn(title, 0.2, 0.3);
+    // 「GREAT!」：一行直排的大字，不垫飘带、不沿弧排（用户 2026-12-06：不要带弧度的底和字）；金黄字、粗深棕描边、下面一道深色厚边。
+    // 常见的庆祝词各语言都不翻
+    const head = box('title', g);
+    const title = text(head, 'GREAT!', 132, { color: hex('#FFD93B'), outline: hex('#7A3A06'), outlineWidth: 12, sharp: 2 });
+    title.enableShadow = true;
+    title.shadowColor = hex('#5A2A04');
+    title.shadowOffset.set(0, -22);
+    title.shadowBlur = 0;
+    fx.popIn(head, 0.05, 0.35);
 
     // 这一关的金币：金币图 + 「+N」；连击给的单列成右边一个小牌子「COMBO +N」，让人看见连击挣了多少
     const line = box('coins', g);
