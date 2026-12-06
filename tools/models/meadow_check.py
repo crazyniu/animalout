@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from foliage import lobes, pine_rings, pine_tiers
+from foliage import crown_rings, leaf_sprays, ornaments, pine_rings, pine_tiers
 from game_camera import LEAN_MAX, ROAD, lean, projector  # noqa: E402
 from meadow_layout import layout_for  # noqa: E402
 
@@ -42,22 +42,38 @@ def _points(name,yaw=None):
     """轮廓采样点（模型坐标，s = 1）"""
     pts = []
     if name.startswith(("tree_round","bush")):
-        # The layout reserves room at every yaw. For the final clearance check,
-        # project the actual authored yaw and the same lobe vertices as Blender.
-        steps,levels = (12,6) if name.startswith("bush") else (16,8)
-        azimuths = np.arange(steps)*2*pi/steps
-        for (x,y,z),(rx,ry,rz),_ in lobes(name):
-            for t in np.linspace(-pi/2,pi/2,levels+1):
-                xs = x+rx*cos(t)*np.cos(azimuths)
-                ys = y+ry*cos(t)*np.sin(azimuths)
-                if yaw is None:
-                    r = np.hypot(xs,ys).max()
-                    xs,ys = r*np.cos(azimuths),r*np.sin(azimuths)
-                else:
-                    a = radians(yaw)
-                    xs,ys = xs*cos(a)-ys*sin(a),xs*sin(a)+ys*cos(a)
-                pts.extend(zip(xs,ys,[z+rz*sin(t)]*steps))
-        return np.array(pts)
+        rings = []
+        for layers,base,tip,_ in crown_rings(name):
+            rings.extend(layers)
+            rings.append([base])
+            rings.append([tip])
+        rings.extend(verts for verts,_ in leaf_sprays(name))
+        angles = np.arange(24)*2*pi/24
+        for p,normal,r in ornaments(name):
+            p,normal = np.array(p),np.array(normal)
+            if name in ("tree_round_b","bush_flowering"):
+                side = np.array((-normal[1],normal[0],0))
+                side /= np.linalg.norm(side)
+                up = np.cross(normal,side)
+                for z in (-.08,.47):
+                    rings.append([p+r*(side*cos(a)+up*sin(a)+normal*z) for a in angles])
+            else:
+                x,y,z = p+normal*r*.25
+                for t in np.linspace(-pi/2,pi/2,7):
+                    rings.append([(x+r*cos(a)*cos(t),y+r*sin(a)*cos(t),z+r*sin(t)) for a in angles])
+                if name=="tree_round_c":
+                    rings.append([(x+.033,y,z+1.25*r)])
+        if yaw is None:
+            # Transfer reserves all rotations, including both ends of a wavy ring.
+            for ring in rings:
+                ring = np.asarray(ring)
+                radius = np.hypot(ring[:,0],ring[:,1]).max()
+                for height in {min(ring[:,2]),max(ring[:,2])}:
+                    pts.extend((radius*cos(a),radius*sin(a),height) for a in angles)
+            return np.array(pts)
+        points = np.concatenate(rings)
+        a = radians(yaw)
+        return points @ np.array([[cos(a),sin(a),0],[-sin(a),cos(a),0],[0,0,1]])
     if name.startswith("pine"):
         angles = np.arange(24)*2*pi/24
         for tier,(r,h,z) in enumerate(pine_tiers(name)):

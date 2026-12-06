@@ -1,20 +1,43 @@
 from math import cos, pi, sin
 
+from clay import Clay
 from geometry import Mesh, empty, material
 
 
 def hay_square():
-    m = Mesh()
-    m.box((0,0,.25),(.80,.60,.50),"straw",.076)
-    for x in (-.22,.22):
-        m.box((x,0,.251),(.034,.609,.506),"twine",.009)
-    # A few cut sheaves break up the broad sides.
+    m = Clay()
+    def section(x,r):
+        ring = []
+        for j in range(24):
+            a = j*pi/12
+            u,v = cos(a),sin(a)
+            ring.append((x,.305*r*(1 if u>=0 else -1)*abs(u)**.57,
+                         .252+.247*r*(1 if v>=0 else -1)*abs(v)**.57))
+        return ring
+    profile = [(-.405,.76),(-.395,.90),(-.365,.97)]
+    for j in range(1,18):
+        x = -.365+.73*j/18
+        profile.append((x,.953+.048*(j%2)-.04*max(0,1-abs(abs(x)-.215)/.043)))
+    profile += [(.365,.97),(.395,.90),(.405,.76)]
+    rings = [section(x,r) for x,r in profile]
+    m.rings(rings,"F1BE4D",True)
+    for x in (-.215,.215):
+        m.rings([section(x+d,r) for d,r in
+                 [(-.025,.926),(-.022,.988),(-.014,1.022),(.014,1.022),(.022,.988),(.025,.926)]],
+                "AA7034",True,caps=False)
     for side in (-1,1):
-        for i,(x,z,w) in enumerate([(-.26,.15,.13),(.04,.29,.24),(.28,.36,.11),
-                                     (-.10,.40,.13),(.19,.12,.17)]):
-            m.box((x,side*.3005,z),(w,.011,.013),"straw_light" if i%2 else "straw_dark",
-                  rotation=(0,(-.07,.045)[i%2],0))
-    return m.finish("hay_square")
+        for y,z,width in [(-.09,.15,.086),(.075,.193,.093),(-.04,.285,.134),(.092,.36,.071)]:
+            pts = []
+            for i in range(9):
+                t = i/8
+                mid = z+.013*sin(1.4*pi*t)
+                half = .010*sin(pi*t)
+                for edge in (-1,1):
+                    pts.append((side*.406,y+width*(2*t-1),mid+edge*half))
+            faces = [(2*j,2*j+2,2*j+3,2*j+1) for j in range(8)]
+            m.add(pts,faces if side>0 else [f[::-1] for f in faces],"D59D41")
+    return m.finish("hay_square",paint=lambda role,p,c:
+                    c*(1+.055*cos((p.x+.365)*18*pi/.73)) if role=="F1BE4D" else c)
 
 
 def blossom(m,center,radius,petal,pollen,count=8,tilt=0):

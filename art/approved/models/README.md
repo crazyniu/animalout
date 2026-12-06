@@ -9,27 +9,35 @@
 | cow_brown | 3056 | 100,896 | 1.08 × 1.92 | 1.08 | 头朝 +Y | cow → body、head、tail |
 | calf | 2256 | 85,696 | 1.06 × 0.91 | 0.75 | 头朝 +Y | cow → body、head、tail |
 | farmhouse | 9684 | 416,108 | 5.17 × 4.81 | 4.54 | 门朝 −Y | farmhouse → chimney_top、door、door_left、door_right、path_start |
-| tree_round_a | 1276 | 32,272 | 2.20 × 2.10 | 2.80 | — | tree_round_a |
-| tree_round_b | 1052 | 26,828 | 1.58 × 1.47 | 3.10 | — | tree_round_b |
-| tree_round_c | 1276 | 32,276 | 1.65 × 1.58 | 2.10 | — | tree_round_c |
-| pine_a | 1190 | 32,432 | 1.90 × 1.88 | 2.30 | — | pine_a |
-| pine_b | 1540 | 41,700 | 1.57 × 1.56 | 2.90 | — | pine_b |
-| bush | 480 | 13,012 | 1.03 × 0.75 | 0.69 | — | bush |
-| bush_flowering | 910 | 30,736 | 1.03 × 0.75 | 0.69 | — | bush_flowering |
+| tree_round_a | 1815 | 51,828 | 2.11 × 2.06 | 2.79 | — | tree_round_a |
+| tree_round_b | 2236 | 67,492 | 1.54 × 1.44 | 3.07 | — | tree_round_b |
+| tree_round_c | 2391 | 65,220 | 1.69 × 1.65 | 2.10 | — | tree_round_c |
+| pine_a | 1646 | 44,892 | 1.65 × 1.65 | 2.33 | — | pine_a |
+| pine_b | 2220 | 60,040 | 1.46 × 1.46 | 2.92 | — | pine_b |
+| bush | 491 | 15,780 | 0.96 × 0.71 | 0.69 | — | bush |
+| bush_flowering | 1701 | 57,236 | 1.00 × 0.71 | 0.72 | — | bush_flowering |
+| bush_berries | 799 | 24,416 | 0.96 × 0.71 | 0.73 | — | bush_berries |
 | milk_can | 1120 | 28,672 | 0.38 × 0.32 | 0.44 | — | milk_can |
-| fence_2m | 714 | 24,744 | 2.14 × 0.15 | 0.75 | 横杆沿 X | fence_2m |
-| hay_square | 300 | 19,048 | 0.80 × 0.61 | 0.51 | — | hay_square |
-| hay_round | 2496 | 120,600 | 1.01 × 0.95 | 1.01 | — | hay_round |
+| fence_2m | 1134 | 30,880 | 2.20 × 0.21 | 0.76 | 横杆沿 X | fence_2m |
+| hay_square | 1708 | 46,892 | 0.81 × 0.62 | 0.50 | — | hay_square |
+| hay_round | 2340 | 96,912 | 1.01 × 0.95 | 1.01 | — | hay_round |
 | rock_a | 220 | 6,560 | 0.54 × 0.42 | 0.31 | — | rock_a |
 | rock_b | 220 | 6,556 | 0.44 × 0.37 | 0.21 | — | rock_b |
 | flowers_white | 402 | 14,376 | 0.59 × 0.49 | 0.31 | — | flowers_white |
 | flowers_yellow | 402 | 14,388 | 0.59 × 0.49 | 0.31 | — | flowers_yellow |
 | flowers_pink | 402 | 14,380 | 0.59 × 0.49 | 0.31 | — | flowers_pink |
-| pond | 5546 | 174,244 | 3.51 × 2.61 | 0.22 | — | pond |
+| mushrooms | 774 | 26,092 | 0.85 × 0.62 | 0.46 | — | mushrooms |
+| grass_tuft | 564 | 16,916 | 0.50 × 0.40 | 0.49 | — | grass_tuft |
+| sunflowers | 716 | 25,820 | 0.62 × 0.42 | 0.91 | — | sunflowers |
+| trough | 684 | 31,092 | 1.34 × 0.60 | 0.46 | — | trough |
+| stump | 764 | 32,288 | 0.71 × 0.71 | 0.44 | — | stump |
+| pond | 6370 | 197,332 | 3.55 × 2.61 | 0.76 | — | pond |
 | ufo | 788 | 21,464 | 1.40 × 1.38 | 1.62 | 光束向下 | ufo → beam、saucer |
 
 牛的头部原点在颈部，尾巴原点在尾根。农舍的 `door` 在门槛中点，开口宽 1.55 格，`path_start` 在门外小路起点。飞碟的 `beam` 可独立显隐，锥底接地。
 
 单件由 Blender 5.2 运行 `tools/models/export_models.py` 导出。三种整景分别用 `scene_meadow.py` 的 `--width` 和 `--height` 生成。
 
-本轮的设计图对照、整景预算和环道检查见[模型打磨报告](model-polish.md)。
+圆树 A 保留素冠，B 开白花，C 结红苹果。浆果灌木、蘑菇丛、草簇、向日葵、木水槽和树桩为独立模型。见[植被与道具改前改后](previews/foliage_before_after.png)和[12 × 19 整景预览](previews/foliage_meadow_12x19.png)。
+
+早期牛群、农舍与牧场的设计对照见[模型打磨报告](model-polish.md)。
