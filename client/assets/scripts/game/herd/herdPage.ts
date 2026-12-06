@@ -775,9 +775,12 @@ export class HerdPage extends Page {
       this.ended = true;
       this.say(null);
       this.clearGuide();
-      // 最后一只进了棚：门关上（有门的场景），再出过关面板
-      const shut = this.world.closeDoors(dur);
-      fx.delay(this.stage!, dur + shut + 0.35, () => run === this.run && this.win());
+      const world = this.world;
+      world.afterDepartures(() => {
+        if (run !== this.run) return;
+        const shut = world.closeDoors(0);
+        fx.delay(this.stage!, shut + 0.35, () => run === this.run && this.win());
+      });
     } else if (this.s.status === Status.LOST) {
       this.blowUp(dur);
     } else if (this.s.status === Status.STUCK) {

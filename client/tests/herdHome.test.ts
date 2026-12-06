@@ -57,6 +57,25 @@ describe('签到', () => {
     assert.equal(Home.signinIndex(s, c, DAY + 9), 0, '第 8 天回到第 1 格');
   });
 
+  it('跨午夜后普通领取和广告双倍都拒绝旧格，只记当天一次', () => {
+    const c = cfg();
+    const s = fresh(eco(), 5);
+    const coins = s.coins;
+    const oldSlot = { day: DAY, index: Home.signinIndex(s, c, DAY) };
+    for (const doubled of [false, true]) {
+      assert.equal(Home.claimSignin(s, c, DAY + 1, doubled, oldSlot.index, oldSlot.day), null);
+    }
+    assert.equal(s.coins, coins);
+    assert.equal(s.signin.count, 0);
+    const slot = { day: DAY + 1, index: 0 };
+    assert.equal(Home.claimSignin(s, c, slot.day, true, 1, slot.day), null);
+    const got = Home.claimSignin(s, c, slot.day, true, slot.index, slot.day)!;
+    assert.equal(got.coins, 2 * c.home.signin[0].coins!);
+    assert.equal(s.signin.lastDay, slot.day);
+    assert.equal(s.signin.doubledDay, slot.day);
+    assert.equal(Home.claimSignin(s, c, slot.day, false, slot.index, slot.day), null);
+  });
+
   it('界面画的那格和要领的对不上（跨了零点）就不发', () => {
     const c = cfg();
     const s = fresh(eco(), 5);
@@ -97,6 +116,24 @@ describe('签到', () => {
 });
 
 describe('免费礼包', () => {
+  it('昨天第二格的按钮或广告回调不能改发今天第一格，同一格只能领一次', () => {
+    const c = cfg();
+    const s = fresh(eco(), 6);
+    Home.openGift(s, c, DAY);
+    const coins = s.coins;
+    const oldSlot = { day: DAY, index: 1 };
+    assert.equal(Home.openGift(s, c, DAY + 1, 0, DAY), null, '同一格跨日也不能发');
+    assert.equal(Home.openGift(s, c, DAY + 1, oldSlot.index, oldSlot.day), null);
+    assert.equal(Home.openGift(s, c, DAY + 1, oldSlot.index, DAY + 1), null);
+    assert.equal(s.coins, coins);
+    assert.deepEqual(s.herd.gift, { day: DAY, opened: 1 });
+    const slot = { day: DAY + 1, index: 0 };
+    const reward = Home.openGift(s, c, slot.day, slot.index, slot.day)!;
+    assert.equal(reward.got.coins, c.home.gift[0].coins);
+    assert.equal(Home.openGift(s, c, slot.day, slot.index, slot.day), null);
+    assert.deepEqual(s.herd.gift, { day: slot.day, opened: 1 });
+  });
+
   it('按顺序开，每天三个，隔天重来', () => {
     const c = cfg();
     const s = fresh(eco(), 6);
