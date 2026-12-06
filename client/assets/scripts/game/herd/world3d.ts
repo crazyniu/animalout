@@ -83,11 +83,11 @@ const COL = {
   dust: new Color(250, 240, 220, 255),
   smoke: new Color(252, 252, 255, 255),
   // 拖拉机压出来的车辙：比场地的草深一点、偏一点土色
-  rut: new Color(112, 140, 48, 255),
+  rut: new Color(122, 154, 52, 255),
 };
 
-/** 车辙：两道各多宽、离路线中线多远、贴地多高（牛的影子在 0.045，车辙在它下面） */
-const RUT = { width: 0.09, gap: 0.22, y: 0.04 };
+/** 车辙：两道各多宽、离路线中线多远、在路线两头伸出格子中心多远、贴地多高（牛的影子在 0.045，车辙在它下面） */
+const RUT = { width: 0.12, gap: 0.22, end: 0.3, y: 0.04 };
 
 /** 飞起来的草叶的颜色（场地上草叶的那几种绿，tools/models/meadow_paint.py 的 PAD_BLADE、PAD_TIP 一路）：比场地底色浅的、深的各一半，哪一种格子上都看得见 */
 const BLADES = [new Color(226, 246, 140, 255), new Color(204, 236, 106, 255), new Color(104, 166, 38, 255), new Color(84, 150, 34, 255)];
@@ -735,23 +735,44 @@ export class World3D {
   /** 拖拉机的路线上压两道车辙（docs/01「拖拉机」）：玩家看得出它会往哪开。贴地、比牛的影子低，影子盖在上面 */
   private ruts(cells: number[]): void {
     const { w } = this.lv;
-    const quads: { p: number[]; c: Color }[] = [];
-    const half = RUT.width / 2;
-    const ext = RUT.gap + half;
+    const at = (c: number): [number, number] => [(c % w) + 0.5, Math.floor(c / w) + 0.5];
+    // 连着同一个方向的几步并成一段直的
+    const runs: { a: number; b: number; d: [number, number] }[] = [];
     for (let k = 0; k + 1 < cells.length; k++) {
-      const ax = (cells[k] % w) + 0.5;
-      const az = Math.floor(cells[k] / w) + 0.5;
-      const bx = (cells[k + 1] % w) + 0.5;
-      const bz = Math.floor(cells[k + 1] / w) + 0.5;
-      for (const o of [-RUT.gap, RUT.gap]) {
-        // 横的一段：沿 x 拉长、两道在 z 上错开；竖的反过来。两头各多伸出一点，拐角处接上
-        const r =
-          az === bz
-            ? [Math.min(ax, bx) - ext, az + o - half, Math.max(ax, bx) + ext, az + o + half]
-            : [ax + o - half, Math.min(az, bz) - ext, ax + o + half, Math.max(az, bz) + ext];
-        quads.push({ p: [r[0], r[1], r[2], r[1], r[2], r[3], r[0], r[3]], c: COL.rut });
-      }
+      const [ax, az] = at(cells[k]);
+      const [bx, bz] = at(cells[k + 1]);
+      const d: [number, number] = [Math.sign(bx - ax), Math.sign(bz - az)];
+      const last = runs[runs.length - 1];
+      if (last && last.d[0] === d[0] && last.d[1] === d[1]) last.b = cells[k + 1];
+      else runs.push({ a: cells[k], b: cells[k + 1], d });
     }
+    const perp = (d: [number, number]): [number, number] => [-d[1], d[0]];
+    const half = RUT.width / 2;
+    const quads: { p: number[]; c: Color }[] = [];
+    runs.forEach((r, i) => {
+      const [ax, az] = at(r.a);
+      const [bx, bz] = at(r.b);
+      const [dx, dz] = r.d;
+      const [px, pz] = perp(r.d);
+      const prev = runs[i - 1]?.d;
+      const next = runs[i + 1]?.d;
+      for (const side of [-1, 1]) {
+        // 拐角：这一道和下一段同一边的那道正好在拐角里外两个点接上（里道短、外道长），再多伸半道宽盖住接缝；路线两头伸出去一点
+        const from = prev ? side * RUT.gap * (perp(prev)[0] * dx + perp(prev)[1] * dz) - half : -RUT.end;
+        const to = next ? side * RUT.gap * (perp(next)[0] * dx + perp(next)[1] * dz) + half : RUT.end;
+        const ox = side * RUT.gap * px;
+        const oz = side * RUT.gap * pz;
+        const x0 = ax + ox + dx * from;
+        const z0 = az + oz + dz * from;
+        const x1 = bx + ox + dx * to;
+        const z1 = bz + oz + dz * to;
+        const l = Math.min(x0, x1) - (dx === 0 ? half : 0);
+        const rr = Math.max(x0, x1) + (dx === 0 ? half : 0);
+        const t = Math.min(z0, z1) - (dz === 0 ? half : 0);
+        const bt = Math.max(z0, z1) + (dz === 0 ? half : 0);
+        quads.push({ p: [l, t, rr, t, rr, bt, l, bt], c: COL.rut });
+      }
+    });
     if (quads.length) flatNode(this.units, 'ruts', flatMesh(quads, RUT.y));
   }
 
