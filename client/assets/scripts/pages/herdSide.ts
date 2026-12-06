@@ -89,75 +89,120 @@ export async function arriveHome(changed: () => void): Promise<void> {
   }
 }
 
+/** 每次重画都绑定当时的日期。旧按钮、迟到的广告和已关弹窗不能领取新一轮奖励。 */
+interface DailyPanel {
+  body: Node;
+  day: number;
+  current(): boolean;
+  close(): void;
+  refresh(): void;
+}
+
+function dailyPanel(h: number, title: string, changed: () => void, draw: (panel: DailyPanel) => void, onClose?: () => void): void {
+  const save = App.save.data;
+  let open = true;
+  const p = openPopup({
+    w: 680, h, title,
+    onClose: () => {
+      open = false;
+      onClose?.();
+    },
+  });
+  const body = box('content', p.body);
+  let drawnDay: number;
+  const refresh = (): void => {
+    const day = today();
+    drawnDay = day;
+    body.destroyAllChildren();
+    const current = (): boolean => {
+      if (!open) return false;
+      checkDate();
+      return open && drawnDay === day;
+    };
+    draw({ body, day, current, close: p.close, refresh });
+  };
+  const checkDate = (): void => {
+    if (!open) return;
+    if (App.save.data !== save) {
+      p.close();
+      changed();
+      return;
+    }
+    if (today() !== drawnDay) {
+      refresh();
+      changed();
+    }
+  };
+  refresh();
+  tween(p.body).repeatForever(tween(p.body).delay(1).call(checkDate)).start();
+}
+
 // ---------------------------------------------------------------- 签到
 
 export function signinPopup(c: HerdConfig, changed: () => void): void {
   const s = App.save.data;
   const days = c.home.signin;
   const offer = new AdOffer('rv_signin_double');
-  const p = openPopup({ w: 680, h: 650, title: tr('UI_SIGNIN'), onClose: () => offer.end() });
-  const day = today();
-  const can = Home.signinReady(s, day);
-  const idx = Home.signinIndex(s, c, day);
-  // 这一轮领过的格子：今天还没签的是 idx 前面的，签过了的连今天这格
-  const done = can ? idx : idx + 1;
-  days.forEach((d, i) => {
-    const big = i === days.length - 1;
-    const col = i % 4;
-    const row = Math.floor(i / 4);
-    const w = big ? 300 : 140;
-    const cell = slice(p.body, i === idx && can ? 'kit/cell_gold' : 'kit/row', w, 180, `day${i}`);
-    // 上排 4 格；下排 3 格，第 7 天占两格宽（和底座的签到一样）
-    at(cell, big ? 152 : row === 0 ? (col - 1.5) * 152 : -228 + col * 152, row === 0 ? 185 : -11);
-    at(text(cell, tr('UI_SIGNIN_DAY', i + 1), 26).node, 0, 64);
-    drawReward(cell, d, w - 16, big ? 92 : 76, 4);
-    if (i < done) {
-      const ok = img(cell, 'kit/ic_check', 70, 70, 'check');
-      at(ok, 0, 0);
-      fx.popIn(ok, 0.1 + i * 0.04, 0.2);
-    }
-  });
-  if (!can) {
-    const gray = button(p.body, { color: 'gray', w: 400, h: 100, label: tr('UI_CLAIMED') });
-    gray.setEnabled(false);
-    at(gray.node, 0, -215);
-    return;
-  }
-  let busy = false;
-  const claim = (doubled: boolean): void => {
-    // 按点的这一刻（看完广告的这一刻）的日期领，领的必须是弹窗上画的那格；过了零点对不上就按今天重开弹窗
-    const got = Home.claimSignin(s, c, today(), doubled, idx);
-    if (!got) {
-      p.close();
-      signinPopup(c, changed);
+  dailyPanel(650, tr('UI_SIGNIN'), changed, (panel) => {
+    const { day } = panel;
+    const can = Home.signinReady(s, day);
+    const idx = Home.signinIndex(s, c, day);
+    // 这一轮领过的格子：今天还没签的是 idx 前面的，签过了的连今天这格
+    const done = can ? idx : idx + 1;
+    days.forEach((d, i) => {
+      const big = i === days.length - 1;
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const w = big ? 300 : 140;
+      const cell = slice(panel.body, i === idx && can ? 'kit/cell_gold' : 'kit/row', w, 180, `day${i}`);
+      // 上排 4 格；下排 3 格，第 7 天占两格宽（和底座的签到一样）
+      at(cell, big ? 152 : row === 0 ? (col - 1.5) * 152 : -228 + col * 152, row === 0 ? 185 : -11);
+      at(text(cell, tr('UI_SIGNIN_DAY', i + 1), 26).node, 0, 64);
+      drawReward(cell, d, w - 16, big ? 92 : 76, 4);
+      if (i < done) {
+        const ok = img(cell, 'kit/ic_check', 70, 70, 'check');
+        at(ok, 0, 0);
+        fx.popIn(ok, 0.1 + i * 0.04, 0.2);
+      }
+    });
+    if (!can) {
+      const gray = button(panel.body, { color: 'gray', w: 400, h: 100, label: tr('UI_CLAIMED') });
+      gray.setEnabled(false);
+      at(gray.node, 0, -215);
       return;
     }
-    App.save.write();
-    p.close();
-    changed();
-    rewardPopup(gotItems(got), { onClose: changed });
-  };
-  // 这一版有广告：「领取」+「看广告双倍」（金币和道具翻倍）；没有就只有「领取」
-  const hasAds = offer.on();
-  const take = button(p.body, { color: 'green', w: hasAds ? 300 : 400, h: 100, label: tr('UI_CLAIM'), onTap: () => !busy && claim(false) });
-  at(take.node, hasAds ? -160 : 0, -215);
-  fx.breathe(take.node, 0.04, 1.2);
-  if (!hasAds) return;
-  const dbl = button(p.body, {
-    color: 'yellow',
-    w: 300,
-    h: 100,
-    icon: 'kit/ic_video',
-    label: tr('UI_CLAIM_DOUBLE'),
-    onTap: async () => {
-      if (busy) return;
-      busy = true;
-      const ok = await watchAd('rv_signin_double');
-      busy = false;
-      if (ok) claim(true);
-    },
-  });
-  at(dbl.node, 160, -215);
+    let busy = false;
+    const claim = (doubled: boolean): void => {
+      if (!panel.current()) return;
+      const got = Home.claimSignin(s, c, today(), doubled, idx, day);
+      if (!got) return panel.refresh();
+      App.save.write();
+      panel.close();
+      changed();
+      rewardPopup(gotItems(got), { onClose: changed });
+    };
+    // 这一版有广告：「领取」+「看广告双倍」（金币和道具翻倍）；没有就只有「领取」
+    const hasAds = offer.on();
+    const take = button(panel.body, { color: 'green', w: hasAds ? 300 : 400, h: 100, label: tr('UI_CLAIM'), onTap: () => !busy && claim(false) });
+    at(take.node, hasAds ? -160 : 0, -215);
+    fx.breathe(take.node, 0.04, 1.2);
+    if (!hasAds) return;
+    const dbl = button(panel.body, {
+      color: 'yellow',
+      w: 300,
+      h: 100,
+      icon: 'kit/ic_video',
+      label: tr('UI_CLAIM_DOUBLE'),
+      onTap: async () => {
+        if (busy || !panel.current()) return;
+        busy = true;
+        const ok = await watchAd('rv_signin_double');
+        busy = false;
+        if (ok) claim(true);
+      },
+    });
+    at(dbl.node, 160, -215);
+  }, () => offer.end());
 }
 
 // ---------------------------------------------------------------- 免费礼包
@@ -167,12 +212,10 @@ export function giftPopup(c: HerdConfig, changed: () => void): void {
   const list = c.home.gift;
   // 每个礼包看一次广告；这一版没有广告就直接领
   const hasAds = offerAd('rv_gift');
-  const p = openPopup({ w: 680, h: 490, title: tr('HERD_GIFT_TITLE') });
-  const content = box('content', p.body);
-  let busy = false;
-  const draw = (): void => {
-    content.destroyAllChildren();
-    const opened = Home.giftOpened(s, today());
+  dailyPanel(490, tr('HERD_GIFT_TITLE'), changed, (panel) => {
+    const { body: content, day } = panel;
+    let busy = false;
+    const opened = Home.giftOpened(s, day);
     list.forEach((r, i) => {
       const cur = i === opened;
       const x = (i - 1) * 212;
@@ -191,17 +234,16 @@ export function giftPopup(c: HerdConfig, changed: () => void): void {
           label: tr(hasAds ? 'HERD_GIFT_OPEN' : 'UI_CLAIM'),
           fontSize: 34,
           onTap: async () => {
-            if (busy) return;
+            if (busy || !panel.current() || Home.giftOpened(s, day) !== i) return;
             busy = true;
             const ok = !hasAds || (await watchAd('rv_gift'));
             busy = false;
-            if (!ok) return;
-            // 开的必须是画着的这一个；过了零点（礼包从头算）对不上就按今天重画、不发
-            const r2 = Home.openGift(s, c, today(), opened);
-            if (!r2) return draw();
+            if (!panel.current() || !ok) return;
+            const r2 = Home.openGift(s, c, today(), i, day);
+            if (!r2) return panel.refresh();
             App.save.write();
             changed();
-            draw();
+            panel.refresh();
             // 领到金币的照样能再看一次广告翻倍（所有给金币的地方都能翻倍）
             rewardPopup(gotItems(r2.got), { coins: r2.got.coins, onClose: changed });
           },
@@ -214,8 +256,7 @@ export function giftPopup(c: HerdConfig, changed: () => void): void {
     });
     const left = text(content, opened >= list.length ? tr('SHOP_AD_DONE') : tr('SHOP_AD_LEFT', opened, list.length), 30);
     at(left.node, 0, -176);
-  };
-  draw();
+  });
 }
 
 // ---------------------------------------------------------------- 集市

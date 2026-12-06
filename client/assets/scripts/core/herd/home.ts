@@ -79,10 +79,10 @@ export function signinIndex(save: SaveData, cfg: HerdConfig, day: number): numbe
 
 /**
  * 签到；doubled 看完广告领两份。今天签过了返回 null。
- * expect：界面上画的是第几格。过了零点（弹窗开着跨了天、看广告的时候跨了天）要领的那格变了，返回 null、不发，界面按今天重画
+ * shownDay 和 expect 是界面上画的日期和格子。过了零点（弹窗开着跨了天、看广告的时候跨了天）要领的那格变了，返回 null、不发，界面按今天重画
  */
-export function claimSignin(save: SaveData, cfg: HerdConfig, day: number, doubled = false, expect?: number): Got | null {
-  if (!signinReady(save, day)) return null;
+export function claimSignin(save: SaveData, cfg: HerdConfig, day: number, doubled = false, expect?: number, shownDay = day): Got | null {
+  if (shownDay !== day || !signinReady(save, day)) return null;
   const index = signinIndex(save, cfg, day);
   if (expect !== undefined && expect !== index) return null;
   const r = home(cfg).signin[index];
@@ -111,8 +111,9 @@ export function giftOpened(save: SaveData, day: number): number {
  * 开下一个礼包（看完广告以后调）。今天开完了返回 null。
  * expect：界面上点的是第几个。过了零点（礼包从头算了）对不上就返回 null、不发，界面按今天重画
  */
-export function openGift(save: SaveData, cfg: HerdConfig, day: number, expect?: number): { index: number; got: Got } | null {
+export function openGift(save: SaveData, cfg: HerdConfig, day: number, expect?: number, shownDay = day): { index: number; got: Got } | null {
   const list = home(cfg).gift;
+  if (day !== shownDay) return null;
   const index = giftOpened(save, day);
   if (index >= list.length || (expect !== undefined && expect !== index)) return null;
   save.herd.gift = { day, opened: index + 1 };
