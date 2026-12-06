@@ -463,7 +463,8 @@ export class World3D {
     g.ambient.groundAlbedo = new Vec4(0.6, 0.82, 0.44, 1);
     // 影子用脚下一团软的（blob），平面投影又硬又灰，不像设计图
     g.shadows.enabled = false;
-    void renderer;
+    // 整景的光照已经烘进贴图、按原样画；默认的 ACES 色调映射会把这些颜色再压一遍（路面的暖沙色变米白、草地发黄），改成线性
+    g.postSettings.toneMappingType = renderer.scene.ToneMappingType.LINEAR;
 
     this.units = new Node('units');
     this.root.addChild(this.units);
