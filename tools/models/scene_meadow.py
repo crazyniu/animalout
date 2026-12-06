@@ -222,7 +222,7 @@ def write_notes(path,glb,scene,level,ratios,samples):
             "## 游戏挂点","","坐标为世界位置。门扇绕农舍局部竖轴旋转，初始左 −100°、右 +100°，"
             "闭门时左加 100°、右减 100°。植被绕各自地面基点摆动。","",
             "| 节点 | Blender (X, Y, Z) | glTF / Cocos (X, Y, Z) |","| --- | --- | --- |"]
-    names = ["farmhouse","door","path_start","door_left","door_right","chimney_top"]+sorted(
+    names = ["farmhouse","door","path_start","door_left","door_right"]+sorted(
         n["name"] for n in doc["nodes"] if n["name"].startswith("sway_"))
     for name in names:
         x,y,z = bpy.data.objects[name].matrix_world.translation

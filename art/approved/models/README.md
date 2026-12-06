@@ -1,6 +1,6 @@
 # Animal Out 模型
 
-1 Blender 单位为 1 格，表内占地和高度按实际网格外接尺寸计算。原点在地面、占格中心。GLB 使用 glTF 默认 Y 向上，牛在 Cocos 局部坐标中朝 −Z，农舍入口朝 +Z。
+1 Blender 单位为 1 格，表内占地和高度按实际网格外接尺寸计算。原点在地面、占格中心。GLB 使用 glTF 默认 Y 向上，牛在 Cocos 局部坐标中朝 −Z，牛棚入口朝 +Z。
 
 | 资源 | GLB 三角面 | GLB 字节 | 占地 X × Y | 高度 Z | Blender 朝向 | 节点 |
 | --- | ---: | ---: | --- | ---: | --- | --- |
@@ -8,7 +8,7 @@
 | cow_black | 3056 | 96,220 | 1.08 × 1.92 | 1.08 | 头朝 +Y | cow → body、head、tail |
 | cow_brown | 3056 | 100,896 | 1.08 × 1.92 | 1.08 | 头朝 +Y | cow → body、head、tail |
 | calf | 2256 | 85,696 | 1.06 × 0.91 | 0.75 | 头朝 +Y | cow → body、head、tail |
-| farmhouse | 9684 | 416,108 | 5.17 × 4.81 | 4.54 | 门朝 −Y | farmhouse → chimney_top、door、door_left、door_right、path_start |
+| farmhouse | 19940 | 552,008 | 5.13 × 4.74 | 4.43 | 门朝 −Y | farmhouse → door、door_left、door_right、path_start |
 | tree_round_a | 1276 | 32,272 | 2.20 × 2.10 | 2.80 | — | tree_round_a |
 | tree_round_b | 1052 | 26,828 | 1.58 × 1.47 | 3.10 | — | tree_round_b |
 | tree_round_c | 1276 | 32,276 | 1.65 × 1.58 | 2.10 | — | tree_round_c |
@@ -28,8 +28,8 @@
 | pond | 5546 | 174,244 | 3.51 × 2.61 | 0.22 | — | pond |
 | ufo | 788 | 21,464 | 1.40 × 1.38 | 1.62 | 光束向下 | ufo → beam、saucer |
 
-牛的头部原点在颈部，尾巴原点在尾根。农舍的 `door` 在门槛中点，开口宽 1.55 格，`path_start` 在门外小路起点。飞碟的 `beam` 可独立显隐，锥底接地。
+牛的头部原点在颈部，尾巴原点在尾根。牛棚的 `door` 在门槛中点，开口宽 1.55 格，`path_start` 在门外小路起点。飞碟的 `beam` 可独立显隐，锥底接地。
 
 单件由 Blender 5.2 运行 `tools/models/export_models.py` 导出。三种整景分别用 `scene_meadow.py` 的 `--width` 和 `--height` 生成。
 
-本轮的设计图对照、整景预算和环道检查见[模型打磨报告](model-polish.md)。
+茅草牛棚预览：[单件](previews/barn_thatch.png) · [游戏相机](previews/barn_thatch_game.png) · [开门与关门](previews/barn_thatch_doors.png)。前一版整景的[模型打磨报告](model-polish.md)。

@@ -1,239 +1,297 @@
-"""Half-timbered farm building. The origin stays under the footprint centre."""
-from math import cos, hypot, pi, radians, sin, tan
+"""A plank cattle shed with a hand-laid thatch roof. The doors face local -Y."""
+from math import atan2, copysign, cos, hypot, pi, radians, sin
+
 from mathutils import Matrix, Vector
 
-from clay import Clay, tint
+from clay import Clay
 from geometry import empty
 from meadow_layout import HOUSE_SCALE, entrance
 
 
 FRONT = -1.80
-PITCH = radians(42)
-RIDGE = 2.30+2.20*tan(PITCH)
-CHIMNEY_TOP = RIDGE-tan(PITCH)+1.0+.12
+HALF_WALL = 1.975
+SAWN_PINE = ("CB9058", "D99D63", "D3985F", "C78A54", "DDA26C")
+FIELDSTONE = ("AF9C85", "CBB89C", "BCA996", "B2AAA0", "CAB19A")
 
 
-def panel(m,x,y,z,w,h,depth,color,b=.018):
-    # A chamfered perimeter gives the tight toy details a rounded outline.
-    b = min(b,w*.22,h*.22)
-    outline = [(-w/2+b,-h/2),(w/2-b,-h/2),(w/2,-h/2+b),(w/2,h/2-b),
-               (w/2-b,h/2),(-w/2+b,h/2),(-w/2,h/2-b),(-w/2,-h/2+b)]
-    n = len(outline)
-    verts = [(x+u,v,z+t) for v in (y-depth/2,y+depth/2) for u,t in outline]
-    m.add(verts,[tuple(range(n)),tuple(reversed(range(n,2*n)))],color)
-    m.add(verts,[(i,n+i,n+(i+1)%n,(i+1)%n) for i in range(n)],color,True)
+def roof_height(x):
+    return 4.00 - .46 * abs(x) - .112 * x*x
 
 
-def face_rect(m,x,y,z,w,h,color):
-    m.add([(x-w/2,y,z-h/2),(x+w/2,y,z-h/2),(x+w/2,y,z+h/2),(x-w/2,y,z+h/2)],
-          [(0,1,2,3)],color)
+def thatch_course(mesh, straw_shades, side, course, inner, outer, color):
+    # A continuous blanket of straw. Each cross section curls back under its
+    # free edge; the next course tucks underneath that lip.
+    profile = [(0, -.23), (.18, -.10), (.39, .082), (.58, .165), (.75, .198),
+               (.90, .193), (.968, .153), (.998, .08), (1, -.014),
+               (.970, -.103), (.902, -.169), (.71, -.184), (0, -.28)]
+    rings = []
+    # Sample the two shoulders of each thumb-width furrow as part of the
+    # surface, so its tapered mark survives both vertex export and scene baking.
+    stations = [(-1, .76, .62, 0), (-.993, .88, .84, 0), (-.97, .97, .98, 0)]
+    for j in range(8):
+        for v, mark in [(0, 0), (.18, 0), (.25, 1), (.32, -.30), (.57, 0),
+                        (.71, .70 if j%3 else 0), (.78, 0)]:
+            step = (j+v)/8
+            t = -.94 + 1.88*step + .023*sin(2*pi*step)*sin(1.7*j+course)
+            stations.append((t, 1, 1, mark))
+    stations += [(.94, 1, 1, 0), (.97, .97, .98, 0), (.993, .88, .84, 0), (1, .76, .62, 0)]
+    for t, width, thickness, mark in stations:
+        ring = []
+        for u, lift in profile:
+            x = inner + (.5 + (u-.5)*width) * (outer-inner)
+            # The gable overhang is longest in the middle of the pitch; the
+            # corners and the crown draw in, softening the outline from above.
+            end = 2.10 - .09*((x-1.12)/1.45)**2 - .026*course
+            y = t*end - .026 + (1-t*t)*(.095*sin(7*t+course)+.11*sin(3*t+side))*(u-.5)
+            phase = 2*pi*(1.36*y + .14*sin(2.6*y+side) + .16*u + .26*course)
+            sheaf = .68*cos(phase) + .32*cos(1.72*phase+.8*u)
+            x += u*u*(.064*sheaf + .025*sin(2.8*y+course))
+            center = .64 + .21*sin(7.1*y+course)
+            length = .23 + .12*(.5+.5*sin(4.7*y-side))
+            groove = mark * max(0, 1-((u-center)/length)**2) if lift > 0 else 0
+            z = roof_height(x) + .17 - .072*course + lift*thickness
+            z += (.013+.027*u)*sheaf - .035*t*t - .037*groove
+            point = Vector((side*x, y, z))
+            ring.append(point)
+            edge = min(1, max(0, (.14-lift)/.31))
+            straw_shades[tuple(point)] = (1-.20*edge-.28*groove+.025*sheaf,
+                                          1-.30*edge-.38*groove+.030*sheaf,
+                                          1-.38*edge-.45*groove+.034*sheaf)
+        rings.append(ring if side == 1 else ring[::-1])
+    mesh.rings(rings, color, True)
 
 
-def window_flower(m,center,color):
-    """One scalloped flower head, with two continuous charts for the lightmap."""
-    n = 25
-    uv = []
-    for j in range(n):
-        a = 2*pi*j/n
-        r = .67+.33*cos(5*a)
-        uv.append((r*cos(a),r*sin(a)))
-    uv += [(.26*cos(2*pi*j/n),.26*sin(2*pi*j/n)) for j in range(n)]+[(0,0),(0,0)]
-    x,y,z = center
-    heights = [.009]*n+[.022]*n+[.030,-.014]
-    verts = [(x+.102*u,y+.102*v*cos(.71)-h*sin(.71),z+.102*v*sin(.71)+h*cos(.71))
-             for (u,v),h in zip(uv,heights)]
-    faces = [(j,(j+1)%n,n+(j+1)%n,n+j) for j in range(n)]
-    faces += [(n+j,n+(j+1)%n,2*n) for j in range(n)]
-    faces += [((j+1)%n,j,2*n+1) for j in range(n)]
-    start = len(m.faces)
-    m.add(verts,faces,[color]*n+["F3BA4D"]*n+[color]*n,True)
-    return [(start+i,i>=2*n,[uv[j] for j in face]) for i,face in enumerate(faces)]
+def ridge_roll(mesh):
+    # The bindings sink into the bundle. The reed tips fan out between ties.
+    ties = (-1.40, -.02, 1.32)
+    sections = [(-2.115, .25), (-2.11, .60), (-2.09, .84), (-2.055, .94), (-2.0, 1)]
+    sections += [(j*.32, 1) for j in range(-6, 7) if min(abs(j*.32-y) for y in ties) > .16]
+    sections += [(y+d, scale) for y in ties for d, scale in
+                 [(-.16, 1), (-.045, .91), (.045, .91), (.16, 1)]]
+    sections += [(2.0, 1), (2.055, .94), (2.09, .84), (2.11, .60), (2.115, .25)]
+
+    def section(y, size):
+        ring = []
+        for j in range(24):
+            a = -j*2*pi/24
+            flute = size*(1+.033*cos(8*a+.80*y))
+            ring.append((.35*flute*cos(a), y, 4.18 + .244*flute*sin(a) - .039*(y/2)**2))
+        return ring
+
+    mesh.rings([section(y, size) for y, size in sorted(sections)], "EDBF53", True)
+    for y in ties:
+        mesh.rings([section(y+d, size) for d, size in
+                    [(-.051, .922), (-.044, .970), (-.030, .990),
+                     (.030, .990), (.044, .970), (.051, .922)]], "B38243", True, caps=False)
+    # The tucked end appears as a curl pressed into the face of the ridge roll.
+    for end in (-1, 1):
+        spiral = []
+        for j in range(39):
+            t = j/38
+            a = .8 + 2*pi*1.54*t
+            r = .06 + .69*t
+            for k in (-1, 1):
+                s = r+k*.028*sin(pi*t)**.38
+                spiral.append((.35*s*cos(a), end*(2.118-.023*s**3),
+                               4.14+.244*s*sin(a)))
+        faces = [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(38)]
+        mesh.add(spiral, faces if end < 0 else [f[::-1] for f in faces], "CB9946", True)
 
 
-def opening_window(dressed,charts):
-    m = Clay()
-    panel(m,0,-.028,.35,.69,.76,.095,"A46A3D",.035)
-    panel(m,0,-.080,.35,.52,.59,.028,"96BAAD",.023)
-    m.add([(-.25,-.099,.34),(-.25,-.099,.42),(.06,-.099,.64),(.16,-.099,.64)],
-          [(3,2,1,0)],"B8E5ED")
-    face_rect(m,0,-.105,.35,.047,.59,"A5794B")
-    face_rect(m,0,-.106,.35,.52,.047,"A5794B")
-    if dressed:
-        panel(m,0,-.094,-.081,.70,.16,.16,"A8643A",.017)
-        for j in range(5):
-            x = (j-2)*.123
-            m.oval((x,-.110,.010),(.087,.073,.077),"63A13B",7,3)
-            if j%2==0:
-                charts.append(window_flower(m,(x,-.163,.106+.028*(j==2)),
-                                           ("F78DA4","E76054","FFFAE5")[j//2]))
-    return m
+def board(mesh, left, right, bottom, top_l, top_r, color):
+    # Narrow rounded arrises leave a seam of shadow even when the boards touch.
+    w = right-left
+    outline = [(0, .039), (.011, .014), (.031, .001), (w-.030, 0),
+               (w-.010, .011), (w, .036), (w, .12), (0, .12)]
+    low = [(left+s, d, bottom) for s, d in outline]
+    high = [(left+s, d, top_l+(top_r-top_l)*s/w) for s, d in outline]
+    mesh.rings([low, high], color, True)
 
 
-def stone_face(m,x,y,z,w,h,d,color,r):
-    front = [(x-w/2+r,y,z-h/2),(x+w/2-r,y,z-h/2),(x+w/2,y,z-h/2+r),
-             (x+w/2,y,z+h/2-r),(x+w/2-r,y,z+h/2),(x-w/2+r,y,z+h/2),
-             (x-w/2,y,z+h/2-r),(x-w/2,y,z-h/2+r)]
-    # Slight crown catches light near the mortar joint.
-    m.add([*front,(x,y-d/2,z)],[(j,(j+1)%8,8) for j in range(8)],color,True)
+def wood_knot(mesh, x, z):
+    # A tapered loop in the face of the sawn timber.
+    rings = []
+    for size in (1, .68):
+        ring = []
+        for j in range(18):
+            a = 2*pi*j/18
+            h = .14*sin(a)
+            ring.append((x+size*(.043*cos(a)*(1-.46*abs(sin(a)))+.23*h),
+                         -.003, z+size*h))
+        rings.append(ring)
+    mesh.rings(rings, "BA8153", caps=False)
+    mesh.oval((x-.004, -.003, z-.027), (.017, .004, .039), "AF784D", 10, 4, (0, .22, 0))
 
 
-def plinth(m):
-    for sign in (-1,1):
-        m.soft_box((sign*1.505,-1.77,.11),(1.47,.14,.22),"B9B4AA",.024)
-        m.soft_box((sign*2.185,0,.11),(.11,3.66,.22),"B9B4AA",.022)
-    m.soft_box((0,1.79,.11),(4.45,.10,.22),"B9B4AA",.022)
-    # Muted rounded fieldstones bedded into the narrow continuous sill.
-    stone = ("CBAD8B","D9BD99","BFA388","DDC8AB")
-    for side in (-1,1):
-        for j in range(4):
-            stone_face(m,side*(.965+j*.362),-1.850,.109,.345,.185,.036,stone[(j+1)%4],.040)
-        for j in range(9):
-            y = -1.59+j*.396
-            block = Clay()
-            stone_face(block,0,0,.106,.38,.18,.036,stone[j%4],.042)
-            m.append(block,Matrix.Translation((side*2.245,y,0))@Matrix.Rotation(side*pi/2,4,'Z'))
-        # Rear wall is visible from the opposite side of the standalone prop.
-        for j in range(5):
-            block = Clay()
-            stone_face(block,0,0,.11,.42,.18,.028,stone[(j+2)%4],.035)
-            m.append(block,Matrix.Translation((side*(.221+j*.441),1.845,0))@Matrix.Rotation(pi,4,'Z'))
+def wall_faces(mesh):
+    # Four boards between the jambs; the middle two are interrupted by the loft hatch.
+    bounds = [-HALF_WALL, -1.575, -1.175, -.775, -.3875, 0,
+              .3875, .775, 1.175, 1.575, HALF_WALL]
+    for back in (False, True):
+        wall = Clay()
+        for i, (l, r) in enumerate(zip(bounds, bounds[1:])):
+            color = SAWN_PINE[(i*3+int(back)) % len(SAWN_PINE)]
+            base = 1.86 if not back and 3 <= i <= 6 else .22
+            if not back and i in (4, 5):
+                board(wall, l, r, base, 2.43, 2.43, color)
+                base = 3.10
+            board(wall, l, r, base, roof_height(l)-.09, roof_height(r)-.09, color)
+        if not back:
+            wood_knot(wall, -1.41, 1.16)
+        angle = pi if back else 0
+        mesh.append(wall, Matrix.Translation((0, -FRONT if back else FRONT, 0)) @
+                    Matrix.Rotation(angle, 4, "Z"))
+    for side in (-1, 1):
+        wall = Clay()
+        top = roof_height(HALF_WALL)-.07
+        for i in range(9):
+            l = FRONT + i*.40
+            board(wall, l, l+.40, .22, top, top, SAWN_PINE[(i+2*side) % len(SAWN_PINE)])
+        wood_knot(wall, .41, 1.47)
+        mesh.append(wall, Matrix.Translation((side*HALF_WALL, 0, 0)) @
+                    Matrix.Rotation(side*pi/2, 4, "Z"))
 
 
-def roof(m):
-    for side in (-1,1):
-        def point(x,y,z):
-            return (side*x,y,RIDGE-x*tan(PITCH)+z)
-        m.box(point(1.275,0,.012),(2.55/cos(PITCH),4.20,.14),
-              "CD684A",.040,(0,side*PITCH,0))
-        for row in range(6):
-            x0,x1 = row*2.55/6,(row+1)*2.55/6+.018
-            # Only the upper skin and the exposed rolled edge are visible.
-            # A shallow notch on either end of a tile cuts the vertical groove.
-            cut = [-2.10]
-            y = -2.10+(.21 if row%2 else .42)
-            while y<2.099:
-                cut.append(y)
-                y += .42
-            cut.append(2.10)
-            for tile,(ya,yb) in enumerate(zip(cut,cut[1:])):
-                color = tint(("E8754E","DD6A49","E47650","DF714A")[(tile+row*3)%4],
-                             1+.015*sin(row*21+tile*13))
-                # A gently barrelled upper surface with a rolled, scalloped eave.
-                points = []
-                for x,z,lip in [(x0,.091,0),(x1-.055,.136,0),(x1,.128,1),(x1,.082,1)]:
-                    for u in (0,.12,.5,.88,1):
-                        dome = sin(pi*u)**.66
-                        y = ya+.005+u*(yb-ya-.010)
-                        points.append(point(x-lip*.043*(1-dome)**2,y,z+.029*dome))
-                faces = [(5*r+j,5*(r+1)+j,5*(r+1)+j+1,5*r+j+1)
-                         for r in range(3) for j in range(4)]
-                m.add(points,faces if side==1 else [f[::-1] for f in faces],color,True)
-        for y in (-2.11,2.11):
-            m.stick(point(.005,y,.018),point(2.56,y,.018),.155,.115,"8A5230",.018)
-    # Overlapping terracotta ridge caps, with a fired-clay edge on each joint.
-    for j in range(7):
-        y = -2.12+j*4.24/7
-        verts = [(r*cos(pi*k/10),y+dy,RIDGE+.125+r*sin(pi*k/10))
-                 for dy,r in [(0,.123),(.030,.138),(4.24/7,.124)] for k in range(11)]
-        faces = [(i,11+i,12+i,i+1) for i in range(10)]
-        m.add(verts,faces+[tuple(k+11 for k in f) for f in faces],
-              ["CE6548"]*10+["E97C55"]*10,True)
-        if j in (0,6):
-            cap = 0 if j==0 else 22
-            m.add(verts,[tuple(cap+k for k in (range(11) if j==0 else range(10,-1,-1)))],"CA6144")
+def stone_run(mesh, start, end, count, index):
+    # Slightly irregular rounded fieldstones, with a continuous mortar bed behind.
+    width = (end-start)/count
+    mesh.soft_box(((start+end)/2, .03, .14), (end-start, .16, .28), "998F81", .055)
+    for j in range(count):
+        k = j+index
+        length = width-.012
+        h = .30 + .03*sin(k*4.9)
+        corners = [(-.50, -.39), (-.40, -.50), (.34, -.50), (.49, -.33),
+                   (.50, .22), (.36, .45), (-.29, .49), (-.48, .31)]
+        rings = []
+        for t, scale in [(0, .77), (.08, .92), (.25, 1), (.75, 1), (.94, .90), (1, .72)]:
+            rings.append([(start+(j+.5)*width + u*length*scale + .021*(t-.5)*sin(k),
+                           v*.38*scale, t*h) for u, v in corners])
+        mesh.rings(rings, FIELDSTONE[k % len(FIELDSTONE)], True)
+
+
+def foundation(mesh):
+    for rear in (False, True):
+        run = Clay()
+        if rear:
+            stone_run(run, -HALF_WALL, HALF_WALL, 8, 3)
+        else:
+            stone_run(run, -HALF_WALL, -.775, 3, 0)
+            stone_run(run, .775, HALF_WALL, 3, 2)
+        mesh.append(run, Matrix.Translation((0, -FRONT if rear else FRONT, 0)) @
+                    Matrix.Rotation(pi if rear else 0, 4, "Z"))
+    for side in (-1, 1):
+        run = Clay()
+        stone_run(run, FRONT+.09, -FRONT-.09, 7, side+2)
+        mesh.append(run, Matrix.Translation((side*HALF_WALL, 0, 0)) @
+                    Matrix.Rotation(side*pi/2, 4, "Z"))
+
+
+def entrance_and_loft(mesh):
+    # Floor, reveals and back wall make a recessed, shadowed doorway.
+    mesh.box((0, FRONT+.55, .025), (1.56, 1.10, .05), "62412E")
+    mesh.box((0, FRONT+1.10, .96), (1.57, .10, 1.92), "3B302A")
+    mesh.box((0, FRONT+.55, 1.89), (1.59, 1.1, .07), "6B4731")
+    for side in (-1, 1):
+        mesh.box((side*.80, FRONT+.55, .94), (.055, 1.1, 1.88), "694B37")
+        mesh.soft_box((side*.864, FRONT-.010, .96), (.178, .23, 1.92), "A86F43", .046)
+    lintel = []
+    for x, size in [(-1, .67), (-.988, .86), (-.958, .98), (-.89, 1),
+                    (0, 1), (.89, 1), (.958, .98), (.988, .86), (1, .67)]:
+        rise = .025*(1-x*x)
+        ring = []
+        for j in range(16):
+            a = 2*pi*j/16
+            cy, sz = cos(a), sin(a)
+            ring.append((x, FRONT-.021+.138*size*copysign(abs(cy)**.56, cy),
+                         1.96+rise+(.106+rise)*size*copysign(abs(sz)**.56, sz)))
+        lintel.append(ring)
+    mesh.rings(lintel, "AF784C", True)
+    # A small tied bale sits just inside the loft opening.
+    mesh.box((0, FRONT+.22, 2.77), (.84, .10, .77), "624633")
+    for side in (-1, 1):
+        mesh.soft_box((side*.392, FRONT+.075, 2.77), (.079, .31, .73), "B67D4D", .030)
+    mesh.soft_box((0, FRONT+.065, 3.11), (.85, .28, .083), "BD8351", .030)
+    mesh.soft_box((0, FRONT-.039, 2.43), (.90, .31, .13), "AE7849", .045)
+    def bale_ring(x, size):
+        ring = []
+        for j in range(16):
+            a = 2*pi*j/16
+            cy, sz = cos(a), sin(a)
+            ring.append((x, FRONT+.070+.149*size*copysign(abs(cy)**.71, cy),
+                         2.594+.10*x+.147*size*copysign(abs(sz)**.71, sz)))
+        return ring
+
+    mesh.rings([bale_ring(x, size) for x, size in
+                [(-.31, .74), (-.294, .91), (-.25, 1), (.22, 1), (.279, .94), (.31, .71)]],
+               "EFC255", True)
+    for x in (-.143, .126):
+        mesh.rings([bale_ring(x+d, size) for d, size in [(-.017, 1), (-.011, 1.045),
+                                                         (.011, 1.045), (.017, 1)]],
+                   "B58A49", True, caps=False)
+
+
+def trough(mesh):
+    # A small hollowed timber trough tucked under the right eave.
+    x, y = 2.23, -.72
+    for dy in (-.44, .44):
+        mesh.soft_box((x, y+dy, .091), (.47, .17, .18), "95704E", .042)
+    mesh.soft_box((x, y, .18), (.39, 1.16, .17), "AF7F50", .043)
+    for side in (-1, 1):
+        mesh.soft_box((x+.197*side, y, .335), (.092, 1.24, .31), "BC8D5D", .037,
+                      (0, side*.14, 0))
+        mesh.soft_box((x, y+.57*side, .335), (.40, .10, .31), "AC7E53", .038)
+    mesh.soft_box((x, y, .382), (.34, 1.07, .063), "87BDB3", .022)
+
+
+def door_leaf(house, side, name):
+    leaf = Clay()
+    width = .775/4
+    for j in range(4):
+        # The pivot sits 0.01 inside the jamb. Closed leaves meet at x = 0.
+        center = -side*((j+.5)*width-.010)
+        leaf.soft_box((center, 0, .924), (width-.004, .12, 1.848),
+                      ("BD8050", "C58953", "B77A4B", "C68B58")[j], .025)
+    for face in (-1, 1):
+        y = face*.070
+        for z in (.23, 1.60):
+            leaf.soft_box((-side*.376, y, z), (.73, .061, .143), "DEAA73", .025)
+        for lean in (-1, 1):
+            angle = lean*atan2(.58, 1.25)
+            brace_y = face*(.074 + lean*.009)
+            leaf.soft_box((-side*.376, brace_y, .916), (.090, .056, hypot(.58, 1.25)),
+                          "D59C65", .019, (0, angle, 0))
+    for z in (.23, 1.60):
+        leaf.soft_box((-side*.11, -.108, z), (.235, .045, .085), "6E6351", .017)
+        leaf.oval((-side*.186, -.136, z), (.029, .012, .029), "C5A16F", 8, 4)
+    obj = leaf.finish(name, parent=house)
+    obj.location = (side*.765, FRONT-.068, 0)
+    obj.rotation_euler.z = radians(side*100)
 
 
 def make_farmhouse(standalone=False):
-    m = Clay()
-    plinth(m)
-    for side in (-1,1):
-        m.box((side*1.4875,FRONT+.062,1.25),(1.425,.124,2.10),"FFDFAC")
-        m.box((side*2.14,0,1.25),(.12,3.60,2.10),"FFDFAC")
-        for z in (.25,1.15,2.30):
-            m.box((side*1.535,FRONT-.017,z),(1.35,.046,.14),"88502E")
-            m.box((side*2.212,0,z),(.052,3.60,.14),"88502E")
-        for y in (-1.735,-.59,.59,1.735):
-            m.box((side*2.211,y,1.26),(.054,.14,2.08),"88502E")
-        for x in (.865,2.12):
-            m.box((side*x,FRONT-.018,1.27),(.14,.046,2.10),"88502E")
-        for sign in (-1,1):
-            m.stick((side*2.225,sign*.54,1.23),(side*2.225,-sign*.54,2.21),
-                    .09,.096,"88502E",.012)
-    m.box((0,1.74,1.26),(4.3,.12,2.12),"FFDFAC")
-    m.box((0,FRONT+.065,2.07),(1.55,.13,.44),"FFDFAC")
-    for y in (-1.80,1.80):
-        verts = [(x,y+offset,z) for offset in (0,.06) for x,z in [(-2.2,2.30),(2.2,2.30),(0,RIDGE)]]
-        m.add(verts,[(0,1,2),(5,4,3),(0,3,4,1),(1,4,5,2),(2,5,3,0)],"FFDFAC")
-    m.box((0,FRONT-.024,2.30),(4.35,.06,.14),"88502E")
-    m.box((0,FRONT-.024,(2.30+RIDGE)/2),(.14,.06,RIDGE-2.30),"88502E")
-    for side in (-1,1):
-        m.stick((side*.16,FRONT-.036,2.35),(side*1.20,FRONT-.036,3.16),.13,.055,"88502E",.010)
-        m.soft_box((side*.836,FRONT-.034,.925),(.12,.11,1.85),"88502E",.013)
-    lintel = [(-.92,1.85),(.92,1.85),(.92,1.96),(.82,2.00),(.48,2.07),(0,2.09),
-              (-.48,2.07),(-.82,2.00),(-.92,1.96)]
-    n = len(lintel)
-    verts = [(x,y,z) for y in (FRONT-.112,FRONT+.038) for x,z in lintel]
-    m.add(verts,[tuple(range(n)),tuple(reversed(range(n,2*n)))],"925B34")
-    m.add(verts,[(j,n+j,n+(j+1)%n,(j+1)%n) for j in range(n)],"A46A3D",True)
-    m.box((0,FRONT+1.21,.96),(1.56,.05,1.92),"34261C")
-    m.box((0,FRONT+.60,.027),(1.55,1.2,.044),"34261C")
-    m.box((0,FRONT+.60,1.866),(1.55,1.20,.03),"34261C")
-    for sign in (-1,1):
-        m.box((sign*.786,FRONT+.6,.928),(.025,1.2,1.85),"34261C")
-    for x,y,z in [(-.48,-.95,.085),(-.35,-.88,.066),(.49,-.79,.077)]:
-        m.oval((x,y,z),(.16,.095,.061),"E9B848",8,4)
-    blooms = []
-    windows = [(Matrix.Translation((side*1.55,FRONT-.036,1.05)),True) for side in (-1,1)]
-    windows += [(Matrix.Translation((2.226,y,1.05))@Matrix.Rotation(pi/2,4,'Z'),True) for y in (-.95,.93)]
-    windows += [(Matrix.Translation((-2.226,0,1.05))@Matrix.Rotation(-pi/2,4,'Z'),False)]
-    for transform,dressed in windows:
-        local = []
-        start = len(m.faces)
-        m.append(opening_window(dressed,local),transform)
-        blooms.extend((start,flower) for flower in local)
-    roof(m)
-    base = RIDGE-tan(PITCH)
-    m.soft_box((1,.90,base+.39),(.50,.50,1.22),"CFA288",.024)
-    for row in range(3):
-        z = base+.42+row*.205
-        for side in range(4):
-            band = Clay()
-            edges = [-.245,-.002,.245] if row%2==0 else [-.245,-.124,.124,.245]
-            for j,(l,r) in enumerate(zip(edges,edges[1:])):
-                stone_face(band,(l+r)/2,-.253,z,r-l-.018,.18,.016,
-                           ("B67961","CB8B6C","AE705C")[(row+j+side)%3],.016)
-            m.append(band,Matrix.Translation((1,.90,0))@Matrix.Rotation(side*pi/2,4,'Z'))
-    m.soft_box((1,.90,base+1.06),(.62,.62,.12),"C9553A",.025)
-    m.box((1,.90,CHIMNEY_TOP+.002),(.385,.385,.009),"34261C")
-    house = m.finish("farmhouse")
-    if not standalone:
-        # Flower heads need more than a few isolated texels beneath the eaves.
-        # Reserve two rows for their front/back projections on the existing house atlas.
-        from meadow_bake import unwrap
-        unwrap(house,1008,1760)
-        uv = house.data.uv_layers.active.uv
-        for loop in uv:
-            loop.vector.y *= .90
-        for slot,(start,flower) in enumerate(blooms):
-            for index,back,coords in flower:
-                face = house.data.polygons[start+index]
-                for loop,(u,v) in zip(face.loop_indices,coords):
-                    uv[loop].vector = ((slot+.5+.36*u)/len(blooms),.930+.045*back+.018*v)
-    empty("door",(0,FRONT,0),house)
+    mesh = Clay()
+    wall_faces(mesh)
+    foundation(mesh)
+    entrance_and_loft(mesh)
+    trough(mesh)
+    straw_shades = {}
+    for side in (-1, 1):
+        for i, (inner, outer, color) in enumerate([
+            (0, 1.09, "F0C45A"), (.76, 1.85, "EBBC51"), (1.53, 2.49, "E7B449"),
+        ]):
+            thatch_course(mesh, straw_shades, side, i, inner, outer, color)
+    ridge_roll(mesh)
+
+    def paint(role, pos, color):
+        shade = straw_shades.get(tuple(pos))
+        return color * Vector(shade) if shade else color
+
+    house = mesh.finish("farmhouse", paint=paint)
+    empty("door", (0, FRONT, 0), house)
     if standalone:
-        path,door = entrance(12)
-        empty("path_start",(0,FRONT-hypot(path[0]-door[0],path[1]-door[1])/HOUSE_SCALE,0),house)
-    empty("chimney_top",(1,.90,CHIMNEY_TOP+.008),house)
-    for side,name in [(-1,"door_left"),(1,"door_right")]:
-        leaf = Clay()
-        for j in range(5):
-            panel(leaf,-side*(j+.5)*.152,0,.91,.141,1.82,.078,("C98951","D4965C","C2824D")[j%3],.010)
-        for z in (.24,1.59):
-            panel(leaf,-side*.38,-.046,z,.70,.122,.045,"A9622F")
-            panel(leaf,-side*.38,.046,z,.70,.095,.027,"AD7040")
-            panel(leaf,-side*.074,.05,z,.12,.060,.025,"312622",.008)
-        leaf.stick((-side*.082,-.054,.30),(-side*.674,-.054,1.53),.104,.045,"A9622F",.009)
-        obj = leaf.finish(name,parent=house)
-        obj.location = (side*.765,FRONT-.068,0)
-        obj.rotation_euler.z = radians(side*100)
+        path, door = entrance(12)
+        distance = hypot(path[0]-door[0], path[1]-door[1])/HOUSE_SCALE
+        empty("path_start", (0, FRONT-distance, 0), house)
+    door_leaf(house, -1, "door_left")
+    door_leaf(house, 1, "door_right")
     return house
