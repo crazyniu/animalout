@@ -1,4 +1,4 @@
-// 包体压缩：界面图、卡面的 PNG 量化成 256 色调色板（libimagequant，带透明，肉眼无差）。
+// 包体压缩：界面图、卡面、加载页（boot 包）的 PNG 量化成 256 色调色板（libimagequant，带透明，肉眼无差）。
 // 已经是调色板 PNG 的跳过（可以反复跑，不会越压越糊）。
 // 用法：node tools/art/compress.mjs [--dry | --check]（--check：有没压过的图就报错，./run.sh check 用）
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import sharp from 'sharp';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const RES = join(ROOT, 'assets/resources');
-const DIRS = ['ui/kit', 'ui/icon', 'card'];
+const DIRS = ['ui/kit', 'ui/icon', 'card'].map((d) => join(RES, d)).concat(join(ROOT, 'assets/boot'));
 const check = process.argv.includes('--check');
 const dry = check || process.argv.includes('--dry');
 
@@ -20,8 +20,7 @@ function isPalette(buf) {
 let before = 0;
 let after = 0;
 let changed = 0;
-for (const d of DIRS) {
-  const dir = join(RES, d);
+for (const dir of DIRS) {
   for (const f of readdirSync(dir)) {
     if (!f.endsWith('.png')) continue;
     const p = join(dir, f);
