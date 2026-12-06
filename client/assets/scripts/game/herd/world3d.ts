@@ -33,6 +33,7 @@ import {
 } from 'cc';
 import { Dir, DX, DY, GameEvent, GameState, HerdLevel, route, TAG } from '../../core/herd/rules';
 import { sfx } from '../../services/audio';
+import { reportError } from '../../ui/shell';
 import { Gear, GearKit, Lasso, Pen, Tether, Tractor, flyScissors } from './gear3d';
 import * as Pool from './pool3d';
 import { Rng } from '../../core/rng/rng';
@@ -447,13 +448,18 @@ function loadScene(w: number, h: number): Promise<Prefab | null> {
     sceneCache.set(key, null);
     return Promise.resolve(null);
   }
-  const p = new Promise<Prefab | null>((resolve) =>
-    resources.load(info.path, Prefab, (err: Error | null, scene: Prefab) => {
+  // 有这个尺寸的整景却读不出来（和「没做这个尺寸」不一样）：再读一次，还不行报错，这一局先用代码搭的顶上、不留空场地，
+  // 不记进缓存，下一局再读（issue #2）
+  const once = (): Promise<Prefab | null> =>
+    new Promise((resolve) => resources.load(info.path, Prefab, (err: Error | null, scene: Prefab) => resolve(err || !scene ? null : scene)));
+  const p = once()
+    .then((scene) => scene ?? once())
+    .then((scene) => {
       sceneLoading.delete(key);
-      if (!err && scene) sceneCache.set(key, scene);
-      resolve(err ? null : scene);
-    }),
-  );
+      if (scene) sceneCache.set(key, scene);
+      else reportError('herd.scene', new Error(`整景读不出来：${info.path}`));
+      return scene;
+    });
   sceneLoading.set(key, p);
   return p;
 }
@@ -729,7 +735,7 @@ export class World3D {
     this.catcher.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
     this.catcher.on(Node.EventType.TOUCH_MOVE, this.onTouchMove, this);
     this.catcher.on(Node.EventType.TOUCH_END, this.onTouchEnd, this);
-    this.catcher.on(Node.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
+    this.catcher.on(Node.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
     this.root.addComponent(Ticker).fn = (dt) => this.tick(dt);
   }
 
@@ -1307,6 +1313,13 @@ export class World3D {
     this.cam.camera?.update(true);
   }
 
+  /** 窗口、安全区变了（局内页的 relayout）：按新的上下界面重新取景，这一局的牛、动画都不动 */
+  refit(fitTop: number, fitBottom: number): void {
+    this.o.fitTop = fitTop;
+    this.o.fitBottom = fitBottom;
+    this.fit();
+  }
+
   /** 场地（连同环道、农舍顶）放进屏幕上、下界面之间，左右留一点边 */
   private fit(): void {
     const { w, h } = this.lv;
@@ -1427,6 +1440,13 @@ export class World3D {
       this.clampPan();
       this.place();
     }
+  }
+
+  /** 触点被系统收走（来电、系统手势、弹窗）：只清触点和双指状态，不算点了一下（issue #2） */
+  private onTouchCancel(e: EventTouch): void {
+    const t = e.touch;
+    if (t) this.touches.delete(t.getID());
+    if (this.touches.size < 2) this.pinchFrom = 0;
   }
 
   private onTouchEnd(e: EventTouch): void {
