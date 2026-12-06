@@ -69,3 +69,36 @@ export function failPopup(o: { why: string; onRetry: () => void; onHome: () => v
   });
   at(home.node, 0, -232);
 }
+
+/**
+ * 进关没读出来（关卡文件、数值、场地读失败）：「加载失败」+ 绿色重试 + 蓝色回主页。不能关掉，免得留在一片空场地上没路走（issue #2）
+ */
+export function loadFailPopup(o: { onRetry: () => void; onHome: () => void }): void {
+  const p = openPopup({ w: 600, h: 460, title: tr('BOOT_RETRY'), noClose: true });
+  const why = text(p.body, tr('BOOT_FAIL'), 36, { width: 520 });
+  at(why.node, 0, 90);
+  const retry = button(p.body, {
+    color: 'green',
+    w: 440,
+    h: 108,
+    fontSize: 42,
+    label: tr('BOOT_RETRY'),
+    onTap: () => {
+      p.close();
+      o.onRetry();
+    },
+  });
+  at(retry.node, 0, -40);
+  const home = button(p.body, {
+    color: 'blue',
+    w: 440,
+    h: 96,
+    fontSize: 38,
+    label: tr('H_TO_HOME'),
+    onTap: () => {
+      p.close();
+      o.onHome();
+    },
+  });
+  at(home.node, 0, -160);
+}
