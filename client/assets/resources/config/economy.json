@@ -323,12 +323,13 @@
   ]
  },
  "iap": {
-  "_comment": "充值的商品（docs/10 第 5.3 节）：id 要和两端商店后台建的一样；price 只给网页试玩看，真机用商店给的当地价钱；noAds 是去广告（后台建成非消耗型，其它都是消耗型）。每个游戏都要有卖金币道具的和去广告",
+  "_comment": "充值的商品（docs/10 第 5.3 节）：id 要和两端商店后台建的一样；price 只给网页试玩看，真机用商店给的当地价钱；noAds 是去广告（后台建成非消耗型，其它都是消耗型）。每个游戏都要有卖金币道具的和去广告。tools：礼包能发的道具（存档键）；出圈玩法的道具是移除、洗牌、翻转（herd.json 的 props），不是底座的 undo / hint / shuffle",
+  "tools": ["herd_remove", "herd_shuffle", "herd_flip"],
   "products": [
-   { "id": "pack_starter", "price": "$0.99", "coins": 500, "skills": { "undo": 1, "hint": 1, "shuffle": 1 }, "tag": "hot", "once": true },
+   { "id": "pack_starter", "price": "$0.99", "coins": 500, "skills": { "herd_remove": 1, "herd_shuffle": 1, "herd_flip": 1 }, "tag": "hot", "once": true },
    { "id": "remove_ads", "price": "$2.99", "noAds": true },
    { "id": "coins_s", "price": "$1.99", "coins": 1200 },
-   { "id": "pack_tools", "price": "$2.99", "skills": { "undo": 5, "hint": 5, "shuffle": 5 } },
+   { "id": "pack_tools", "price": "$2.99", "skills": { "herd_remove": 5, "herd_shuffle": 5, "herd_flip": 5 } },
    { "id": "coins_m", "price": "$4.99", "coins": 3500 },
    { "id": "coins_l", "price": "$9.99", "coins": 8000, "tag": "best" },
    { "id": "coins_xl", "price": "$19.99", "coins": 18000 }
