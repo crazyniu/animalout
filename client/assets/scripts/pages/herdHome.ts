@@ -6,7 +6,7 @@ import { Color, Label, Node } from 'cc';
 import * as TestMode from '../devtools/testMode';
 import { herdConfig, levelReady, loadLevel, prepareLevel } from '../game/herd/herdPage';
 import { coinBar, levelLabel } from '../game/herd/hud';
-import { mascot3d, mascotLoaded } from '../game/herd/mascot3d';
+import { mascot3d, mascotLoaded, refreshMascotWear } from '../game/herd/mascot3d';
 import { hurry } from '../game/herd/pool3d';
 import { App } from '../services/app';
 import * as fx from '../ui/fx';
@@ -170,6 +170,9 @@ export class HerdHomePage extends Page {
   private sideChanged(): void {
     if (!this.root?.isValid) return;
     this.refresh();
+    // 换了饰品：吉祥物换上；局内的牛要戴的那件在池子里先备好（点「开始」当场进）
+    refreshMascotWear();
+    void prepareLevel(App.save.data.level);
     void herdConfig().then((c) => {
       if (!this.root?.isValid) return;
       for (const [id, n] of this.sides) {
