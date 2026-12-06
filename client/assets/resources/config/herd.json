@@ -23,6 +23,7 @@
   "ambience": {
     "bed": "farm_bed",
     "bedVolume": 0.5,
+    "musicVolume": 0.22,
     "shots": [
       {
         "name": "farm_bird",
