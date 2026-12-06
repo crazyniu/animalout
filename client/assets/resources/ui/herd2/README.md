@@ -4,10 +4,12 @@
 - `chest.png` · 300 × 280 px · 闭合的金边木宝箱
 - `home_bg.jpg` · 1080 × 1920 px · 主页晴天牧场背景
 - `ribbon_gold.png` · 900 × 244 px · 过关金色空白缎带
-- `btn_icon_calendar.png` · 236 × 240 px · 黄色圆底日历按钮
-- `btn_icon_gift.png` · 231 × 240 px · 黄色圆底礼物按钮
-- `btn_icon_shop.png` · 239 × 240 px · 黄色圆底商店按钮
-- `btn_icon_brush.png` · 232 × 240 px · 黄色圆底画笔按钮
+- `home_signin.png` · 155 × 155 px · 主页入口键上的图标：日历（签到）
+- `home_gift.png` · 153 × 153 px · 主页入口键上的图标：礼物盒（礼包）
+- `home_market.png` · 159 × 159 px · 主页入口键上的图标：小摊（集市）
+- `home_dress.png` · 166 × 166 px · 主页入口键上的图标：刷子（装扮）
+
+  这四张是 `client/tools/home_icons.py` 从 Codex 画的黄色圆牌（`art/approved/ui/home_keys/btn_icon_*.png`，不进包）里抠出来、垫成正方形的；键本身是底座的蓝色方键
 - `icon_home.png` · 160 × 152 px · 白色小屋
 - `icon_remove.png` · 260 × 174 px · 移除道具，牛头与绿色上箭头
 - `icon_shuffle.png` · 260 × 146 px · 重排道具，牛头与绿色交叉箭头

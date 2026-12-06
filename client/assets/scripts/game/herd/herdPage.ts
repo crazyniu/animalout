@@ -49,6 +49,14 @@ const PROP_HEAD = 66;
 const HUD_ROW = 64;
 /** 贴着左右边的东西离边多远 */
 const EDGE = 20;
+/**
+ * 引导的手（ui/herd2/hand_point.png，206 × 260）：按原图的比例显示；指尖在图的右上角，
+ * 离图的中心往右 HAND_TIP_X、往上 HAND_TIP_Y。换了手的图，这四个数跟着量一遍
+ */
+const HAND_W = 103;
+const HAND_H = 130;
+const HAND_TIP_X = 34;
+const HAND_TIP_Y = 59;
 
 let cfg: HerdConfig | null = null;
 export async function herdConfig(): Promise<HerdConfig> {
@@ -697,13 +705,21 @@ export class HerdPage extends Page {
     return n;
   }
 
-  /** 一只白色的手，指着 (x, y) 点两下的样子，上面一句话 */
-  private hand(x: number, y: number, msg: string | null, path = 'herd2/hand_point'): Node {
+  /**
+   * 一只白色的手，指尖点在 (x, y) 上、一下一下点的样子，上面一句话。
+   * down：手倒过来从上往下指（指屏幕最下面的道具键时用：手在键的上面，不压住键上的图标和字）
+   */
+  private hand(x: number, y: number, msg: string | null, down = false): Node {
     const n = box('guide', this.stage!);
-    const h = img(n, path, 130, 130, 'hand');
-    at(h, x + 30, y - 58);
+    const h = img(n, 'herd2/hand_point', HAND_W, HAND_H, 'hand');
+    const s = down ? -1 : 1;
+    if (down) h.setScale(1, -1, 1);
+    // 点下去时指尖正好在目标上；抬起来时顺着手指的方向退一点
+    const on = new Vec3(x - HAND_TIP_X, y - s * HAND_TIP_Y, 0);
+    const off = new Vec3(x - HAND_TIP_X - 8, y - s * (HAND_TIP_Y + 14), 0);
+    h.setPosition(off);
     tween(h)
-      .repeatForever(tween(h).to(0.35, { position: new Vec3(x + 22, y - 44, 0) }).to(0.35, { position: new Vec3(x + 30, y - 58, 0) }))
+      .repeatForever(tween(h).to(0.35, { position: on }).to(0.35, { position: off }))
       .start();
     // 话放在顶栏下面一行：比连击条（顶栏里）低，两样同时出现时不叠
     if (msg) this.tip(n, msg, 0, Screen.top - TOP_BAR - 70);
@@ -761,12 +777,12 @@ export class HerdPage extends Page {
     if (this.guide?.getChildByName('hand') && this.guide.name === 'guide' && this.tutorialStep < 0) this.clearGuide();
   }
 
-  /** 没得走了：手指指着道具键，上面一句话 */
+  /** 没得走了：手从上往下指着中间那个道具键的上沿（不压住键上的图标和字），上面一句话 */
   private showStuck(): void {
     if (this.stuckShown || this.busy) return;
     this.stuckShown = true;
     this.clearGuide();
-    this.guide = this.hand(0, this.propY + 44, tr('HERD_STUCK'));
+    this.guide = this.hand(0, this.propTop - 12, tr('HERD_STUCK'), true);
   }
 
   private clearStuck(): void {
