@@ -9,6 +9,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from catalog import ART, ASSETS, MODELS
 from mechanic_props import MECHANIC_PROPS, ORIENTATION
+from field_objects import FIELD_OBJECTS
 
 
 def export(name, builder):
@@ -22,7 +23,7 @@ def export(name, builder):
     high = Vector([max(v[i] for v in coords) for i in range(3)])
     extent = high-low
     shift = Vector((-(low.x+high.x)/2,-(low.y+high.y)/2,-low.z))
-    if name in {"farmhouse", "mascot_cow"} or name in MECHANIC_PROPS:
+    if name in {"farmhouse", "mascot_cow", "pen_wood", "pen_hedge", "stake"} or name in MECHANIC_PROPS:
         shift = Vector((0,0,0))
     if root.type == "MESH":
         root.data.transform(Matrix.Translation(shift))
@@ -39,8 +40,13 @@ def export(name, builder):
     nodes = root.name
     if children:
         nodes += " → " + "、".join(sorted(o.name for o in children))
+    if name.startswith("pen_"):
+        nodes = f"{name} → side_n、side_e、side_s、side_w<br>side_s → sign"
     direction = "头朝 +Y" if root.name in {"cow","horse","bull"} else "门朝 −Y" if name=="farmhouse" else (
         "横杆沿 X" if name=="fence_2m" else "光束向下" if name=="ufo" else "—")
+    if name in FIELD_OBJECTS:
+        direction = {"pen_wood":"牌朝 −Y 斜上，5 × 5 中心地面", "pen_hedge":"牌朝 −Y 斜上，5 × 5 中心地面",
+                     "stake":"桩顶朝 +Z，桩底中心", "tractor":"车头朝 +Y，占地中心地面"}[name]
     if name == "mascot_cow":
         direction = "脸朝 −Y"
         nodes = "mascot → body<br>body → head、leg_fl、leg_fr、leg_bl、leg_br、tail<br>head → ear_l、ear_r、eyes_happy、eyes_open、mouth"
@@ -56,12 +62,16 @@ if "--mechanic-only" in sys.argv:
     for name, builder in MECHANIC_PROPS.items():
         print(export(name, builder))
     sys.exit(0)
+if "--field-only" in sys.argv:
+    for name,builder in FIELD_OBJECTS.items():
+        print(export(name,builder))
+    sys.exit(0)
 if "--mascot-only" in sys.argv:
     print(export("mascot_cow", ASSETS["mascot_cow"]))
     sys.exit(0)
 if "--scenery-only" in sys.argv:
     for name, builder in ASSETS.items():
-        if name not in {"cow_holstein", "cow_black", "cow_brown", "calf", "horse", "bull", "mascot_cow", "ufo"} and name not in MECHANIC_PROPS:
+        if name not in {"cow_holstein", "cow_black", "cow_brown", "calf", "horse", "bull", "mascot_cow", "ufo"} and name not in MECHANIC_PROPS and name not in FIELD_OBJECTS:
             export(name, builder)
     sys.exit(0)
 if "--" in sys.argv and (names := sys.argv[sys.argv.index("--")+1:]):
