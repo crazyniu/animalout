@@ -9,6 +9,6 @@ elif [[ -x /Applications/Blender.app/Contents/MacOS/Blender ]]; then
 else
     blender=blender
 fi
-for script in export_models.py render_previews.py render_level2.py; do
+for script in export_models.py render_previews.py render_level2.py scene_meadow.py; do
     "$blender" -b --factory-startup --python-exit-code 1 -P "$script"
 done

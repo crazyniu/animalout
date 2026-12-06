@@ -12,7 +12,8 @@ from studio import Library, aim, camera_direction, daylight, render, setup
 
 def contact_sheet():
     tile, space, label = 342, 12, 40
-    col_count, row_count=4,5
+    col_count=4
+    row_count=(len(ASSETS)+col_count-1)//col_count
     width=col_count*(tile+space)+space
     height=row_count*(tile+label+space)+space
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -34,7 +35,7 @@ def contact_sheet():
         row,col=divmod(i,col_count)
         x=space+col*(tile+space)
         if row==row_count-1:
-            x+=(tile+space)//2
+            x+=(col_count*row_count-len(ASSETS))*(tile+space)//2
         y=height-space-row*(tile+label+space)
         bpy.ops.mesh.primitive_plane_add(size=tile/100,location=((x+tile/2)/100,(y-tile/2)/100,0))
         card=bpy.context.object
