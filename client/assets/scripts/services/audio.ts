@@ -1,5 +1,5 @@
 // 音效、背景音乐、局内环境声与震动。音效短，启动时一起读；背景音乐、环境声用到时再读。开关在存档 settings 里（docs/01）。
-// 「音乐」那一路：局外放背景音乐；局内照参考游戏不放音乐，放农场环境声（setAmbience），一样跟「音乐」开关走。
+// 「音乐」那一路：局外放背景音乐；局内背景音乐接着放、声音小一点（用户 2026-12-06），底下叠农场环境声（setAmbience），一样跟「音乐」开关走。
 import { AudioClip, AudioSource, Input, Node, input, resources } from 'cc';
 import { Ambience, AmbienceClock } from '../core/herd/ambience';
 import { Rng } from '../core/rng/rng';
@@ -156,9 +156,16 @@ function loadLong(name: string, done: (c: AudioClip) => void): void {
   });
 }
 
-/** 「音乐」那一路现在该放哪一条、多大声：局内是环境声的底，局外是背景音乐 */
-function wanted(): { name: string; volume: number } {
-  return ambience ? { name: ambience.bed, volume: ambience.bedVolume } : { name: 'bgm', volume: MUSIC_VOLUME };
+/** 「音乐」那一路现在该放哪几条、各多大声：局外只有背景音乐；局内是小声的背景音乐加环境声的底 */
+function wanted(): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!ambience) {
+    out.set('bgm', MUSIC_VOLUME);
+    return out;
+  }
+  if (ambience.musicVolume > 0) out.set('bgm', ambience.musicVolume);
+  out.set(ambience.bed, ambience.bedVolume);
+  return out;
 }
 
 /** 每一路按「要不要响」去叫引擎；刚叫过的等够 HOLD_MS 再叫（约一次稍后再对） */
@@ -203,20 +210,22 @@ function sync(): void {
 /** 按现在该放的定下每一路要不要响（设置里关着就都不响），再去对 */
 function retarget(): void {
   const on = App.save.data.settings.music;
-  const { name, volume } = wanted();
+  const want = wanted();
   for (const [n, t] of tracks) {
-    t.want = on && n === name;
-    if (t.want) t.volume = volume;
+    t.want = on && want.has(n);
+    if (t.want) t.volume = want.get(n) ?? 0;
   }
   sync();
 }
 
-/** 「音乐」那一路放现在该放的：别的几条暂停，这一条接着放（第一次用到时建） */
+/** 「音乐」那一路放现在该放的：别的几条暂停，要放的接着放（第一次用到时建）。局外、局内都有的背景音乐一直放着，只换音量 */
 export function playMusic(): void {
   if (!holder || !App.save.data.settings.music) return;
   retarget();
-  const { name } = wanted();
-  if (tracks.has(name)) return;
+  for (const name of wanted().keys()) if (!tracks.has(name)) addTrack(name);
+}
+
+function addTrack(name: string): void {
   loadLong(name, (c) => {
     if (!holder) return;
     if (!tracks.has(name)) {
@@ -235,7 +244,7 @@ export function playMusic(): void {
 }
 
 /**
- * 进局：换成农场环境声（a 来自 config/herd.json 的 ambience）；出局：传 null 换回背景音乐。
+ * 进局：背景音乐转小声、叠上农场环境声（a 来自 config/herd.json 的 ambience）；出局：传 null，只剩背景音乐、音量回来。
  * 零星的叫声要调用方每秒调一次 ambienceTick
  */
 export function setAmbience(a: Ambience | null): void {

@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""背景音乐（局外放的那条）：自己写的谱子，用真实乐器采样渲染（FluidR3_GM 音色库，MIT 许可，同 instruments.py）。
+"""背景音乐（局外、局内都放）：自己写的谱子，用真实乐器采样渲染（FluidR3_GM 音色库，MIT 许可，同 instruments.py）。
 
-用户 2026-12-06 定：要农场小游戏那种开场曲的感觉——笛子吹主旋律，木吉他扫弦垫底，明亮、轻快（《星露谷物语》那种风格，
-旋律、和声是这里原创的，不照任何现成曲子）。
+用户 2026-12-06 定：要《星露谷物语》开场曲那种风格（旋律、和声是这里原创的，不照任何现成曲子）；主旋律的乐器是用户在
+六个小样（--demo）里挑的马林巴（木琴，LEAD）。局外放，局内也放、声音小一点（config/herd.json 的 ambience.musicVolume）。
 
   C 大调（和局内音效同调），4/4，每分钟 112 拍，32 小节一圈（约 69 秒），首尾相接循环：
-  A   8 小节  笛子主旋律；木吉他扫弦、低音、沙锤
-  A'  8 小节  笛子变奏，停在属和弦上；加弦乐拨奏
-  B   8 小节  笛子往低处走、长音多，单簧管接一条副旋律，弦乐铺底
-  A'' 8 小节  主旋律再来一遍，钟琴高八度叠一层，弦乐铺底；最后一小节落回主和弦，接回开头
-  每种乐器单独渲染成一轨、按目标响度配比（STEMS）叠起来，加一点混响；混响尾巴绕回开头，循环接缝听不出。
+  A   8 小节  主旋律；木吉他扫弦、低音、沙锤
+  A'  8 小节  主旋律变奏，停在属和弦上；加弦乐拨奏、弦乐铺底
+  B   8 小节  主旋律往低处走、长音多，单簧管接一条副旋律，竖琴分解和弦、弦乐铺底
+  A'' 8 小节  主旋律再来一遍，钟琴高八度叠一层，竖琴、弦乐拨奏；最后一小节落回主和弦，接回开头
+  每一轨单独渲染、按目标响度配比（STEMS）叠起来，加一点混响；混响尾巴绕回开头，循环接缝听不出。
   演奏加了一点点人味：起音前后差几毫秒、力度有起伏（固定种子，每次跑出来一样）。
 
 写出 assets/resources/audio/bgm.wav（44.1 kHz、16 位、单声道，响度按 BS.1770 调到 TARGET_LUFS），
 再跑 node client/tools/audio/bgm_mp3.mjs（或 ./run.sh art-compress）转成进包的 bgm.mp3（转完 wav 会删掉）。
 
-用法：python3 client/tools/audio/bgm.py <FluidR3_GM.sf2 的路径>
+用法：python3 client/tools/audio/bgm.py <FluidR3_GM.sf2 的路径> [--lead 乐器] [--demo 小样.wav]
+  乐器见 LEADS；--demo 只出前 16 小节、结尾淡出，写到给的路径，不动游戏里的文件
   音色库：Debian 的 fluid-soundfont 源码包（fluid-soundfont_3.1.orig.tar.gz）里的 FluidR3_GM.sf2，不进仓库
 依赖：pip install --no-deps tinysoundfont；pip install numpy
 """
@@ -39,10 +40,21 @@ TARGET_LUFS = -20.0
 PEAK_DB = -1.5
 
 # GM 音色号
-FLUTE, CLARINET, GUITAR, BASS, PIZZ, STRINGS, GLOCK = 73, 71, 25, 32, 45, 48, 9
+FLUTE, RECORDER, PANFLUTE, CLARINET, GUITAR, BASS, PIZZ, STRINGS, HARP, GLOCK, MARIMBA = 73, 74, 75, 71, 25, 32, 45, 48, 46, 9, 12
 DRUMS = "drums"  # 打击乐组：36 大鼓、54 铃鼓、70 沙锤
-# 各轨的目标响度（dB，整轨的 RMS），主次在这里定：笛子最前，吉他其次，别的垫在后面
-STEMS = {FLUTE: -17.0, GUITAR: -22.0, BASS: -24.0, CLARINET: -25.0, PIZZ: -28.0, STRINGS: -29.0, GLOCK: -31.0, DRUMS: -30.0}
+# 主旋律用什么吹：名字 → [(音色, 移几个八度, 这一层比主层轻多少 dB)]。默认 LEAD；--lead 名字 换着听
+LEADS = {
+    "flute": [(FLUTE, 0, 0)],
+    "woodwinds": [(FLUTE, 0, 0), (CLARINET, -1, 5)],  # 长笛加低八度的单簧管：小管弦乐团开场曲的那种木管齐奏
+    "recorder": [(RECORDER, 0, 0)],
+    "panflute": [(PANFLUTE, 0, 0)],
+    "marimba": [(MARIMBA, 0, 0)],
+    "glock": [(GLOCK, 0, 0)],
+}
+LEAD = "marimba"  # 用户 2026-12-06 在六个小样里挑的第 5 个
+# 各轨的目标响度（dB，只量它在响的那几段的 RMS），主次在这里定：主旋律最前，吉他其次，别的垫在后面
+STEMS = {"lead": -17.0, "guitar": -23.0, "bass": -24.0, "counter": -24.0, "pizz": -26.0, "harp": -27.0,
+         "strings": -28.0, "glock": -29.0, "drums": -30.0}
 
 NOTE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
@@ -124,23 +136,27 @@ TRIAD = {
 STRUM = [(0, 1, 1.0), (2, 1, 0.8), (3, -1, 0.6), (5, -1, 0.65), (6, 1, 0.8), (7, -1, 0.6)]
 
 
-def score(rng: np.random.Generator) -> list:
-    """整首的音符：(起始秒, 音色, MIDI 号, 力度, 时值秒)"""
+def score(rng: np.random.Generator, lead: str) -> list:
+    """整首的音符：(起始秒, 轨, 音色, MIDI 号, 力度, 时值秒)"""
     notes = []
 
     def jitter(ms: float = 6) -> float:
         return float(rng.normal(0, ms / 1000))
 
-    def melody(prog, bars, start_bar: int, vel: float, legato: float = 0.92, octave: int = 0) -> None:
+    def melody(track, prog, bars, start_bar: int, vel: float, legato: float = 0.92, octave: int = 0) -> None:
         for b, bar in enumerate(bars):
             t = (start_bar + b) * BAR
             for i, (name, n) in enumerate(bar):
                 if name is not None:
                     # 句首、强拍重一点
-                    accent = 8 if (t - (start_bar + b) * BAR) < 1e-6 else (3 if i % 2 == 0 else 0)
+                    accent = 8 if i == 0 else (3 if i % 2 == 0 else 0)
                     v = vel + accent + rng.normal(0, 4)
-                    notes.append((max(0, t + jitter(5)), prog, m(name) + 12 * octave, int(np.clip(v, 30, 127)), n * EIGHTH * legato))
+                    notes.append((t + jitter(5), track, prog, m(name) + 12 * octave, int(np.clip(v, 30, 127)), n * EIGHTH * legato))
                 t += n * EIGHTH
+
+    def lead_part(bars, start_bar: int, vel: float, legato: float = 0.92) -> None:
+        for prog, octave, down in LEADS[lead]:
+            melody("lead", prog, bars, start_bar, vel - down * 2, legato, octave)
 
     def guitar(chords, start_bar: int, vel: float) -> None:
         for b, ch in enumerate(chords):
@@ -151,59 +167,74 @@ def score(rng: np.random.Generator) -> list:
                 strings = keys if way > 0 else keys[::-1][:4]  # 往上扫只扫到高的几根
                 for j, key in enumerate(strings):
                     v = vel * k * (1 - 0.06 * j) + rng.normal(0, 3)
-                    notes.append((max(0, t + j * 0.009), GUITAR, key, int(np.clip(v, 20, 127)), EIGHTH * 2.2))
+                    notes.append((t + j * 0.009, "guitar", GUITAR, key, int(np.clip(v, 20, 127)), EIGHTH * 2.2))
 
     def bass(chords, start_bar: int, vel: float) -> None:
         for b, ch in enumerate(chords):
             r = m(ROOT[ch])
             fifth = r + 7 if r + 7 <= m("C3") else r - 5
             t0 = (start_bar + b) * BAR
-            notes.append((t0 + jitter(3), BASS, r, int(vel + rng.normal(0, 3)), BEAT * 1.8))
-            notes.append((t0 + 2 * BEAT + jitter(3), BASS, fifth, int(vel - 8 + rng.normal(0, 3)), BEAT * 1.4))
-            notes.append((t0 + 3.5 * BEAT + jitter(3), BASS, r, int(vel - 14 + rng.normal(0, 3)), BEAT * 0.45))
+            notes.append((t0 + jitter(3), "bass", BASS, r, int(vel + rng.normal(0, 3)), BEAT * 1.8))
+            notes.append((t0 + 2 * BEAT + jitter(3), "bass", BASS, fifth, int(vel - 8 + rng.normal(0, 3)), BEAT * 1.4))
+            notes.append((t0 + 3.5 * BEAT + jitter(3), "bass", BASS, r, int(vel - 14 + rng.normal(0, 3)), BEAT * 0.45))
 
     def pad(chords, start_bar: int, vel: float) -> None:
         for b, ch in enumerate(chords):
             t0 = (start_bar + b) * BAR
             for key in TRIAD[ch]:
-                notes.append((t0, STRINGS, m(key), int(vel), BAR * 1.02))
+                notes.append((t0, "strings", STRINGS, m(key), int(vel), BAR * 1.02))
 
     def pizz(chords, start_bar: int, vel: float) -> None:
         for b, ch in enumerate(chords):
             t0 = (start_bar + b) * BAR
             for beat in (1, 3):
                 for key in TRIAD[ch]:
-                    notes.append((t0 + beat * BEAT + jitter(4), PIZZ, m(key) + 12, int(vel + rng.normal(0, 4)), BEAT * 0.5))
+                    notes.append((t0 + beat * BEAT + jitter(4), "pizz", PIZZ, m(key) + 12, int(vel + rng.normal(0, 4)), BEAT * 0.5))
+
+    def harp(chords, start_bar: int, vel: float) -> None:
+        """竖琴分解和弦：每小节往上一串、往下一串，十六分音符"""
+        for b, ch in enumerate(chords):
+            t0 = (start_bar + b) * BAR
+            tri = [m(k) for k in TRIAD[ch]]
+            up = tri + [k + 12 for k in tri] + [tri[0] + 24]
+            run = up + up[-2:0:-1]
+            for i, key in enumerate(run[:16]):
+                notes.append((t0 + i * EIGHTH / 2 + jitter(3), "harp", HARP, key, int(vel + rng.normal(0, 4) - (6 if i % 4 else 0)), EIGHTH * 2))
 
     def perc(start_bar: int, bars: int, kick: bool) -> None:
         for b in range(bars):
             t0 = (start_bar + b) * BAR
             for e in range(8):
                 v = (52 if e % 2 else 38) + rng.normal(0, 5)
-                notes.append((t0 + e * EIGHTH + jitter(4), DRUMS, 70, int(np.clip(v, 20, 127)), EIGHTH))
+                notes.append((t0 + e * EIGHTH + jitter(4), "drums", DRUMS, 70, int(np.clip(v, 20, 127)), EIGHTH))
             for beat in (1, 3):
-                notes.append((t0 + beat * BEAT + jitter(4), DRUMS, 54, int(58 + rng.normal(0, 4)), BEAT))
+                notes.append((t0 + beat * BEAT + jitter(4), "drums", DRUMS, 54, int(58 + rng.normal(0, 4)), BEAT))
             if kick:
                 for beat in (0, 2):
-                    notes.append((t0 + beat * BEAT + jitter(3), DRUMS, 36, int(70 + rng.normal(0, 4)), BEAT))
+                    notes.append((t0 + beat * BEAT + jitter(3), "drums", DRUMS, 36, int(70 + rng.normal(0, 4)), BEAT))
 
     # A：0–7，A'：8–15，B：16–23，A''：24–31
-    melody(FLUTE, MEL_A, 0, 92)
-    melody(FLUTE, MEL_A2, 8, 94)
-    melody(FLUTE, MEL_B, 16, 84, legato=0.97)
-    melody(FLUTE, MEL_A, 24, 98)
-    melody(CLARINET, CLAR_B, 16, 70, legato=0.98)
-    melody(GLOCK, MEL_A, 24, 70, legato=0.6, octave=1)
+    lead_part(MEL_A, 0, 92)
+    lead_part(MEL_A2, 8, 94)
+    lead_part(MEL_B, 16, 84, legato=0.97)
+    lead_part(MEL_A, 24, 98)
+    melody("counter", CLARINET if lead != "woodwinds" else FLUTE, CLAR_B, 16, 70, legato=0.98, octave=0 if lead != "woodwinds" else 1)
+    if lead != "glock":
+        melody("glock", GLOCK, MEL_A, 24, 70, legato=0.6, octave=1)
     for start, chords in ((0, CHORDS_A), (8, CHORDS_A2), (16, CHORDS_B), (24, CHORDS_A)):
-        guitar(chords, start, 64 if start != 16 else 54)
+        guitar(chords, start, 60 if start != 16 else 50)
         bass(chords, start, 84 if start != 16 else 74)
     pizz(CHORDS_A2, 8, 62)
+    pizz(CHORDS_A, 24, 58)
+    harp(CHORDS_B, 16, 60)
+    harp(CHORDS_A, 24, 54)
+    pad(CHORDS_A2, 8, 50)
     pad(CHORDS_B, 16, 58)
     pad(CHORDS_A, 24, 54)
     perc(0, 16, kick=True)
     perc(16, 8, kick=False)
     perc(24, 8, kick=True)
-    return notes
+    return [(max(0.0, n[0]),) + n[1:] for n in notes]
 
 
 # ---------- 渲染 ----------
@@ -211,24 +242,22 @@ class Renderer:
     def __init__(self, sf2: str) -> None:
         self.synth = tinysoundfont.Synth(samplerate=SR)
         self.sf = self.synth.sfload(sf2)
-        self.chan: dict = {}
 
-    def channel(self, prog) -> int:
-        if prog not in self.chan:
-            ch = 9 if prog == DRUMS else [c for c in range(16) if c != 9][len([p for p in self.chan if p != DRUMS])]
+    def stem(self, notes: list, length: float) -> np.ndarray:
+        """一轨（单声道）。轨里每种音色一个通道"""
+        chans: dict = {}
+        for _, _, prog, _, _, _ in notes:
+            if prog in chans:
+                continue
+            ch = 9 if prog == DRUMS else [c for c in range(16) if c != 9][len([p for p in chans if p != DRUMS])]
             if prog == DRUMS:
                 self.synth.program_select(ch, self.sf, 128, 0, True)
             else:
                 self.synth.program_select(ch, self.sf, 0, prog)
-            self.chan[prog] = ch
-        return self.chan[prog]
-
-    def stem(self, notes: list, length: float) -> np.ndarray:
-        """一种乐器的一轨（单声道）"""
+            chans[prog] = ch
         ev = []
-        for t, prog, key, vel, dur in notes:
-            t = max(0.0, t)  # 第一拍往前抖的几毫秒挪回 0
-            ch = self.channel(prog)
+        for t, _, prog, key, vel, dur in notes:
+            ch = chans[prog]
             ev.append((t, 1, ch, key, int(vel)))
             ev.append((t + dur, 0, ch, key, 0))
         ev.sort(key=lambda e: (e[0], e[1]))
@@ -246,6 +275,8 @@ class Renderer:
         n = int(length * SR) - pos
         if n > 0:
             out.append(np.frombuffer(bytes(self.synth.generate(n)), dtype=np.float32).copy())
+        # 余音放干净，下一轨从安静开始
+        self.synth.generate(int(SR * 4))
         x = np.concatenate(out).reshape(-1, 2).mean(axis=1).astype(np.float64)
         return x[: int(length * SR)]
 
@@ -299,15 +330,24 @@ def lufs(x: np.ndarray) -> float:
 
 
 def main() -> None:
-    if len(sys.argv) < 2:
-        raise SystemExit("用法：python3 client/tools/audio/bgm.py <FluidR3_GM.sf2 的路径>")
-    notes = score(np.random.default_rng(20261206))
-    r = Renderer(sys.argv[1])
+    args = sys.argv[1:]
+    if not args:
+        raise SystemExit("用法：python3 client/tools/audio/bgm.py <FluidR3_GM.sf2 的路径> [--lead 名字] [--demo 输出.wav]")
+    sf2 = args[0]
+    lead = args[args.index("--lead") + 1] if "--lead" in args else LEAD
+    demo = Path(args[args.index("--demo") + 1]) if "--demo" in args else None
+    if lead not in LEADS:
+        raise SystemExit(f"--lead 只能是 {', '.join(LEADS)}")
+    notes = score(np.random.default_rng(20261206), lead)
+    r = Renderer(sf2)
     length = LOOP + TAIL
     mix = np.zeros(int(length * SR))
-    for prog, db in STEMS.items():
-        s = r.stem([n for n in notes if n[1] == prog], length)
-        # 只量它在响的那几段（单簧管、钟琴只在一段里出现，按整首平均会被抬得太响）
+    for track, db in STEMS.items():
+        sel = [n for n in notes if n[1] == track]
+        if not sel:
+            continue
+        s = r.stem(sel, length)
+        # 只量它在响的那几段（副旋律、钟琴只在一段里出现，按整首平均会被抬得太响）
         blk = int(0.05 * SR)
         ms = np.array([np.mean(s[i:i + blk] ** 2) for i in range(0, int(LOOP * SR) - blk, blk)])
         rms = np.sqrt(np.mean(ms[ms > ms.max() * 1e-4]))
@@ -323,14 +363,21 @@ def main() -> None:
         gain -= peak - PEAK_DB
         peak = PEAK_DB
     out *= 10 ** (gain / 20)
-    OUT.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(OUT / "bgm.wav"), "wb") as f:
+    if demo:
+        # 试听小样：只要前 16 小节（A、A'），结尾淡出两秒
+        cut = int(16 * BAR * SR)
+        out = mix[:cut + int(2 * SR)] * 10 ** (gain / 20)
+        out[cut:] *= np.linspace(1, 0, len(out) - cut) ** 2
+    path = demo or OUT / "bgm.wav"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(SR)
         f.writeframes(np.round(np.clip(out, -1, 1) * 32767).astype("<i2").tobytes())
-    print(f"✓ bgm.wav {LOOP:.1f} 秒（{BARS} 小节，每分钟 {BPM} 拍），响度 {lufs(out):.1f}，峰值 {peak:.1f} dB")
-    print("  再跑 node client/tools/audio/bgm_mp3.mjs 转成 bgm.mp3")
+    print(f"✓ {path.name}（主旋律 {lead}）{len(out) / SR:.1f} 秒，峰值 {peak:.1f} dB")
+    if not demo:
+        print("  再跑 node client/tools/audio/bgm_mp3.mjs 转成 bgm.mp3")
 
 
 if __name__ == "__main__":
