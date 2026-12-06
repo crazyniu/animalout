@@ -7,14 +7,15 @@ import { decode, LevelFile } from '../../core/herd/level';
 import { exitable, GameEvent, GameState, HerdLevel, Status, tap, useFlip, useRemove, useShuffle } from '../../core/herd/rules';
 import { spendTool } from '../../core/meta/wallet';
 import { App } from '../../services/app';
-import { applySettings, buzz, sfx } from '../../services/audio';
+import { buzz, sfx } from '../../services/audio';
 import { loadJson } from '../../services/config';
 import * as fx from '../../ui/fx';
 import { tr } from '../../ui/i18n';
 import { at, blockInput, box, fit, fmtCoins, img, onTap, opacity, textWidth, tint } from '../../ui/kit';
 import { Screen } from '../../ui/screen';
 import { Page, reportError, ui } from '../../ui/shell';
-import { banner, bigButton, bubble, buttonContent, capsSmall, capsTitle, circleKey, closeKey, comboChip, darkCaps, darkPill, heroLabel, iconOn, itemButton, K, label, panel, pauseKey, progressBar, ray, toggle, Tone } from './skin';
+import { banner, bigButton, bubble, buttonContent, capsSmall, capsTitle, closeKey, comboChip, darkPill, heroLabel, iconOn, itemButton, K, label, panel, pauseKey, progressBar, ray, Tone } from './skin';
+import { PANEL_W, soundBlock } from './settingsUi';
 import { World3D } from './world3d';
 
 export interface HerdArg {
@@ -157,18 +158,18 @@ export class HerdPage extends Page {
     const stage = this.stage!;
     const hudY = Screen.top - 64;
 
-    // 顶栏：暂停、金币、关号
-    at(pauseKey(stage, 78, () => this.pause()), Screen.left + 58, hudY);
+    // 顶栏：左边金币，中间关号（没有底，白字深描边直接压在场景上），右边暂停
     const pill = darkPill(stage, 170, 54, 'coins');
-    at(pill, Screen.left + 214, hudY);
+    at(pill, Screen.left + 138, hudY);
     this.coinIcon = img(stage, 'herd2/coin', 66, 66, 'coin');
-    at(this.coinIcon, Screen.left + 134, hudY);
+    at(this.coinIcon, Screen.left + 56, hudY);
     this.coinLabel = label(pill, '', 34, K.olive);
     at(this.coinLabel.node, 18, 0);
     this.refreshCoins();
-    const lvPill = darkPill(stage, 236, 64, 'level');
-    at(lvPill, 70, hudY);
-    at(label(lvPill, tr('UI_LEVEL', this.level), 38, K.olive).node, 0, 1);
+    const lv = heroLabel(stage, tr('UI_LEVEL', this.level), 50, new Color(46, 72, 22, 255), new Color(30, 50, 12, 210), 330);
+    fit(lv, 330);
+    at(lv.node, 0, hudY + 2);
+    at(pauseKey(stage, 78, () => this.pause()), Screen.right - 58, hudY);
 
     // 底下三个道具
     PROPS.forEach((id, k) => {
@@ -617,33 +618,18 @@ export class HerdPage extends Page {
     if (this.overlay || this.ended) return;
     this.touched();
     const o = this.cover();
-    // 尺寸、位置按 pause.jpg 量的（设计图 941 宽 → 750 设计单位）
-    const p = panel(o, 546, 790);
+    // 和设置同一套版式（settingsUi.ts）：上面音效、音乐、震动三个开关，下面继续、重来、回主页
+    const h = 760;
+    const p = panel(o, PANEL_W, h);
     at(p, 0, 0);
     fx.popIn(p, 0, 0.25);
     const rib = img(p, 'herd2/ribbon_green', 510, 138, 'ribbon');
-    at(rib, 0, 404);
-    at(capsTitle(rib, tr('HERD_PAUSED'), 80, 'green', 380).node, 0, 16);
-    at(closeKey(p, 78, () => this.closeOverlay()), 256, 392);
-
-    const set = App.save.data.settings;
-    const row = (x: number, icon: string, name: string, on: boolean, fn: (v: boolean) => void): void => {
-      at(circleKey(p, 124, 'green', icon), x, 250);
-      at(darkCaps(p, name, 38).node, x, 164);
-      at(toggle(p, on, tr('HERD_ON'), tr('HERD_OFF'), fn), x, 104);
-    };
-    row(-114, 'herd2/icon_sound', tr('HERD_SOUND'), set.sound, (v) => {
-      set.sound = v;
-      App.save.write();
-      applySettings();
-    });
-    row(114, 'herd2/icon_music', tr('HERD_MUSIC'), set.music, (v) => {
-      set.music = v;
-      App.save.write();
-      applySettings();
-    });
-    this.bigBtn(p, 0, -12, 450, 106, 'green', tr('HERD_RESUME'), 'herd2/icon_play', () => this.closeOverlay());
-    this.bigBtn(p, 0, -146, 450, 106, 'amber', tr('HERD_RESTART'), 'herd2/icon_restart', () => void this.start(this.level));
-    this.bigBtn(p, 0, -280, 450, 106, 'blue', tr('HERD_HOME'), 'herd2/icon_home', () => ui.go('home'));
+    at(rib, 0, h / 2 + 9);
+    at(capsTitle(rib, tr('HERD_PAUSED'), 76, 'green', 380).node, 0, 16);
+    at(closeKey(p, 78, () => this.closeOverlay()), PANEL_W / 2 - 34, h / 2 - 3);
+    soundBlock(p, 232);
+    this.bigBtn(p, 0, -5, 450, 106, 'green', tr('HERD_RESUME'), 'herd2/icon_play', () => this.closeOverlay());
+    this.bigBtn(p, 0, -135, 450, 106, 'amber', tr('HERD_RESTART'), 'herd2/icon_restart', () => void this.start(this.level));
+    this.bigBtn(p, 0, -265, 450, 106, 'blue', tr('HERD_HOME'), 'herd2/icon_home', () => ui.go('home'));
   }
 }

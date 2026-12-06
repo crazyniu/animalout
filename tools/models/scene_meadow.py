@@ -30,7 +30,8 @@ from studio import render
 def scenery(w,h,placements,fences):
     atlas,moving,prototypes = [],[],{}
     counts = {"tree":0,"pine":0,"bush":0}
-    chart = {"tree":240,"pine":230,"bush":132,"hay":175,"rock":80,"milk":95}
+    chart = {"tree":240,"pine":230,"bush":132,"hay":175,"rock":80,"milk":95,
+             "trough":110,"sunflowers":90,"mushrooms":80,"grass":70,"stump":90}
     for name,x,y,z,s,rotation in placements:
         if name not in prototypes:
             obj = ASSETS[name](name)

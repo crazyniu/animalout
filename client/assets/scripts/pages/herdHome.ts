@@ -1,13 +1,12 @@
 // 主页（照已确认的设计图 art/approved/design/home.jpg）：牧场背景、logo、中间的牛、左上金币、右上设置、两边各两个圆键、底下开始键和关号。
 // 版式照参考游戏的路子另做，不用底座的主页。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
-import { bigButton, buttonContent, capsTitle, circleKey, closeKey, darkCaps, darkPill, K, label, panel, tallScript, toggle } from '../game/herd/skin';
-import * as TestMode from '../devtools/testMode';
+import { bigButton, buttonContent, darkPill, K, label, tallScript } from '../game/herd/skin';
+import { settingsSheet } from '../game/herd/settingsUi';
 import { App } from '../services/app';
-import { applySettings } from '../services/audio';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, blockInput, box, fmtCoins, img, onTap, tint } from '../ui/kit';
+import { at, fmtCoins, img, onTap, tint } from '../ui/kit';
 import { Screen } from '../ui/screen';
 import { Page, ui } from '../ui/shell';
 
@@ -94,63 +93,17 @@ export class HerdHomePage extends Page {
   }
 
   /** 设置：音效、音乐两个开关（和暂停面板同一套样子） */
+  /** 设置：和局内暂停同一套版式（game/herd/settingsUi.ts）：音效、音乐、震动，语言、恢复购买、隐私政策、隐私选项；测试模式下跳关、机器人代打 */
   private settings(): void {
     if (this.overlay) return;
-    const o = box('overlay', this.root);
-    const dim = tint(o, 3000, 4000, K.dim, 'dim');
-    blockInput(dim);
-    onTap(dim, () => this.closeSettings(), { sound: null, press: 0 });
-    // 测试模式开着时下面多一排跳关键，面板高一截
-    const ph = TestMode.isOn() ? 470 : 380;
-    const top = ph / 2;
-    const p = panel(o, 546, ph);
-    at(p, 0, 40);
-    fx.popIn(p, 0, 0.25);
-    const rib = img(p, 'herd2/ribbon_green', 510, 138, 'ribbon');
-    at(rib, 0, top + 9);
-    at(capsTitle(rib, tr('HERD_SETTINGS'), 74, 'green', 380).node, 0, 16);
-    // 隐藏入口（只有测试包有，devtools/testMode.ts）：标题 10 秒内连点 10 下开关测试模式；开着时下面出 1–5 关的跳关键
-    if (TestMode.available()) {
-      onTap(
-        rib,
-        () => {
-          if (!TestMode.tap(Date.now())) return;
-          TestMode.set(!TestMode.isOn());
-          this.closeSettings();
-          this.settings();
-        },
-        { sound: null, press: 0 },
-      );
-    }
-    if (TestMode.isOn()) {
-      for (let k = 1; k <= 5; k++) {
-        const b = bigButton(p, 76, 76, 'blue', `jump${k}`, 22);
-        at(b, (k - 3) * 92, top - 425);
-        buttonContent(b, 76, 76, 'blue', String(k), null, 40);
-        onTap(b, () => {
-          this.closeSettings();
-          ui.go('game', { level: k });
-        });
-      }
-    }
-    const s = App.save.data.settings;
-    const row = (x: number, icon: string, name: string, on: boolean, fn: (v: boolean) => void): void => {
-      at(circleKey(p, 124, 'green', icon), x, top - 145);
-      at(darkCaps(p, name, 38).node, x, top - 231);
-      at(toggle(p, on, tr('HERD_ON'), tr('HERD_OFF'), fn), x, top - 291);
-    };
-    row(-114, 'herd2/icon_sound', tr('HERD_SOUND'), s.sound, (v) => {
-      s.sound = v;
-      App.save.write();
-      applySettings();
-    });
-    row(114, 'herd2/icon_music', tr('HERD_MUSIC'), s.music, (v) => {
-      s.music = v;
-      App.save.write();
-      applySettings();
-    });
-    at(closeKey(p, 78, () => this.closeSettings()), 256, top - 3);
-    this.overlay = o;
+    this.overlay = settingsSheet(
+      this.root,
+      () => this.closeSettings(),
+      () => {
+        this.closeSettings();
+        this.settings();
+      },
+    );
   }
 
   private closeSettings(): void {

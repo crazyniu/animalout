@@ -128,6 +128,15 @@ interface View {
   swishT: number;
   /** 正在跑回棚：尾巴翘起来、头一点一点 */
   running: boolean;
+  /** 站着时的小动作叠在一直在动的待机上（缓动改的是这几个数，每帧合到头和身子上）：
+   *  nod 低头（负）抬头（正）、turn 转头、twist 身子扭、hop 身子往上颠 */
+  act: { nod: number; turn: number; twist: number; hop: number };
+  /** 离下一个小动作还有几秒 */
+  actIn: number;
+  /** 各只待机的快慢略有不同 */
+  rate: number;
+  /** 身子节点原来的位置（颠一下以它为准） */
+  bodyPos: Vec3;
 }
 
 interface Sway {
@@ -430,7 +439,6 @@ export class World3D {
   private chimney: Node | null = null;
   private time = 0;
   private smokeIn = 0.4;
-  private lookIn = 1.5;
 
   constructor(ui: Node, private lv: HerdLevel, private state: () => GameState, private o: WorldOpts) {
     this.rng = new Rng(lv.id * 7919 + 17);
@@ -522,6 +530,7 @@ export class World3D {
       setLayer(node, false);
       blob(node, 0.8, u.kind === 1 ? 0.8 : 1.7);
       const parts = { body: findNode(body, 'body'), head: findNode(body, 'head'), tail: findNode(body, 'tail') };
+      parts.head?.setRotationFromEuler(0, 0, 0);
       const v: View = {
         node,
         body,
@@ -540,6 +549,10 @@ export class World3D {
         swishIn: 1 + this.rng.randf() * 6,
         swishT: 0,
         running: false,
+        act: { nod: 0, turn: 0, twist: 0, hop: 0 },
+        actIn: 1 + this.rng.randf() * 10,
+        rate: 0.85 + this.rng.randf() * 0.3,
+        bodyPos: parts.body ? parts.body.position.clone() : new Vec3(),
       };
       if (intro) {
         body.setScale(0.01, 0.01, 0.01);
@@ -1041,46 +1054,108 @@ export class World3D {
     }
   }
 
-  /** 牛闲着：身子一起一伏地喘气，隔一会儿甩一下尾巴；跑起来尾巴翘着、头一点一点。时不时挑一只转转头 */
+  /** 牛闲着（照参考游戏：每只一直放着待机动作，隔一阵换一个小动作）：
+   *  一直在动的：喘气（肚子一鼓一收，俯视也看得出）、身子左右轻轻晃、头慢慢左右看、尾巴轻摆；
+   *  每只隔 6–24 秒各自挑一个小动作：左右张望、低头吃草、甩甩头、甩尾巴、挪一下身子。
+   *  跑起来尾巴翘着、头一点一点 */
   private idleCows(dt: number, t: number): void {
     for (const v of this.views) {
       if (v.gone && !v.running) continue;
       const { body, head, tail } = v.parts;
-      if (body) body.setScale(1, 1 + 0.022 * Math.sin(t * 2.3 + v.phase), 1);
+      const ph = v.phase;
+      const r = v.rate;
+      const a = v.act;
       if (v.running) {
-        tail?.setRotationFromEuler(-40 + 6 * Math.sin(t * 22 + v.phase), 14 * Math.sin(t * 16 + v.phase), 0);
-        head?.setRotationFromEuler(-3 + 5 * Math.sin(t * 45 + v.phase), 0, 0);
+        body?.setScale(1, 1, 1);
+        body?.setRotationFromEuler(0, 0, 0);
+        tail?.setRotationFromEuler(-40 + 6 * Math.sin(t * 22 + ph), 14 * Math.sin(t * 16 + ph), 0);
+        head?.setRotationFromEuler(-3 + 5 * Math.sin(t * 45 + ph), 0, 0);
         continue;
       }
-      if (!tail) continue;
-      v.swishIn -= dt;
-      if (v.swishIn <= 0) {
-        v.swishT = 0.8;
-        v.swishIn = 3 + Math.random() * 5;
+      const breath = Math.sin(t * 2.4 * r + ph);
+      if (body) {
+        body.setScale(1 + 0.03 * breath, 1 + 0.035 * breath, 1 + 0.012 * breath);
+        body.setRotationFromEuler(1.2 * Math.sin(t * 1.1 * r + ph * 1.3), a.twist + 1.8 * Math.sin(t * 0.7 * r + ph), 2.4 * Math.sin(t * 1.5 * r + ph * 0.7));
+        body.setPosition(v.bodyPos.x, v.bodyPos.y + a.hop, v.bodyPos.z);
       }
-      let yaw = 5 * Math.sin(t * 1.3 + v.phase);
-      if (v.swishT > 0) {
-        v.swishT -= dt;
-        const k = 1 - Math.max(0, v.swishT) / 0.8;
-        yaw += 34 * Math.sin(k * Math.PI * 3) * (1 - k);
+      head?.setRotationFromEuler(a.nod + 3 * Math.sin(t * 1.4 * r + ph * 1.7), a.turn + 8 * Math.sin(t * 0.5 * r + ph * 2.1), 3 * Math.sin(t * 0.9 * r + ph));
+      if (tail) {
+        v.swishIn -= dt;
+        if (v.swishIn <= 0) {
+          v.swishT = 0.8;
+          v.swishIn = 3 + Math.random() * 5;
+        }
+        let yaw = 9 * Math.sin(t * 1.3 * r + ph);
+        if (v.swishT > 0) {
+          v.swishT -= dt;
+          const k = 1 - Math.max(0, v.swishT) / 0.8;
+          yaw += 34 * Math.sin(k * Math.PI * 3) * (1 - k);
+        }
+        tail.setRotationFromEuler(0, yaw, 0);
       }
-      tail.setRotationFromEuler(0, yaw, 0);
+      if (v.moving !== 0 || v === this.hintView) continue;
+      v.actIn -= dt;
+      if (v.actIn <= 0) {
+        v.actIn = 6 + Math.random() * 18;
+        this.idleAct(v);
+      }
     }
-    this.lookIn -= dt;
-    if (this.lookIn <= 0) {
-      this.lookIn = 1.2 + Math.random() * 1.6;
-      const v = this.idleCow();
-      const head = v?.parts.head;
-      if (head) {
-        // 七成左右看看，三成低头吃两口草
-        const graze = Math.random() < 0.3;
-        const to = graze ? new Vec3(-14, 0, 0) : new Vec3(0, (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 10), 0);
-        tween(head)
-          .to(0.35, { eulerAngles: to }, { easing: 'sineInOut' })
-          .delay(graze ? 0.9 : 0.5 + Math.random() * 0.5)
-          .to(0.35, { eulerAngles: new Vec3(0, 0, 0) }, { easing: 'sineInOut' })
-          .start();
-      }
+  }
+
+  /** 一个待机小动作 */
+  private idleAct(v: View): void {
+    const a = v.act;
+    Tween.stopAllByTarget(a);
+    const back = { nod: 0, turn: 0, twist: 0, hop: 0 };
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const pick = Math.random();
+    if (pick < 0.35) {
+      // 左右张望
+      const turn = side * (18 + Math.random() * 12);
+      tween(a)
+        .to(0.35, { turn }, { easing: 'sineInOut' })
+        .delay(0.5 + Math.random() * 0.7)
+        .to(0.3, { turn: -turn * 0.6 }, { easing: 'sineInOut' })
+        .delay(0.3 + Math.random() * 0.4)
+        .to(0.35, back, { easing: 'sineInOut' })
+        .start();
+    } else if (pick < 0.6) {
+      // 低头吃两口草
+      tween(a)
+        .to(0.35, { nod: -22, turn: side * 6 }, { easing: 'sineInOut' })
+        .to(0.14, { nod: -17 })
+        .to(0.14, { nod: -23 })
+        .to(0.14, { nod: -17 })
+        .to(0.14, { nod: -23 })
+        .delay(0.3)
+        .to(0.4, back, { easing: 'sineInOut' })
+        .start();
+    } else if (pick < 0.72) {
+      // 甩甩头
+      tween(a)
+        .to(0.08, { turn: 14 })
+        .to(0.12, { turn: -14 })
+        .to(0.12, { turn: 10 })
+        .to(0.1, { turn: -6 })
+        .to(0.12, back, { easing: 'sineOut' })
+        .start();
+    } else if (pick < 0.86) {
+      // 甩尾巴，顺便扭一下身子
+      v.swishT = 0.8;
+      v.swishIn = 3 + Math.random() * 5;
+      tween(a)
+        .to(0.25, { twist: side * 5 }, { easing: 'sineInOut' })
+        .to(0.4, back, { easing: 'sineInOut' })
+        .start();
+    } else {
+      // 挪一下身子：颠两下、扭一扭
+      tween(a)
+        .to(0.09, { hop: 0.05, twist: side * 6 }, { easing: 'quadOut' })
+        .to(0.09, { hop: 0 }, { easing: 'quadIn' })
+        .to(0.09, { hop: 0.04, twist: -side * 4 }, { easing: 'quadOut' })
+        .to(0.09, { hop: 0 }, { easing: 'quadIn' })
+        .to(0.25, back, { easing: 'sineInOut' })
+        .start();
     }
   }
 
@@ -1093,15 +1168,15 @@ export class World3D {
   /** 叫的那只：抬头、身子一挺（和叫声同时，herdPage 每隔一阵调一次） */
   moo(): void {
     const v = this.idleCow();
-    const head = v?.parts.head;
-    if (!v || !head) return;
-    Tween.stopAllByTarget(head);
-    tween(head)
-      .to(0.15, { eulerAngles: new Vec3(22, 0, 0) }, { easing: 'quadOut' })
-      .to(0.12, { eulerAngles: new Vec3(20, 4, 0) })
-      .to(0.12, { eulerAngles: new Vec3(22, -4, 0) })
-      .to(0.12, { eulerAngles: new Vec3(20, 0, 0) })
-      .to(0.25, { eulerAngles: new Vec3(0, 0, 0) }, { easing: 'quadInOut' })
+    if (!v) return;
+    const a = v.act;
+    Tween.stopAllByTarget(a);
+    tween(a)
+      .to(0.15, { nod: 22, turn: 0, twist: 0, hop: 0 }, { easing: 'quadOut' })
+      .to(0.12, { nod: 20, turn: 4 })
+      .to(0.12, { nod: 22, turn: -4 })
+      .to(0.12, { nod: 20, turn: 0 })
+      .to(0.25, { nod: 0 }, { easing: 'quadInOut' })
       .start();
     tween(v.body)
       .to(0.12, { scale: new Vec3(1.03, 1.06, 1.03) }, { easing: 'quadOut' })
@@ -1236,7 +1311,9 @@ export class World3D {
     tween(v.node)
       .delay(runFrom)
       .call(() => {
-        if (v.parts.head) Tween.stopAllByTarget(v.parts.head);
+        Tween.stopAllByTarget(v.act);
+        Object.assign(v.act, { nod: 0, turn: 0, twist: 0, hop: 0 });
+        v.parts.body?.setPosition(v.bodyPos);
         v.running = true;
         this.walkBob(v, total - runFrom);
         this.dust(v, total - runFrom);
