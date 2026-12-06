@@ -8,13 +8,15 @@
 """
 import argparse
 import sys
+from functools import lru_cache
 from math import cos, pi, radians, sin
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from game_camera import ROAD, lean, projector  # noqa: E402
+from foliage import lobes, pine_rings, pine_tiers
+from game_camera import LEAN_MAX, ROAD, lean, projector  # noqa: E402
 from meadow_layout import layout_for  # noqa: E402
 
 # 界面挡住的地方（测试机像素）：顶栏、底下三个道具键
@@ -26,17 +28,6 @@ OVERHANG = .2
 
 def _balls(name):
     """模型上的几个球 (x, y, z, r)，farm_props 里的数"""
-    if name.startswith("tree_round"):
-        if name.endswith("b"):
-            return [(0, 0, 1.40, .79), (-.14, .035, 2.21, .70), (.07, -.04, 2.95, .61)]
-        balls = [(0, 0, 1.75, .85)] + [(.60 * cos(.29 + j * pi / 2), .60 * sin(.29 + j * pi / 2), z, r)
-                                        for j, (r, z) in enumerate([(.64, 1.58), (.55, 1.90), (.62, 1.45), (.60, 1.74)])]
-        balls += [(-.32, -.06, 2.35, .5), (.32, .12, 2.35, .5)]
-        if name.endswith("c"):
-            balls = [(x * .75, y * .75, z * .75, r * .75) for x, y, z, r in balls]
-        return balls
-    if name.startswith("bush"):
-        return [(0, .02, .39, .40), (-.36, -.11, .26, .31), (.34, .03, .27, .33), (.05, -.28, .23, .30)]
     if name.startswith("hay"):
         return [(0, 0, .55, .55)]
     if name.startswith("rock"):
@@ -46,17 +37,45 @@ def _balls(name):
     return []
 
 
-def _points(name):
+@lru_cache(maxsize=256)
+def _points(name,yaw=None):
     """轮廓采样点（模型坐标，s = 1）"""
     pts = []
+    if name.startswith(("tree_round","bush")):
+        # The layout reserves room at every yaw. For the final clearance check,
+        # project the actual authored yaw and the same lobe vertices as Blender.
+        steps,levels = (12,6) if name.startswith("bush") else (16,8)
+        azimuths = np.arange(steps)*2*pi/steps
+        for (x,y,z),(rx,ry,rz),_ in lobes(name):
+            for t in np.linspace(-pi/2,pi/2,levels+1):
+                xs = x+rx*cos(t)*np.cos(azimuths)
+                ys = y+ry*cos(t)*np.sin(azimuths)
+                if yaw is None:
+                    r = np.hypot(xs,ys).max()
+                    xs,ys = r*np.cos(azimuths),r*np.sin(azimuths)
+                else:
+                    a = radians(yaw)
+                    xs,ys = xs*cos(a)-ys*sin(a),xs*sin(a)+ys*cos(a)
+                pts.extend(zip(xs,ys,[z+rz*sin(t)]*steps))
+        return np.array(pts)
     if name.startswith("pine"):
-        tiers = [(.95, .75, .40), (.78, .68, .90), (.60, .60, 1.35), (.40, .55, 1.75)]
-        if name.endswith("b"):
-            tiers = [(r * .85, h, z) for r, h, z in [(.95, .81, .40), (.80, .77, .93), (.65, .70, 1.43),
-                                                      (.51, .65, 1.90), (.35, .57, 2.33)]]
-        for r, h, z in tiers:
-            pts += [(r * cos(a), r * sin(a), z + .07) for a in np.linspace(0, 2 * pi, 24, endpoint=False)]
-            pts.append((0, 0, z + h))
+        angles = np.arange(24)*2*pi/24
+        for tier,(r,h,z) in enumerate(pine_tiers(name)):
+            rings = pine_rings(tier,r,h,z)
+            if yaw is None:
+                # The composer has no yaw or lean angle yet. Enclose both the
+                # highest and lowest possible rim, including the trunk's sink.
+                for ring in rings:
+                    radius = max(np.hypot(x,y) for x,y,_ in ring)
+                    heights = [v[2] for v in ring]
+                    low = min(heights)-.25*sin(radians(LEAN_MAX))
+                    for height in (low,max(heights)):
+                        pts.extend((radius*cos(a),radius*sin(a),height) for a in angles)
+                pts.append((.07*r,0,z+h))
+            else:
+                a = radians(yaw)
+                raw = [v for ring in rings for v in ring]+[(.07*r,0,z+h)]
+                pts.extend((x*cos(a)-y*sin(a),x*sin(a)+y*cos(a),pz) for x,y,pz in raw)
         return np.array(pts)
     for x, y, z, r in _balls(name):
         for a in np.linspace(0, pi, 7):
@@ -77,13 +96,14 @@ def outlines(w, h):
     project = projector(w, h)
     objects, _ = layout_for(w, h)
     out = []
-    for name, x, y, z, s, _ in objects:
-        pts = _points(name)
+    for name, x, y, z, s, yaw in objects:
+        pts = _points(name,yaw)
         if not len(pts):
             continue
         if name.split("_")[0] in ("tree", "pine"):
             (ux, uy), angle = lean(w, h, x, y)
             pts = pts @ _rotation((-uy, ux), radians(angle)).T
+            z -= .25*s*sin(radians(angle))
         pts = pts * s + np.array([x, y, z])
         out.append((name, x, y, np.array([project(p) for p in pts])))
     return out

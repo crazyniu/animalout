@@ -5,9 +5,9 @@ from geometry import Mesh, empty, material
 
 def hay_square():
     m = Mesh()
-    m.box((0,0,.25),(.80,.60,.50),"straw",.055)
+    m.box((0,0,.25),(.80,.60,.50),"straw",.076)
     for x in (-.22,.22):
-        m.box((x,0,.251),(.026,.606,.502),"twine",.005)
+        m.box((x,0,.251),(.034,.609,.506),"twine",.009)
     # A few cut sheaves break up the broad sides.
     for side in (-1,1):
         for i,(x,z,w) in enumerate([(-.26,.15,.13),(.04,.29,.24),(.28,.36,.11),
@@ -17,29 +17,32 @@ def hay_square():
     return m.finish("hay_square")
 
 
-def bloom(m,center,radius,role):
-    x,y,z=center
-    for i in range(5):
-        a=2*pi*i/5+.12
-        verts=[(x+radius*.58*cos(a),y+radius*.58*sin(a),z+.024)]
-        for j in range(8):
-            b=2*pi*j/8
-            u=(.51+.49*cos(b))*radius
-            v=.42*sin(b)*radius
-            verts.append((x+u*cos(a)-v*sin(a),y+u*sin(a)+v*cos(a),z+u*.22))
-        m.add(verts,[(0,1+j,1+(j+1)%8) for j in range(8)],role,True)
-    m.oval((x,y,z+.024),(radius*.30,radius*.30,radius*.22),"pollen",8,3)
+def blossom(m,center,radius,petal,pollen,count=8,tilt=0):
+    """A daisy head with cupped spoon petals and a distinct little pollen dome."""
+    x,y,z = center
+    def point(u,v,h):
+        return (x+radius*u,y+radius*(v*cos(tilt)-h*sin(tilt)),z+radius*(v*sin(tilt)+h*cos(tilt)))
+    for j in range(count):
+        a = 2*pi*j/count+.17
+        outline = [(.15,-.080,.05),(.54,-.21,.11),(.87,-.23,.19),(1,-.10,.24),
+                   (1,.11,.25),(.88,.22,.21),(.55,.21,.12),(.15,.08,.05),(.63,0,.21)]
+        verts = [point(u*cos(a)-v*sin(a),u*sin(a)+v*cos(a),h) for u,v,h in outline]
+        m.add(verts,[(k,(k+1)%8,8) for k in range(8)],petal,True)
+    verts = [point(.29*cos(k*pi/5),.29*sin(k*pi/5),.11) for k in range(10)]
+    verts += [point(.18*cos(k*pi/5),.18*sin(k*pi/5),.25) for k in range(10)]+[point(0,0,.29)]
+    m.add(verts,[(k,(k+1)%10,10+(k+1)%10,10+k) for k in range(10)]+
+          [(10+k,10+(k+1)%10,20) for k in range(10)],pollen,True)
 
 
 def flowers(name):
     m=Mesh()
     petal = {"flowers_white":"petal", "flowers_yellow":"petal_yellow", "flowers_pink":"petal_pink"}[name]
-    for x,y,z,r in [(-.169,.003,.165,.120),(.065,.105,.221,.142),(.17,-.110,.137,.103)]:
+    for x,y,z,r in [(-.169,.003,.160,.138),(.065,.115,.239,.155),(.170,-.110,.131,.114)]:
         m.tube([(x-.015,y,0),(x,y,z)],[.012,.009],"leaf_deep",5)
         for sign in (-1,1):
             m.oval((x+sign*.039,y-.003,z*.38),(.065,.034,.017),"leaf",6,2,
                    rotation=(0,-sign*.52,sign*.42))
-        bloom(m,(x,y,z),r,petal)
+        blossom(m,(x,y,z),r,petal,"pollen",tilt=.16+x)
     return m.finish(name)
 
 

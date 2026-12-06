@@ -1,0 +1,52 @@
+"""Lobes of the clay crowns, in cells: centre, radii and paint (bottom to top)."""
+from math import cos, pi, sin
+
+ROUND = (
+    ((.14,.48,1.61),(.64,.58,.70),"A1C544"),
+    ((-.47,-.10,1.70),(.63,.61,.62),"A6CA47"),
+    ((.49,-.09,1.77),(.61,.59,.64),"A9CA42"),
+    ((-.06,-.45,1.61),(.69,.59,.62),"9DC438"),
+    ((.01,.09,2.08),(.73,.70,.72),"B0D04A"),
+)
+TALL = (
+    ((.055,-.16,1.58),(.66,.57,.64),"9CC23F"),
+    ((.14,.205,1.91),(.638,.535,.74),"A6CA44"),
+    ((-.30,-.08,1.89),(.505,.58,.66),"A5C843"),
+    ((-.07,.08,2.44),(.58,.59,.66),"B1CF4C"),
+)
+BUSH = (
+    ((-.24,-.035,.245),(.275,.285,.235),"78AC40"),
+    ((.23,.065,.268),(.285,.28,.254),"84B640"),
+    ((.005,-.16,.250),(.27,.218,.228),"81B53A"),
+    ((-.016,.06,.417),(.315,.308,.282),"95C24B"),
+)
+
+
+def lobes(name):
+    if name.startswith("bush"):
+        return BUSH
+    if name=="tree_round_b":
+        return TALL
+    if name=="tree_round_c":
+        return [(tuple(v*.75 for v in c),tuple(v*.75 for v in r),shade) for c,r,shade in ROUND]
+    return ROUND
+
+# Radius, height and bottom of each overlapping soft cone.
+def pine_tiers(name):
+    if name=="pine_b":
+        return ((.786,1.00,.40),(.675,.99,.98),(.51,.94,1.56),(.35,.88,2.02))
+    return ((.95,.96,.40),(.72,.90,.91),(.47,.94,1.36))
+
+
+def pine_rings(tier,radius,height,z):
+    profile = [(0,.84),(.035,.945),(.105,1),(.18,.976),(.34,.80),(.57,.52),(.78,.29),(.94,.113)]
+    rings = []
+    for t,r in profile:
+        ring = []
+        for j in range(22):
+            a = 2*pi*j/22
+            wave = sin(a*3+tier*1.7)
+            rr = radius*r*(1+.023*wave*(1-t))
+            ring.append((rr*cos(a)+.07*radius*t*t,rr*sin(a),z+height*(t+.022*wave*(1-t))))
+        rings.append(ring)
+    return rings

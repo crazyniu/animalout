@@ -29,7 +29,7 @@ def export(name, builder):
         child.location += shift
     glb = MODELS/(name+".glb")
     bpy.ops.export_scene.gltf(filepath=str(glb),export_format="GLB",export_cameras=False,
-                              export_lights=False,export_texcoords=False,export_animations=False)
+                              export_lights=False,export_texcoords=root.name=="cow",export_animations=False)
     with glb.open("rb") as stream:
         stream.seek(12)
         json_length, _ = struct.unpack("<II",stream.read(8))
@@ -41,7 +41,7 @@ def export(name, builder):
     direction = "头朝 +Y" if root.name=="cow" else "门朝 −Y" if name=="farmhouse" else (
         "横杆沿 X" if name=="fence_2m" else "光束向下" if name=="ufo" else "—")
     print(f"{name}: {triangles} tris, {extent[0]:.2f} × {extent[1]:.2f} × {extent[2]:.2f}",flush=True)
-    return f"| {name} | {triangles} | {extent[0]:.2f} × {extent[1]:.2f} | {extent[2]:.2f} | {direction} | {nodes} |"
+    return f"| {name} | {triangles} | {glb.stat().st_size:,} | {extent[0]:.2f} × {extent[1]:.2f} | {extent[2]:.2f} | {direction} | {nodes} |"
 
 
 MODELS.mkdir(parents=True,exist_ok=True)
@@ -56,11 +56,10 @@ rows = [export(name, builder) for name,builder in ASSETS.items()]
     "# Animal Out 模型\n\n"
     "1 Blender 单位为 1 格，表内占地和高度按实际网格外接尺寸计算。"
     "原点在地面、占格中心。GLB 使用 glTF 默认 Y 向上，牛在 Cocos 局部坐标中朝 −Z，农舍入口朝 +Z。\n\n"
-    "| 资源 | GLB 三角面 | 占地 X × Y | 高度 Z | Blender 朝向 | 节点 |\n"
-    "| --- | ---: | --- | ---: | --- | --- |\n" + "\n".join(rows) +
+    "| 资源 | GLB 三角面 | GLB 字节 | 占地 X × Y | 高度 Z | Blender 朝向 | 节点 |\n"
+    "| --- | ---: | ---: | --- | ---: | --- | --- |\n" + "\n".join(rows) +
     "\n\n牛的头部原点在颈部，尾巴原点在尾根。农舍的 `door` 在门槛中点，"
-    "开口宽 1.55 格。飞碟的 `beam` 可独立显隐，锥底接地。\n\n"
-    "用 Blender 5.2 运行 `tools/models/build_all.sh` 重建 GLB、单件预览、总览和样景。"
-    "可用环境变量 `BLENDER_BIN` 指定可执行文件。"
-    "样景按美术需求放置 12 × 15 格和 55 头牛，使用导出的 GLB 实例。\n",
+    "开口宽 1.55 格，`path_start` 在门外小路起点。飞碟的 `beam` 可独立显隐，锥底接地。\n\n"
+    "单件由 Blender 5.2 运行 `tools/models/export_models.py` 导出。三种整景分别用 `scene_meadow.py` 的 `--width` 和 `--height` 生成。\n\n"
+    "本轮的设计图对照、整景预算和环道检查见[模型打磨报告](model-polish.md)。\n",
     encoding="utf-8")
