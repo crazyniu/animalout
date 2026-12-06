@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decode, encode, generate, GenParams, LevelFile } from '../assets/scripts/core/herd/level';
-import { calfPath, Dir, exitable, footprint, GameState, HerdLevel, Status, TAG, tap, Unit, useFlip, useRemove, useShuffle } from '../assets/scripts/core/herd/rules';
+import { calfPath, Dir, exitable, footprint, GameState, HerdLevel, revive, Status, TAG, tap, Unit, useFlip, useRemove, useShuffle } from '../assets/scripts/core/herd/rules';
 import { hint, solve } from '../assets/scripts/core/herd/solver';
 import { newcomer } from '../assets/scripts/core/herd/intro';
 import { CONFIG } from './helpers';
@@ -214,6 +214,33 @@ describe('特殊的牛', () => {
     assert.fail('四个种子都没摆出来');
   });
 
+  it('炸弹：撞别人、被撞都减 1，到 0 炸了这一局输；复活补回开局的数', () => {
+    // 0 背炸弹（2 次）朝右，挨着 1；2 朝左会撞上 1… 用 0 自己撞两下
+    const s = board(8, 3, tagged(unit(0, 1, 1), TAG.BOMB, 2), unit(3, 1, 0), unit(6, 0, 2));
+    assert.deepEqual(tap(s, 0), [{ type: 'bump', unit: 0, steps: 1, hit: 1 }, { type: 'count', unit: 0, n: 1 }]);
+    assert.deepEqual(tap(s, 0), [{ type: 'bump', unit: 0, steps: 0, hit: 1 }, { type: 'count', unit: 0, n: 0 }, { type: 'boom', unit: 0 }]);
+    assert.equal(s.status, Status.LOST);
+    assert.deepEqual(tap(s, 2), [], '输了点什么都不动');
+    assert.deepEqual(revive(s), [{ type: 'count', unit: 0, n: 2 }]);
+    assert.equal(s.status, Status.PLAYING);
+    assert.equal(tap(s, 2)[0].type, 'exit');
+  });
+
+  it('炸弹：被撞也算；求解器不走会炸的那一步', () => {
+    // 1 背炸弹（1 次）挡在 0 前面：0 撞它就炸。0 朝右，1 朝下能直接走
+    const s = board(8, 4, unit(0, 1, 1), tagged(unit(4, 0, 2), TAG.BOMB, 1));
+    const t = s.clone();
+    assert.equal(tap(t, 0).some((e) => e.type === 'boom'), true);
+    const sol = solve(s);
+    assert.equal(sol.left, 0);
+    assert.equal(sol.steps[0], 1, '先放走炸弹');
+    // 两只炸弹各 1 次、只能互撞才解得开：求解器解不开
+    const dead = board(6, 3, tagged(unit(0, 1, 1), TAG.BOMB, 1), tagged(unit(3, 0, 2), TAG.BOMB, 1), unit(3, 2, 3));
+    const play = dead.clone();
+    for (const i of solve(dead).steps) tap(play, i);
+    assert.notEqual(play.status, Status.LOST);
+  });
+
   it('新面孔引导：挑第一样没见过的，指着它；见过的不再出', () => {
     const units = [unit(0, 0, 2), unit(2, 0, 2, 2), tagged(unit(4, 0, 2), TAG.LOCK, 5), unit(6, 0, 2, 3)];
     assert.deepEqual(newcomer(units, {}), { key: 'herd_new_horse', text: 'HERD_NEW_HORSE', unit: 1 });
@@ -221,6 +248,7 @@ describe('特殊的牛', () => {
     assert.equal(newcomer(units, { herd_new_horse: true, herd_new_bull: true })?.unit, 2);
     assert.equal(newcomer(units, { herd_new_horse: true, herd_new_bull: true, herd_new_lock: true }), null);
     assert.equal(newcomer([unit(0, 0, 2)], {}), null);
+    assert.deepEqual(newcomer([unit(0, 0, 2), tagged(unit(2, 0, 2), TAG.BOMB, 3)], {}), { key: 'herd_new_bomb', text: 'HERD_NEW_BOMB', unit: 1 });
   });
 
   it('关卡文件：特殊的牛写成 [x, y, 朝向, 体型, 花色, TAG, 数]，读回来一样', () => {

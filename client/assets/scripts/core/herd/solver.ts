@@ -33,6 +33,10 @@ class Lean {
   /** 离场的 x 记成 -1 */
   grid = new Int16Array(0);
   left = 0;
+  /** 背炸弹的（下标）：碰撞会减它们的数，数要算进局面 */
+  bombs: number[] = [];
+  /** reach 挡住它的那一格上是谁（grid 值 - 1；走得出去是 -1） */
+  hit = -1;
 
   static from(s: GameState): Lean {
     const q = new Lean();
@@ -67,6 +71,7 @@ class Lean {
       q.tag[i] = u.tag ?? 0;
       q.cnt[i] = u.n ?? 0;
       q.caged[i] = u.cage === undefined ? 0 : u.cage + 1;
+      if (u.tag === TAG.BOMB) q.bombs.push(i);
     }
     q.grid = s.grid.slice();
     q.left = s.left;
@@ -90,6 +95,7 @@ class Lean {
     q.caged = this.caged.slice();
     q.cageN = this.cageN.slice();
     q.cageCells = this.cageCells;
+    q.bombs = this.bombs;
     q.grid = this.grid.slice();
     q.left = this.left;
     return q;
@@ -108,15 +114,28 @@ class Lean {
     const x0 = this.ux[i];
     const y0 = this.uy[i];
     let steps = 0;
+    this.hit = -1;
     for (;;) {
       if (dx !== 0) {
         const x = dx > 0 ? x0 + this.uw[i] + steps : x0 - 1 - steps;
         if (x < 0 || x >= this.w) return -1;
-        for (let y = y0; y < y0 + this.uh[i]; y++) if (this.grid[y * this.w + x] !== 0) return steps;
+        for (let y = y0; y < y0 + this.uh[i]; y++) {
+          const v = this.grid[y * this.w + x];
+          if (v !== 0) {
+            this.hit = v - 1;
+            return steps;
+          }
+        }
       } else {
         const y = dy > 0 ? y0 + this.uh[i] + steps : y0 - 1 - steps;
         if (y < 0 || y >= this.h) return -1;
-        for (let x = x0; x < x0 + this.uw[i]; x++) if (this.grid[y * this.w + x] !== 0) return steps;
+        for (let x = x0; x < x0 + this.uw[i]; x++) {
+          const v = this.grid[y * this.w + x];
+          if (v !== 0) {
+            this.hit = v - 1;
+            return steps;
+          }
+        }
       }
       steps++;
     }
@@ -192,8 +211,19 @@ class Lean {
     this.paint(i, i + 1);
   }
 
+  /** 撞了一下：撞的、被撞的里面背炸弹的减 1；有炸弹到 0 返回 false（这一步不能走） */
+  collide(i: number, hit: number): boolean {
+    let ok = true;
+    for (const k of hit === i ? [i] : [i, hit]) {
+      if (k >= this.n || this.tag[k] !== TAG.BOMB || this.cnt[k] <= 0) continue;
+      if (--this.cnt[k] === 0) ok = false;
+    }
+    return ok;
+  }
+
   key(): string {
-    return String.fromCharCode(...this.ux.map((v) => v + 1)) + String.fromCharCode(...this.uy);
+    const pos = String.fromCharCode(...this.ux.map((v) => v + 1)) + String.fromCharCode(...this.uy);
+    return this.bombs.length ? pos + String.fromCharCode(...this.bombs.map((b) => this.cnt[b])) : pos;
   }
 }
 
@@ -230,8 +260,11 @@ function unstick(q: Lean, opt: SolveOptions): { taps: number[]; state: Lean } | 
       if (!cur.state.tappable(i)) continue;
       const r = cur.state.reach(i);
       if (r <= 0) continue;
+      const hit = cur.state.hit;
       const next = cur.state.fork();
       next.move(i, r);
+      // 会把炸弹撞炸的这一步不走
+      if (!next.collide(i, hit)) continue;
       const k = next.key();
       if (seen.has(k)) continue;
       seen.add(k);

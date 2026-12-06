@@ -8,6 +8,7 @@
   door_open  开局棚门打开：木门轴吱一声，末尾门板轻轻靠到墙上
   door_shut  最后一只进棚、门关上：木门板合上的闷响加门闩咔哒一下
   snip       剪刀剪断一圈绳子：两片刃擦过的「嚓」加合上的一声金属脆响
+  boom       炸弹炸了：一声闷的「嘭」（低频扫下去）加一阵散开的噪声，尾巴带一点点噼啪
 """
 import wave
 from pathlib import Path
@@ -144,6 +145,19 @@ def main() -> None:
     put(y, ping * 0.45, 0.095)
     put(y, knock(900, 0.05, 42) * 0.5, 0.095)
     save('snip', y, 0.7)
+    # 炸弹：低频正弦从 120Hz 扫到 40Hz 的闷响 + 低通的噪声爆开，后面几下噼啪
+    rng = np.random.default_rng(51)
+    n = int(SR * 1.0)
+    t = np.arange(n) / SR
+    f = 40 + 80 * np.exp(-t * 9)
+    thump = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 5)
+    noise = rng.standard_normal(n)
+    k = int(SR * 0.002)
+    smooth = np.convolve(noise, np.ones(k) / k, mode='same') * np.exp(-t * 6) * np.minimum(1, t / 0.004)
+    y = thump * 0.9 + smooth * 1.4
+    for at, lv in [(0.18, 0.35), (0.3, 0.25), (0.41, 0.2), (0.55, 0.12)]:
+        put(y, knock(1800 + 400 * lv, 0.04, int(at * 100)) * lv, at)
+    save('boom', y, 0.85)
 
 
 if __name__ == '__main__':

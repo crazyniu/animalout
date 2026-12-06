@@ -21,10 +21,11 @@ export interface GenParams {
    */
   fixed?: readonly number[];
   /**
-   * 特殊的牛（都挑普通牛来挂）：lock 每把锁上的数（几把锁就几个数），rope 每头拴着的牛几圈绳子，scissors 几头背剪刀。
+   * 特殊的牛（都挑普通牛来挂）：lock 每把锁上的数（几把锁就几个数），rope 每头拴着的牛几圈绳子，scissors 几头背剪刀，
+   * bomb 每头背炸弹的经得起几次碰撞（参考游戏都是 3）。
    * 绳子最多的那头的圈数不能比剪刀多（剪不完就解不开）
    */
-  tags?: { lock?: readonly number[]; rope?: readonly number[]; scissors?: number };
+  tags?: { lock?: readonly number[]; rope?: readonly number[]; scissors?: number; bomb?: readonly number[] };
   /** 笼子（5×5，位置随机、互不重叠）：n 还要放走几只才开，look 长相（0 木头围栏、1 灌木围栏） */
   cages?: readonly { n: number; look?: number }[];
   /** 各花色的比重 */
@@ -229,6 +230,7 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
   for (const n of p.tags?.lock ?? []) tags.push([TAG.LOCK, n]);
   for (const n of p.tags?.rope ?? []) tags.push([TAG.ROPE, n]);
   for (let k = 0; k < (p.tags?.scissors ?? 0); k++) tags.push([TAG.SCISSORS, 0]);
+  for (const n of p.tags?.bomb ?? []) tags.push([TAG.BOMB, n]);
   const plain = lay.units.filter((u) => u.kind === 0);
   if (plain.length < tags.length) return null;
   rng.shuffle(plain);

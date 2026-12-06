@@ -7,7 +7,7 @@ import { comboCoins, comboNext } from '../../core/herd/combo';
 import { HerdConfig, levelFile, milestoneProgress } from '../../core/herd/config';
 import { decode, LevelFile } from '../../core/herd/level';
 import { newcomer, Newcomer } from '../../core/herd/intro';
-import { exitable, GameEvent, GameState, HerdLevel, Status, tap, useFlip, useRemove, useShuffle } from '../../core/herd/rules';
+import { exitable, GameEvent, GameState, HerdLevel, revive, Status, tap, useFlip, useRemove, useShuffle } from '../../core/herd/rules';
 import { hint } from '../../core/herd/solver';
 import * as Meta from '../../core/meta/meta';
 import { spendCoins, spendTool } from '../../core/meta/wallet';
@@ -24,6 +24,7 @@ import { interstitialAfterLevel, needCoins, offerAd, PAUSE_H, settingsPopup, wat
 import { Screen } from '../../ui/screen';
 import { Page, reportError, ui } from '../../ui/shell';
 import { CHIP_H, CHIP_W, coinBar, COIN_H, ComboChip, levelLabel, PROP_H, PROP_W, propKey, PropKey, textPill } from './hud';
+import { failPopup, revivePopup } from './lose';
 import { mascot3d } from './mascot3d';
 import { World3D } from './world3d';
 
@@ -121,6 +122,8 @@ export class HerdPage extends Page {
   private guide: Node | null = null;
   private tutorialStep = -1;
   private stuckShown = false;
+  /** 这一关看广告复活过了（每关一次） */
+  private revived = false;
   /** 换关、离开后，上一关还没到的回调作废 */
   private run = 0;
 
@@ -183,6 +186,7 @@ export class HerdPage extends Page {
       this.prompt = null;
       this.guide = null;
       this.stuckShown = false;
+      this.revived = false;
       this.tutorialStep = -1;
       this.keys.clear();
       this.world?.destroy();
@@ -583,6 +587,11 @@ export class HerdPage extends Page {
       // 最后一只进了棚：门关上（有门的场景），再出过关面板
       const shut = this.world.closeDoors(dur);
       fx.delay(this.stage!, dur + shut + 0.35, () => run === this.run && this.win());
+    } else if (this.s.status === Status.LOST) {
+      // 炸弹炸了（docs/01 第 1 节「炸弹」）：等炸完，出复活窗 / 失败窗
+      this.say(null);
+      this.clearGuide();
+      fx.delay(this.stage!, dur + 0.5, () => run === this.run && this.s.status === Status.LOST && this.lose());
     } else if (this.s.status === Status.STUCK) {
       // 没有能动的了：等动画停了，手指指道具（参考游戏 GameUI.ShowPropAutoPanel）
       fx.delay(this.stage!, dur + 0.3, () => run === this.run && this.s.status === Status.STUCK && !this.mode && this.showStuck());
@@ -821,6 +830,41 @@ export class HerdPage extends Page {
   /** 道具键整排收起 / 放回去（暂停弹窗、过关页底下放横幅时收起） */
   private showKeys(on: boolean): void {
     for (const [, key] of this.keys) key.node.active = on;
+  }
+
+  /**
+   * 输了（炸弹炸了）：每关能看一次广告复活，炸了的炸弹补回开局的数接着玩；不复活、没有广告就是失败窗：重试 / 回主页。
+   * 出圈玩法没有生命，输了不扣命。机器人代打不该碰上（求解器绕开炸弹），碰上了就重打这一关
+   */
+  private lose(): void {
+    if (App.flags.autoplay) {
+      const run = this.run;
+      fx.delay(this.root, 1, () => run === this.run && void this.start(this.level));
+      return;
+    }
+    this.paused = true;
+    if (!this.revived && offerAd('rv_revive')) {
+      revivePopup({
+        line: tr('REVIVE_BOMB'),
+        onRevive: () => {
+          this.revived = true;
+          this.paused = false;
+          this.play(revive(this.s));
+        },
+        onGiveUp: () => this.fail(),
+      });
+    } else this.fail();
+  }
+
+  private fail(): void {
+    this.ended = true;
+    this.paused = true;
+    this.track('level_end', { success: false, result: 'bomb', seconds: this.seconds, combo: this.bestCombo });
+    failPopup({
+      why: tr('UI_LOSE_BOMB'),
+      onRetry: () => void this.start(this.level),
+      onHome: () => ui.go('home'),
+    });
   }
 
   /** 中途离开、重来：记一笔没过关 */

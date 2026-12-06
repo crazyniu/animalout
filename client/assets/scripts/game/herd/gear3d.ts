@@ -40,6 +40,8 @@ const AT = {
 };
 /** 锁面中心相对锁底（锁转到正对相机以后），数字叠在它前面一点 */
 const FACE = new Vec3(0, 0.021 * SCALE, 0.23 * SCALE + 0.01);
+/** 炸弹的圆面中心相对弹底（同样转到正对相机以后） */
+const BOMB_FACE = new Vec3(0, 0, 0.469 * SCALE + 0.01);
 /** 数字：字号（界面单位）和放进 3D 里的缩放（1 界面单位 = 多少格；两位数要放得进 0.42 宽的锁面） */
 const DIGIT = { size: 64, scale: 0.0056 };
 
@@ -51,6 +53,10 @@ const COL = {
   blade: new Color(214, 222, 232, 255),
   handle: new Color(232, 72, 72, 255),
   ink: new Color(92, 58, 24, 255),
+  bomb: new Color(52, 58, 86, 255),
+  fuse: new Color(232, 200, 140, 255),
+  spark: new Color(255, 196, 64, 255),
+  danger: new Color(214, 40, 40, 255),
 };
 
 export class Gear {
@@ -72,6 +78,7 @@ export class Gear {
     this.tag = tag;
     this.n = n;
     if (tag === TAG.LOCK && n > 0) this.buildLock();
+    else if (tag === TAG.BOMB) this.buildBomb();
     else if (tag === TAG.ROPE && n > 0) {
       // 5 圈的用全部挂点；3 圈的用前三个。剪的时候从最后挂上的剪起
       for (let k = 0; k < Math.min(n, AT.loops.length); k++) this.loops.push(this.buildLoop(k));
@@ -84,15 +91,23 @@ export class Gear {
     return (this.scissors ?? this.holder).worldPosition.clone();
   }
 
-  /** 锁每帧转到正对相机（牛掉头、颠的时候锁面也一直朝着玩家） */
-  face(cam: Quat): void {
+  /** 锁、炸弹每帧转到正对相机（牛掉头、颠的时候锁面也一直朝着玩家）；炸弹的引信火花一闪一闪 */
+  face(cam: Quat, t = 0): void {
     if (this.badge) this.badge.setWorldRotation(cam);
+    if (this.spark) {
+      const k = 0.75 + 0.45 * Math.abs(Math.sin(t * (this.n <= 1 ? 26 : 14)));
+      this.spark.setScale(k, k, k);
+    }
   }
 
-  /** 数变了：锁换数字、到 0 弹开飞走；绳子剪掉一圈 */
+  /** 数变了：锁换数字、到 0 弹开飞走；绳子剪掉一圈；炸弹换数字、只剩 1 次变红，到 0 炸没（复活时数补回来再长出来） */
   set(n: number): void {
     const was = this.n;
     this.n = n;
+    if (this.tag === TAG.BOMB) {
+      this.setBomb(n, was);
+      return;
+    }
     if (this.tag === TAG.LOCK && this.badge) {
       if (this.digit) this.digit.string = String(Math.max(0, n));
       const b = this.badge;
@@ -166,6 +181,69 @@ export class Gear {
       .to(0.28, { position: new Vec3(p.x, p.y + 0.9, p.z), scale: new Vec3(0.01, 0.01, 0.01) }, { easing: 'quadIn' })
       .call(() => b.destroy())
       .start();
+  }
+
+  private spark: Node | null = null;
+
+  private buildBomb(): void {
+    const badge = new Node('bomb');
+    this.holder.addChild(badge);
+    badge.setPosition(AT.lock);
+    const body = this.model('bomb');
+    if (body) {
+      badge.addChild(body);
+      body.setRotationFromEuler(90, 0, 0);
+      this.spark = findDeep(body, 'spark');
+    } else {
+      const k = this.kit;
+      k.part(badge, 'ball', k.sphere(), COL.bomb, new Vec3(0, 0.05, 0), new Vec3(0.56, 0.56, 0.56));
+      k.part(badge, 'face', k.cyl(), COL.face, new Vec3(0, 0.05, 0.27), new Vec3(0.34, 0.02, 0.34), false).setRotationFromEuler(90, 0, 0);
+      k.part(badge, 'fuse', k.cyl(), COL.fuse, new Vec3(0, 0.38, 0), new Vec3(0.06, 0.16, 0.06));
+      this.spark = k.part(badge, 'spark', k.sphere(), COL.spark, new Vec3(0, 0.48, 0), new Vec3(0.14, 0.14, 0.14), false);
+    }
+    this.kit.layer(badge, true);
+    const plate = new Node('digit');
+    badge.addChild(plate);
+    plate.addComponent(RenderRoot2D);
+    plate.setPosition(body ? BOMB_FACE : new Vec3(0, 0.05, 0.29));
+    plate.setScale(DIGIT.scale, DIGIT.scale, DIGIT.scale);
+    this.digit = text(plate, String(this.n), DIGIT.size, { color: this.n <= 1 ? COL.danger : COL.ink, outline: null, shadow: false });
+    setLayerDeep(plate, Layers.Enum.DEFAULT);
+    this.badge = badge;
+  }
+
+  private setBomb(n: number, was: number): void {
+    if (n <= 0) {
+      // 炸没了：炸弹缩没（爆炸的烟和火由 World3D 放）
+      const b = this.badge;
+      this.badge = null;
+      this.digit = null;
+      this.spark = null;
+      if (b) tween(b).to(0.12, { scale: new Vec3(0.01, 0.01, 0.01) }).call(() => b.destroy()).start();
+      return;
+    }
+    if (!this.badge) {
+      // 复活：炸弹重新长出来
+      this.buildBomb();
+      const b = this.badge!;
+      b.setScale(0.01, 0.01, 0.01);
+      tween(b).to(0.3, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
+      return;
+    }
+    if (this.digit) {
+      this.digit.string = String(n);
+      this.digit.color = n <= 1 ? COL.danger : COL.ink;
+    }
+    if (n < was) {
+      // 挨撞：抖一下
+      const b = this.badge;
+      Tween.stopAllByTarget(b);
+      b.setScale(1, 1, 1);
+      tween(b)
+        .to(0.06, { scale: new Vec3(1.3, 1.3, 1.3) })
+        .to(0.2, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+        .start();
+    }
   }
 
   private buildLoop(k: number): Node {

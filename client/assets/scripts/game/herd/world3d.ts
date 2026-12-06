@@ -418,6 +418,10 @@ const BODY: readonly Body[] = [
 ];
 const bodyOf = (kind: number): Body => BODY[kind] ?? BODY[0];
 
+/** 炸弹炸开的火球、烟 */
+const BOOM_FIRE = new Color(255, 150, 40, 255);
+const BOOM_SMOKE = new Color(128, 124, 132, 255);
+
 /** 顶替用的牛：胖身子、大头、粉鼻子，头朝 -Z */
 function placeholderCow(kind: number, skin: number): Node {
   const root = new Node('cow');
@@ -1062,7 +1066,15 @@ export class World3D {
       } else if (e.type === 'refuse') {
         this.nudge(e.unit);
       } else if (e.type === 'count') {
-        this.count(e.unit, e.n, e.by ?? -1);
+        // 炸弹在撞上的那一下减数（锁、绳子、复活补数马上换）
+        const bomb = t > 0 && this.views[e.unit]?.gear?.tag === TAG.BOMB;
+        if (bomb) tween(this.fxRoot).delay(t).call(() => this.count(e.unit, e.n, -1)).start();
+        else this.count(e.unit, e.n, e.by ?? -1);
+      } else if (e.type === 'boom') {
+        // 撞完那一下再炸
+        const v = this.views[e.unit];
+        if (v) tween(this.fxRoot).delay(t + 0.25).call(() => this.boom(v)).start();
+        end = Math.max(end, t + 1.2);
       } else if (e.type === 'cage') {
         this.pens[e.cage]?.set(e.n);
         if (e.n === 0) sfx('unlock');
@@ -1123,6 +1135,39 @@ export class World3D {
   }
   private snips = 0;
 
+  /** 炸弹炸了：一团橙黄的火球胀开、几团灰烟往上飘、星星四溅，牛被熏黑一下、晕着 */
+  private boom(v: View): void {
+    if (!v.node.isValid) return;
+    sfx('boom');
+    const at = v.node.position.clone();
+    at.y = 0.9;
+    const fire = part(this.fxRoot, 'fire', SPHERE(), BOOM_FIRE, at, new Vec3(0.2, 0.2, 0.2), false);
+    tween(fire)
+      .to(0.18, { scale: new Vec3(2.4, 2.0, 2.4) }, { easing: 'quadOut' })
+      .to(0.2, { scale: new Vec3(0.01, 0.01, 0.01) }, { easing: 'quadIn' })
+      .call(() => fire.destroy())
+      .start();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const p = new Vec3(at.x + Math.cos(a) * 0.4, at.y, at.z + Math.sin(a) * 0.4);
+      const puff = part(this.fxRoot, 'smoke', SPHERE(), BOOM_SMOKE, p, new Vec3(0.3, 0.3, 0.3), false);
+      tween(puff)
+        .delay(0.08 + k * 0.02)
+        .to(0.7, { position: new Vec3(p.x + Math.cos(a) * 0.6, p.y + 1.2, p.z + Math.sin(a) * 0.6), scale: new Vec3(0.9, 0.9, 0.9) }, { easing: 'quadOut' })
+        .to(0.3, { scale: new Vec3(0.01, 0.01, 0.01) })
+        .call(() => puff.destroy())
+        .start();
+    }
+    this.sparks(at);
+    this.spin(v);
+    Tween.stopAllByTarget(v.body);
+    v.body.setScale(1, 1, 1);
+    tween(v.body)
+      .to(0.08, { scale: new Vec3(1.25, 0.7, 1.25) })
+      .to(0.3, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+      .start();
+  }
+
   // ---------------------------------------------------------------- 场景里一直在动的：风、牛、烟
 
   /** 找出会被风吹的：整景里的 sway_*，或代码摆的树、松树、灌木 */
@@ -1142,7 +1187,7 @@ export class World3D {
     const t = this.time;
     // 锁面一直正对相机
     const camRot = this.cam.node.worldRotation;
-    for (const v of this.views) if (v.gear && !v.gone) v.gear.face(camRot);
+    for (const v of this.views) if (v.gear && !v.gone) v.gear.face(camRot, t);
     for (const p of this.pens) p.face(camRot);
     // 风一阵一阵的；树梢往右（顺风）歪得多、往回歪得少，再带一点前后晃
     const gust = 0.6 + 0.4 * Math.sin(t * 0.43) * Math.sin(t * 0.17 + 1.3);

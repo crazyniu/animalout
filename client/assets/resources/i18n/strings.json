@@ -265,7 +265,10 @@
   "HERD_NEW_LOCK": "锁上的数字：再放走这么多只就开锁",
   "HERD_NEW_ROPE": "背剪刀的牛走一头，绳子就断一圈",
   "HERD_CAGED": "再放走 %d 只，笼子就开了",
-  "HERD_NEW_CAGE": "围栏上的数字：再放走这么多只就打开"
+  "HERD_NEW_CAGE": "围栏上的数字：再放走这么多只就打开",
+  "REVIVE_BOMB": "炸弹次数补满，接着玩",
+  "UI_LOSE_BOMB": "炸弹炸了",
+  "HERD_NEW_BOMB": "炸弹上的数字：再撞几下就炸，小心"
  },
  "en": {
   "ADS_LEFT": "%d left",
@@ -533,7 +536,10 @@
   "HERD_NEW_LOCK": "Free this many cows to open the lock",
   "HERD_NEW_ROPE": "Each scissors cow that leaves cuts a rope",
   "HERD_CAGED": "Free %d more to open the pen",
-  "HERD_NEW_CAGE": "Free this many to open the pen"
+  "HERD_NEW_CAGE": "Free this many to open the pen",
+  "REVIVE_BOMB": "Refill the bombs and keep going",
+  "UI_LOSE_BOMB": "A bomb went off!",
+  "HERD_NEW_BOMB": "It blows after this many bumps – careful!"
  },
  "zh_TW": {
   "ADS_LEFT": "剩 %d 次",
@@ -801,7 +807,10 @@
   "HERD_NEW_LOCK": "鎖上的數字：再放走這麼多隻就開鎖",
   "HERD_NEW_ROPE": "背剪刀的牛走一頭，繩子就斷一圈",
   "HERD_CAGED": "再放走 %d 隻，籠子就開了",
-  "HERD_NEW_CAGE": "圍欄上的數字：再放走這麼多隻就打開"
+  "HERD_NEW_CAGE": "圍欄上的數字：再放走這麼多隻就打開",
+  "REVIVE_BOMB": "炸彈次數補滿，接著玩",
+  "UI_LOSE_BOMB": "炸彈爆炸了",
+  "HERD_NEW_BOMB": "炸彈上的數字：再撞幾下就爆，小心"
  },
  "ja": {
   "ADS_LEFT": "残り %d 回",
@@ -1069,7 +1078,10 @@
   "HERD_NEW_LOCK": "数字の分だけ出すとカギが開くよ",
   "HERD_NEW_ROPE": "ハサミの牛が出るたびロープが切れるよ",
   "HERD_CAGED": "あと %d 頭出すと柵が開くよ",
-  "HERD_NEW_CAGE": "数字の分だけ出すと柵が開くよ"
+  "HERD_NEW_CAGE": "数字の分だけ出すと柵が開くよ",
+  "REVIVE_BOMB": "爆弾の数が元に戻るよ",
+  "UI_LOSE_BOMB": "爆弾が爆発した！",
+  "HERD_NEW_BOMB": "数字の回数ぶつかると爆発するよ！"
  },
  "ko": {
   "ADS_LEFT": "%d회 남음",
@@ -1337,7 +1349,10 @@
   "HERD_NEW_LOCK": "숫자만큼 내보내면 자물쇠가 열려요",
   "HERD_NEW_ROPE": "가위 소가 나갈 때마다 밧줄이 끊겨요",
   "HERD_CAGED": "%d마리 더 내보내면 우리가 열려요",
-  "HERD_NEW_CAGE": "숫자만큼 내보내면 우리가 열려요"
+  "HERD_NEW_CAGE": "숫자만큼 내보내면 우리가 열려요",
+  "REVIVE_BOMB": "폭탄 숫자가 다시 채워져요",
+  "UI_LOSE_BOMB": "폭탄이 터졌어요!",
+  "HERD_NEW_BOMB": "숫자만큼 부딪히면 터져요. 조심!"
  },
  "de": {
   "ADS_LEFT": "Noch %d",
@@ -1605,7 +1620,10 @@
   "HERD_NEW_LOCK": "Befreie so viele Kühe, um es zu öffnen",
   "HERD_NEW_ROPE": "Jede Scheren-Kuh, die geht, kappt ein Seil",
   "HERD_CAGED": "Noch %d befreien, dann öffnet sich das Gehege",
-  "HERD_NEW_CAGE": "Befreie so viele, dann öffnet sich das Gehege"
+  "HERD_NEW_CAGE": "Befreie so viele, dann öffnet sich das Gehege",
+  "REVIVE_BOMB": "Bomben wieder voll – weiter geht’s",
+  "UI_LOSE_BOMB": "Eine Bombe ist hochgegangen!",
+  "HERD_NEW_BOMB": "Nach so vielen Stößen knallt’s – Vorsicht!"
  },
  "fr": {
   "ADS_LEFT": "Reste %d",
@@ -1873,7 +1891,10 @@
   "HERD_NEW_LOCK": "Libère ce nombre de vaches pour ouvrir",
   "HERD_NEW_ROPE": "Chaque vache aux ciseaux qui part coupe une corde",
   "HERD_CAGED": "Libère-en encore %d pour ouvrir l’enclos",
-  "HERD_NEW_CAGE": "Libère ce nombre pour ouvrir l’enclos"
+  "HERD_NEW_CAGE": "Libère ce nombre pour ouvrir l’enclos",
+  "REVIVE_BOMB": "Bombes rechargées, on continue !",
+  "UI_LOSE_BOMB": "Une bombe a explosé !",
+  "HERD_NEW_BOMB": "Elle explose après ce nombre de chocs !"
  },
  "es": {
   "ADS_LEFT": "Quedan %d",
@@ -2141,7 +2162,10 @@
   "HERD_NEW_LOCK": "Libera tantas vacas para abrir el candado",
   "HERD_NEW_ROPE": "Cada vaca con tijeras que sale corta una cuerda",
   "HERD_CAGED": "Libera %d más para abrir el corral",
-  "HERD_NEW_CAGE": "Libera tantas para abrir el corral"
+  "HERD_NEW_CAGE": "Libera tantas para abrir el corral",
+  "REVIVE_BOMB": "Bombas recargadas, ¡sigue jugando!",
+  "UI_LOSE_BOMB": "¡Explotó una bomba!",
+  "HERD_NEW_BOMB": "¡Explota tras tantos choques, cuidado!"
  },
  "pt": {
   "ADS_LEFT": "Restam %d",
@@ -2409,7 +2433,10 @@
   "HERD_NEW_LOCK": "Solte essa quantidade para abrir",
   "HERD_NEW_ROPE": "Cada vaca com tesoura que sai corta uma corda",
   "HERD_CAGED": "Solte mais %d para abrir o cercado",
-  "HERD_NEW_CAGE": "Solte essa quantidade para abrir o cercado"
+  "HERD_NEW_CAGE": "Solte essa quantidade para abrir o cercado",
+  "REVIVE_BOMB": "Bombas recarregadas, continue!",
+  "UI_LOSE_BOMB": "Uma bomba explodiu!",
+  "HERD_NEW_BOMB": "Explode depois de tantas batidas, cuidado!"
  },
  "it": {
   "ADS_LEFT": "Ne restano %d",
@@ -2677,7 +2704,10 @@
   "HERD_NEW_LOCK": "Libera tante mucche per aprire",
   "HERD_NEW_ROPE": "Ogni mucca con forbici che esce taglia una corda",
   "HERD_CAGED": "Liberane altri %d per aprire il recinto",
-  "HERD_NEW_CAGE": "Liberane tante per aprire il recinto"
+  "HERD_NEW_CAGE": "Liberane tante per aprire il recinto",
+  "REVIVE_BOMB": "Bombe ricaricate, si continua!",
+  "UI_LOSE_BOMB": "È esplosa una bomba!",
+  "HERD_NEW_BOMB": "Esplode dopo questi urti, attento!"
  },
  "ru": {
   "ADS_LEFT": "Осталось %d",
@@ -2945,7 +2975,10 @@
   "HERD_NEW_LOCK": "Выпусти столько коров, чтобы открыть",
   "HERD_NEW_ROPE": "Каждая корова с ножницами режет верёвку",
   "HERD_CAGED": "Выпусти ещё %d, и загон откроется",
-  "HERD_NEW_CAGE": "Выпусти столько, и загон откроется"
+  "HERD_NEW_CAGE": "Выпусти столько, и загон откроется",
+  "REVIVE_BOMB": "Бомбы снова полные — играй дальше",
+  "UI_LOSE_BOMB": "Бомба взорвалась!",
+  "HERD_NEW_BOMB": "Взорвётся после стольких ударов — осторожно!"
  },
  "tr": {
   "ADS_LEFT": "%d hak kaldı",
@@ -3213,7 +3246,10 @@
   "HERD_NEW_LOCK": "Kilidi açmak için bu kadar inek çıkar",
   "HERD_NEW_ROPE": "Makaslı her inek çıkınca bir ip kesilir",
   "HERD_CAGED": "Ağılı açmak için %d tane daha çıkar",
-  "HERD_NEW_CAGE": "Bu kadar çıkarınca ağıl açılır"
+  "HERD_NEW_CAGE": "Bu kadar çıkarınca ağıl açılır",
+  "REVIVE_BOMB": "Bombalar dolsun, devam et",
+  "UI_LOSE_BOMB": "Bomba patladı!",
+  "HERD_NEW_BOMB": "Bu kadar çarpınca patlar, dikkat!"
  },
  "id": {
   "ADS_LEFT": "Sisa %d",
@@ -3481,7 +3517,10 @@
   "HERD_NEW_LOCK": "Keluarkan sapi sebanyak ini untuk membuka",
   "HERD_NEW_ROPE": "Tiap sapi bergunting yang keluar memotong tali",
   "HERD_CAGED": "Keluarkan %d lagi untuk membuka kandang",
-  "HERD_NEW_CAGE": "Keluarkan sebanyak ini untuk membuka kandang"
+  "HERD_NEW_CAGE": "Keluarkan sebanyak ini untuk membuka kandang",
+  "REVIVE_BOMB": "Bom diisi ulang, lanjut main",
+  "UI_LOSE_BOMB": "Bomnya meledak!",
+  "HERD_NEW_BOMB": "Meledak setelah ditabrak segini, awas!"
  },
  "bn": {
   "ADS_LEFT": "আর %d বার",
@@ -3749,7 +3788,10 @@
   "HERD_NEW_LOCK": "এতগুলো গরু ছাড়লে তালা খুলবে",
   "HERD_NEW_ROPE": "কাঁচিওয়ালা গরু বেরোলেই একটা দড়ি কাটে",
   "HERD_CAGED": "খোঁয়াড় খুলতে আরও %dটা ছাড়ো",
-  "HERD_NEW_CAGE": "এতগুলো ছাড়লে খোঁয়াড় খুলবে"
+  "HERD_NEW_CAGE": "এতগুলো ছাড়লে খোঁয়াড় খুলবে",
+  "REVIVE_BOMB": "বোমা আবার ভরে যাবে, খেলা চালাও",
+  "UI_LOSE_BOMB": "বোমা ফেটে গেছে!",
+  "HERD_NEW_BOMB": "এতবার ধাক্কা খেলেই ফাটবে, সাবধান!"
  },
  "vi": {
   "ADS_LEFT": "Còn %d",
@@ -4017,7 +4059,10 @@
   "HERD_NEW_LOCK": "Thả đủ số bò này để mở khóa",
   "HERD_NEW_ROPE": "Mỗi bò mang kéo ra là đứt một dây",
   "HERD_CAGED": "Thả thêm %d con để mở chuồng",
-  "HERD_NEW_CAGE": "Thả đủ số này để mở chuồng"
+  "HERD_NEW_CAGE": "Thả đủ số này để mở chuồng",
+  "REVIVE_BOMB": "Hồi đầy bom, chơi tiếp",
+  "UI_LOSE_BOMB": "Bom nổ rồi!",
+  "HERD_NEW_BOMB": "Va chạm đủ số này là nổ, cẩn thận!"
  },
  "th": {
   "ADS_LEFT": "เหลือ %d",
@@ -4285,7 +4330,10 @@
   "HERD_NEW_LOCK": "ปล่อย​วัว​ให้​ครบ​ตาม​เลข​เพื่อ​ปลด​ล็อก",
   "HERD_NEW_ROPE": "วัว​แบก​กรรไกร​ออก​ไป​หนึ่ง​ตัว เชือก​ขาด​หนึ่ง​รอบ",
   "HERD_CAGED": "ปล่อย​อีก %d ตัว คอก​จะ​เปิด",
-  "HERD_NEW_CAGE": "ปล่อย​ให้​ครบ​ตาม​เลข คอก​จะ​เปิด"
+  "HERD_NEW_CAGE": "ปล่อย​ให้​ครบ​ตาม​เลข คอก​จะ​เปิด",
+  "REVIVE_BOMB": "เติม​ระเบิด​ให้​เต็ม เล่น​ต่อ",
+  "UI_LOSE_BOMB": "ระเบิด​ตูม​แล้ว!",
+  "HERD_NEW_BOMB": "ชน​ครบ​ตาม​เลข​จะ​ระเบิด ระวัง​นะ!"
  },
  "hi": {
   "ADS_LEFT": "%d बाकी",
@@ -4553,7 +4601,10 @@
   "HERD_NEW_LOCK": "इतनी गायें निकालो, ताला खुल जाएगा",
   "HERD_NEW_ROPE": "कैंची वाली हर गाय निकलते ही एक रस्सी कटती है",
   "HERD_CAGED": "बाड़ा खोलने के लिए %d और निकालो",
-  "HERD_NEW_CAGE": "इतनी निकालो, बाड़ा खुल जाएगा"
+  "HERD_NEW_CAGE": "इतनी निकालो, बाड़ा खुल जाएगा",
+  "REVIVE_BOMB": "बम फिर से भर जाएँगे, खेलते रहो",
+  "UI_LOSE_BOMB": "बम फट गया!",
+  "HERD_NEW_BOMB": "इतनी बार टकराया तो फटेगा, ध्यान से!"
  },
  "ar": {
   "ADS_LEFT": "باقي %d",
@@ -4821,6 +4872,9 @@
   "HERD_NEW_LOCK": "أخرج هذا العدد من الأبقار لفتح القفل",
   "HERD_NEW_ROPE": "كل بقرة بمقص تخرج تقطع حبلًا",
   "HERD_CAGED": "أخرج %d أخرى لفتح الحظيرة",
-  "HERD_NEW_CAGE": "أخرج هذا العدد لفتح الحظيرة"
+  "HERD_NEW_CAGE": "أخرج هذا العدد لفتح الحظيرة",
+  "REVIVE_BOMB": "أعد شحن القنابل وتابع اللعب",
+  "UI_LOSE_BOMB": "انفجرت القنبلة!",
+  "HERD_NEW_BOMB": "تنفجر بعد هذا العدد من الاصطدامات، احذر!"
  }
 }

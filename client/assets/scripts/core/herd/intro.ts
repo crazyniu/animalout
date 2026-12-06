@@ -19,6 +19,7 @@ const ORDER: { key: string; text: string; is: (u: Unit) => boolean }[] = [
   { key: 'herd_new_bull', text: 'HERD_NEW_BULL', is: (u) => u.kind === 3 },
   { key: 'herd_new_lock', text: 'HERD_NEW_LOCK', is: (u) => u.tag === TAG.LOCK },
   { key: 'herd_new_rope', text: 'HERD_NEW_ROPE', is: (u) => u.tag === TAG.ROPE },
+  { key: 'herd_new_bomb', text: 'HERD_NEW_BOMB', is: (u) => u.tag === TAG.BOMB },
 ];
 
 export function newcomer(units: readonly (Unit | null)[], seen: Record<string, boolean>, cages: readonly Cage[] = []): Newcomer | null {

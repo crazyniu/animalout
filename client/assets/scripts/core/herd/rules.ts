@@ -19,9 +19,9 @@ export const CALF = 1;
 
 /**
  * 特殊的牛（身上挂的东西，docs/01 第 1 节「特殊的牛」）。n 是它的数：
- * LOCK 还要放走几只别的才开锁；ROPE 还剩几圈绳子；SCISSORS 不用 n
+ * LOCK 还要放走几只别的才开锁；ROPE 还剩几圈绳子；SCISSORS 不用 n；BOMB 还经得起几次碰撞（到 0 炸了，这一局输）
  */
-export const TAG = { NONE: 0, LOCK: 1, ROPE: 2, SCISSORS: 3 } as const;
+export const TAG = { NONE: 0, LOCK: 1, ROPE: 2, SCISSORS: 3, BOMB: 4 } as const;
 
 /** 为什么点不动：锁着、拴着、关在笼子里（能动返回 null） */
 export type Held = 'lock' | 'rope' | 'cage';
@@ -87,6 +87,8 @@ export enum Status {
   WON,
   /** 场上还有动物，但一只都动不了：要用道具或者重来 */
   STUCK,
+  /** 炸弹炸了：这一局输了（看广告复活 revive，或者重来） */
+  LOST,
 }
 
 export type GameEvent =
@@ -98,6 +100,8 @@ export type GameEvent =
   | { type: 'count'; unit: number; n: number; by?: number }
   /** 笼子上的数变了，到 0 笼子打开 */
   | { type: 'cage'; cage: number; n: number }
+  /** 背炸弹的撞到第 0 次：炸了，这一局输 */
+  | { type: 'boom'; unit: number }
   /** 往前走 steps 格（可以是 0）后撞上 hit（hit 不小于动物只数时撞的是笼子：第 hit - 只数 个） */
   | { type: 'bump'; unit: number; steps: number; hit: number }
   | { type: 'remove'; unit: number }
@@ -124,6 +128,8 @@ export class GameState {
   /** 这一局撞了几次、放走几只 */
   bumps = 0;
   exits = 0;
+  /** 开局时各只的数（复活时炸弹补回这么多） */
+  start: number[] = [];
 
   static from(lv: HerdLevel): GameState {
     const s = new GameState();
@@ -132,6 +138,7 @@ export class GameState {
     s.units = lv.units.map((u) => ({ ...u }));
     s.grid = new Int16Array(lv.w * lv.h);
     s.left = lv.units.length;
+    s.start = lv.units.map((u) => u.n ?? 0);
     for (let i = 0; i < s.units.length; i++) s.paint(i, i + 1);
     s.cages = (lv.cages ?? []).map((c) => ({ ...c }));
     s.cages.forEach((c, k) => {
@@ -154,6 +161,7 @@ export class GameState {
     s.status = this.status;
     s.bumps = this.bumps;
     s.exits = this.exits;
+    s.start = this.start;
     return s;
   }
 
@@ -297,8 +305,44 @@ function settle(s: GameState): GameEvent[] {
 }
 
 /** 点第 i 只。点不了（已经离场、已经赢了）返回 [] */
+/** 一局结束了（赢了、炸了）：再点什么都不动 */
+function over(s: GameState): boolean {
+  return s.status === Status.WON || s.status === Status.LOST;
+}
+
+/** 撞了一下：撞的和被撞的里面背炸弹的各减 1，到 0 炸（返回数变了、炸了的事件） */
+function collide(s: GameState, i: number, hit: number): GameEvent[] {
+  const ev: GameEvent[] = [];
+  let boom = -1;
+  for (const k of hit === i ? [i] : [i, hit]) {
+    const u = k < s.units.length ? s.units[k] : null;
+    if (!u || u.tag !== TAG.BOMB || !u.n || u.n <= 0) continue;
+    u.n--;
+    ev.push({ type: 'count', unit: k, n: u.n });
+    if (u.n === 0 && boom < 0) boom = k;
+  }
+  if (boom >= 0) {
+    s.status = Status.LOST;
+    ev.push({ type: 'boom', unit: boom });
+  }
+  return ev;
+}
+
+/** 看广告复活：炸了的炸弹补回开局的数，接着玩 */
+export function revive(s: GameState): GameEvent[] {
+  if (s.status !== Status.LOST) return [];
+  const ev: GameEvent[] = [];
+  s.units.forEach((u, k) => {
+    if (!u || u.tag !== TAG.BOMB || (u.n ?? 0) > 0) return;
+    u.n = s.start[k];
+    ev.push({ type: 'count', unit: k, n: u.n });
+  });
+  s.status = Status.PLAYING;
+  return [...ev, ...refresh(s)];
+}
+
 export function tap(s: GameState, i: number): GameEvent[] {
-  if (s.status === Status.WON || !s.units[i]) return [];
+  if (over(s) || !s.units[i]) return [];
   const u = s.units[i]!;
   if (u.kind === CALF) {
     // 正常点不动；只有开局就有出路、还没轮到它自己走的时候，点它等于催它走
@@ -323,19 +367,21 @@ export function tap(s: GameState, i: number): GameEvent[] {
     s.paint(i, i + 1);
   }
   s.bumps++;
-  return [{ type: 'bump', unit: i, steps: r.steps, hit: r.hit }, ...settle(s)];
+  const bang = collide(s, i, r.hit);
+  if (s.status === Status.LOST) return [{ type: 'bump', unit: i, steps: r.steps, hit: r.hit }, ...bang];
+  return [{ type: 'bump', unit: i, steps: r.steps, hit: r.hit }, ...bang, ...settle(s)];
 }
 
 /** 道具「移除」：直接拿走一只 */
 export function useRemove(s: GameState, i: number): GameEvent[] {
-  if (s.status === Status.WON || !s.units[i]) return [];
+  if (over(s) || !s.units[i]) return [];
   const counts = take(s, i);
   return [{ type: 'remove', unit: i }, ...counts, ...settle(s)];
 }
 
 /** 道具「翻转」：指定一只原地掉头 */
 export function useFlip(s: GameState, i: number): GameEvent[] {
-  if (s.status === Status.WON || !s.units[i]) return [];
+  if (over(s) || !s.units[i]) return [];
   const u = s.units[i]!;
   u.dir = ((u.dir + 2) % 4) as Dir;
   return [{ type: 'flip', units: [i] }, ...settle(s)];
@@ -343,7 +389,7 @@ export function useFlip(s: GameState, i: number): GameEvent[] {
 
 /** 道具「洗牌」：按下标顺序找掉头后能直接走出去的，最多 max 只，让它们掉头。一只都没有返回 [] */
 export function useShuffle(s: GameState, max: number): GameEvent[] {
-  if (s.status === Status.WON) return [];
+  if (over(s)) return [];
   const picked: number[] = [];
   for (let i = 0; i < s.units.length && picked.length < max; i++) {
     const u = s.units[i];
