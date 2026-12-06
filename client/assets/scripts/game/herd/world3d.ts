@@ -80,10 +80,10 @@ const COL = {
   smoke: new Color(252, 252, 255, 255),
 };
 
-/** 飞起来的草叶的颜色（场地上草叶的那几种绿，tools/models/meadow_paint.py 的 PAD_BLADE、PAD_TIP 一路）：浅的多一点，在草地上才看得见 */
-const BLADES = [new Color(226, 246, 140, 255), new Color(204, 236, 106, 255), new Color(204, 236, 106, 255), new Color(104, 166, 38, 255)];
+/** 飞起来的草叶的颜色（场地上草叶的那几种绿，tools/models/meadow_paint.py 的 PAD_BLADE、PAD_TIP 一路）：比场地底色浅的、深的各一半，哪一种格子上都看得见 */
+const BLADES = [new Color(226, 246, 140, 255), new Color(204, 236, 106, 255), new Color(104, 166, 38, 255), new Color(84, 150, 34, 255)];
 /** 影子往哪边偏（世界坐标，格）：整景里太阳在左上方，树影落在右下 */
-const SHADOW_SHIFT = new Vec3(0.09, 0, 0.12);
+const SHADOW_SHIFT = new Vec3(0.12, 0, 0.16);
 /** 同一时间最多几成的牛在低头吃草、最多几只 */
 const GRAZE_SHARE = 0.12;
 const GRAZE_MAX = 8;
@@ -224,7 +224,7 @@ function blobMaterial(): Material {
   blobMat = new Material();
   blobMat.initialize({ effectName: 'builtin-unlit', technique: 1, defines: { USE_TEXTURE: true } });
   blobMat.setProperty('mainTexture', tex);
-  blobMat.setProperty('mainColor', new Color(255, 255, 255, 120));
+  blobMat.setProperty('mainColor', new Color(255, 255, 255, 165));
   return blobMat;
 }
 
@@ -547,7 +547,7 @@ export class World3D {
       node.addChild(body);
       setLayer(node, false);
       // 比身子（等比缩过，约 0.88 × 1.61 格）大一圈
-      const shadow = blob(node, u.kind === 1 ? 1.02 : 1.08, u.kind === 1 ? 1.02 : 1.86);
+      const shadow = blob(node, u.kind === 1 ? 1.08 : 1.14, u.kind === 1 ? 1.08 : 1.9);
       const parts = { body: findNode(body, 'body'), head: findNode(body, 'head'), tail: findNode(body, 'tail') };
       parts.head?.setRotationFromEuler(0, 0, 0);
       const v: View = {
@@ -1189,7 +1189,7 @@ export class World3D {
     const at = new Vec3();
     Vec3.transformQuat(at, new Vec3((Math.random() - 0.5) * 0.2, 0, v.kind === 1 ? -0.5 : -0.88), v.node.rotation);
     at.add(v.node.position);
-    this.grassBits(at, Math.random() < 0.4 ? 2 : 1, 0.16, 0.34, 0.75);
+    this.grassBits(at, Math.random() < 0.5 ? 2 : 1, 0.18, 0.36, 0.6);
   }
 
   /** 一个待机小动作：甩尾巴（顺便扭一下身子）、左右张望、甩甩头、挪一下身子 */
@@ -1296,32 +1296,33 @@ export class World3D {
   }
 
   /**
-   * 草叶飞起来：从地上的 at 带起 count 片，往四周散开 spread 格、飘到 up 格高，顺风往右偏着转着落下来、缩没。
-   * size 是草叶大小的倍数（吃草带起来的小一点）
+   * 草叶飞起来：从地上的 at 带起 count 片，往四周散开 spread 格、飘到 up 格高，顺风往右偏着、转着慢慢落下来，缩没。
+   * 叶片是压扁的圆锥（一头尖），约 0.14 格宽、0.3–0.42 格长——再小在手机上就只是几道细线，看不出是草；
+   * size 是大小的倍数（吃草带起来的小一点）
    */
   private grassBits(at: Vec3, count: number, spread: number, up: number, size = 1): void {
     for (let k = 0; k < count; k++) {
       const c = BLADES[Math.floor(Math.random() * BLADES.length)];
       const a = Math.random() * Math.PI * 2;
       const r = spread * (0.35 + Math.random() * 0.65);
-      const len = (0.2 + Math.random() * 0.12) * size;
-      const n = part(this.fxRoot, 'blade', BOX(), c, new Vec3(at.x, 0.06, at.z), new Vec3(0.075 * size, 0.016, len), false);
+      const len = (0.3 + Math.random() * 0.12) * size;
+      const n = part(this.fxRoot, 'blade', CONE(), c, new Vec3(at.x, 0.08, at.z), new Vec3(0.14 * size, len, 0.03), false);
       n.setRotationFromEuler(Math.random() * 360, Math.random() * 360, Math.random() * 360);
-      const h = up * (0.7 + Math.random() * 0.5);
+      const h = up * (0.75 + Math.random() * 0.5);
       const t1 = 0.2 + Math.random() * 0.06;
-      const t2 = 0.45 + Math.random() * 0.25;
+      const t2 = 0.55 + Math.random() * 0.3;
       // 风从左往右吹：落下来的时候再往右飘一点
-      const drift = 0.12 + Math.random() * 0.18;
+      const drift = 0.15 + Math.random() * 0.25;
       tween(n)
         .to(t1, { position: new Vec3(at.x + Math.cos(a) * r * 0.6, h, at.z + Math.sin(a) * r * 0.6) }, { easing: 'quadOut' })
-        .to(t2, { position: new Vec3(at.x + Math.cos(a) * r + drift, 0.05, at.z + Math.sin(a) * r) }, { easing: 'sineIn' })
+        .to(t2, { position: new Vec3(at.x + Math.cos(a) * r + drift, 0.06, at.z + Math.sin(a) * r) }, { easing: 'sineIn' })
         .start();
       tween(n)
-        .by(t1 + t2, { eulerAngles: new Vec3((Math.random() - 0.5) * 540, (Math.random() - 0.5) * 540, (Math.random() - 0.5) * 360) })
+        .by(t1 + t2, { eulerAngles: new Vec3((Math.random() - 0.5) * 600, (Math.random() - 0.5) * 600, (Math.random() - 0.5) * 400) })
         .start();
       tween(n)
-        .delay(t1 + t2 * 0.55)
-        .to(t2 * 0.45, { scale: new Vec3(0.01, 0.01, 0.01) })
+        .delay(t1 + t2 * 0.6)
+        .to(t2 * 0.4, { scale: new Vec3(0.01, 0.01, 0.01) })
         .call(() => n.destroy())
         .start();
     }
@@ -1414,7 +1415,7 @@ export class World3D {
           .call(() => v.node.setRotationFromEuler(0, yaw, 0))
           .to(this.o.hopSec * 0.5, { position: mid }, { easing: 'quadOut' })
           .to(this.o.hopSec * 0.5, { position: to }, { easing: 'quadIn' })
-          .call(() => this.grassBits(to, 3, 0.42, 0.5));
+          .call(() => this.grassBits(to, 4, 0.45, 0.6, 0.85));
         total += this.o.hopSec;
         at = to;
       }
@@ -1580,7 +1581,7 @@ export class World3D {
             Vec3.transformQuat(at, new Vec3(side * 0.22, 0.08, back), v.node.rotation);
             at.add(v.node.position);
             if (this.onGrass(at.x, at.z)) {
-              this.grassBits(at, Math.random() < 0.45 ? 2 : 1, 0.34, 0.62);
+              this.grassBits(at, Math.random() < 0.4 ? 3 : 2, 0.45, 0.85);
               return;
             }
             const s0 = 0.1 + Math.random() * 0.05;
@@ -1715,7 +1716,7 @@ export class World3D {
       .to(0.14, { position: p }, { easing: 'quadIn' })
       .call(() => {
         this.ring(p, v.kind === 1 ? 0.55 : 0.85, 6);
-        this.grassBits(p, v.kind === 1 ? 5 : 8, v.kind === 1 ? 0.6 : 0.95, 0.7);
+        this.grassBits(p, v.kind === 1 ? 6 : 10, v.kind === 1 ? 0.6 : 0.95, 0.8);
       })
       .start();
     tween(v.node)
