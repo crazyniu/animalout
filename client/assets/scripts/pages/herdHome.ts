@@ -1,4 +1,4 @@
-// 主页：牧场背景、logo、中间的 3D 吉祥物牛、左上金币、右上设置、两边各两个圆键、底下开始键和关号。
+// 主页：牧场背景、logo、中间的 3D 吉祥物牛、左上金币、右上设置、两边各两个入口键、底下开始键和关号。
 // 版式是这款游戏自己的（不用底座的主页版式），部件用底座的（ui/kit.ts，docs/09）：金币条、设置键、开始键是平面按钮（底下一道深色粗边），
 // 设置是底座的设置弹窗。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
@@ -9,7 +9,7 @@ import { mascot3d } from '../game/herd/mascot3d';
 import { App } from '../services/app';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, box, button, Capsule, fmtCoins, img, keyButton, onTap, sizeOf, text, tint } from '../ui/kit';
+import { at, box, button, Capsule, fmtCoins, img, keyButton, redDot, sizeOf, text, tint } from '../ui/kit';
 import { openPopup } from '../ui/popup';
 import { settingsPopup } from '../ui/popups';
 import { Screen } from '../ui/screen';
@@ -18,6 +18,11 @@ import { Page, ui } from '../ui/shell';
 /** 新档第一次打开直接进第 1 关（一次启动只跳一回） */
 let jumped = false;
 
+/** 两边的入口键：签到、礼包、集市、装扮 */
+type SideId = 'signin' | 'gift' | 'market' | 'dress';
+/** 入口键的边长 */
+const SIDE = 124;
+
 export class HerdHomePage extends Page {
   private coins!: Capsule;
   private play!: Label;
@@ -25,6 +30,8 @@ export class HerdHomePage extends Page {
   private testKey!: Node;
   /** 测试弹窗上次选到第几关（0 = 还没选过） */
   private testLevel = 0;
+  /** 入口键右上角的红点 */
+  private dots = new Map<SideId, Node>();
 
   build(root: Node): void {
     tint(root, 3000, 4000, new Color(140, 210, 74, 255), 'grass');
@@ -48,16 +55,21 @@ export class HerdHomePage extends Page {
     this.testKey = test.node;
     at(this.testKey, Screen.right - 78, hudY - 84);
 
-    // 两边的圆键：签到、礼包、集市、皮肤（这几样还没做，先提示「敬请期待」）
-    const side = (path: string, x: number, y: number): void => {
-      const b = img(root, path, 140, 142, path);
+    // 两边的入口键：签到、礼包、集市、装扮。底座的蓝色方键（keyButton，下面一道深色粗边，和设置键、局内道具键一家），
+    // 上面的图标是从原来的黄色圆牌里抠出来的（client/tools/home_icons.py）。右上角一个红点，有东西可领时亮（setDot）。
+    // 还没接上功能的先提示「敬请期待」
+    const side = (id: SideId, x: number, y: number): void => {
+      const b = keyButton(root, 'blue', `herd2/home_${id}`, SIDE, () => this.openSide(id), 0.72);
       at(b, x, y);
-      onTap(b, () => ui.toast(tr('HERD_SOON')));
+      const dot = redDot(b, SIDE / 2 - 8, SIDE / 2 - 6, 28);
+      dot.active = false;
+      this.dots.set(id, dot);
     };
-    side('herd2/btn_icon_calendar', Screen.left + 94, 30);
-    side('herd2/btn_icon_gift', Screen.left + 94, -140);
-    side('herd2/btn_icon_shop', Screen.right - 94, 30);
-    side('herd2/btn_icon_brush', Screen.right - 94, -140);
+    const sx = 24 + SIDE / 2;
+    side('signin', Screen.left + sx, 30);
+    side('gift', Screen.left + sx, 30 - SIDE - 26);
+    side('market', Screen.right - sx, 30);
+    side('dress', Screen.right - sx, 30 - SIDE - 26);
 
     // 开始键：底座的绿色主按钮，下面白字写关号。放在一个壳里呼吸（按钮自己按下时要缩放，两样动画不能抢同一个节点）
     const shell = box('play', root);
@@ -84,6 +96,17 @@ export class HerdHomePage extends Page {
     this.coins.set(fmtCoins(App.save.data.coins));
     this.play.string = tr('UI_LEVEL', App.save.data.level);
     this.testKey.active = TestMode.isOn();
+  }
+
+  /** 点了两边的入口键：功能接上了的开它的页面，没接的提示「敬请期待」 */
+  private openSide(_id: SideId): void {
+    ui.toast(tr('HERD_SOON'));
+  }
+
+  /** 入口键的红点：有东西可领时亮 */
+  setDot(id: SideId, on: boolean): void {
+    const dot = this.dots.get(id);
+    if (dot) dot.active = on;
   }
 
   /**
