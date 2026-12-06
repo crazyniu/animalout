@@ -32,7 +32,7 @@ export class HerdHomePage extends Page {
     fx.popIn(logo, 0.05, 0.4);
 
     // 3D 吉祥物（game/herd/mascot3d.ts）：站着呼吸、甩尾，隔几秒随机做个动作；点它跳起来转一圈、哞一声
-    at(mascot3d(root, 'home', 600, 600, { w: 360, h: 330, dy: -64 }), 10, -10);
+    at(mascot3d(root, 'home', 640, 680, { w: 380, h: 380, dy: -62 }), 10, 21);
 
     // 左上金币
     const pill = darkPill(root, 186, 62, 'coins');
