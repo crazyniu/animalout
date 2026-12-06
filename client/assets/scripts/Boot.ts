@@ -3,7 +3,6 @@
 // 唯一挂在场景里的脚本，界面全部由代码生成（docs/09）。
 import { HerdPage } from './game/herd/herdPage';
 import { HerdHomePage } from './pages/herdHome';
-import { HerdDressPage } from './pages/herdSide';
 import { _decorator, Camera, Canvas, Color, Component, Game, Label, Layers, Node, ResolutionPolicy, UITransform, Widget, game, profiler, tween, view } from 'cc';
 import { DEBUG } from 'cc/env';
 import { ResultPage } from './game/result';
@@ -287,7 +286,6 @@ export class Boot extends Component {
     // 主页和局内是出圈玩法自己的（不用底座的版式）；底座的 pages/home.ts、game/gameView.ts 先留着没删
     ui.register('home', () => new HerdHomePage());
     ui.register('game', () => new HerdPage());
-    ui.register('dress', () => new HerdDressPage());
     ui.register('result', () => new ResultPage());
     ui.register('lock', () => new LockPage());
     ui.register('shop', () => new ShopPage());

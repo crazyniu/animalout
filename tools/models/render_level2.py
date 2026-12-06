@@ -1,15 +1,13 @@
 """Portrait art comparison scene built from the files consumed by the game."""
-from math import cos, pi, radians, sin, tan
+from math import cos, pi, radians, sin
 from pathlib import Path
 from random import Random
 import sys
 
 import bpy
-from mathutils import Vector
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from catalog import ART, ASSETS, PREVIEWS
-from game_camera import FOV, game_camera
+from catalog import ART
 from geometry import Mesh, material
 from studio import Library, aim, camera_direction, daylight, render, setup
 
@@ -79,7 +77,7 @@ def field():
     library.place("farmhouse",barn_x,barn_y,-.028,barn_yaw)
 
 
-def herd(size=1):
+def herd():
     rng=Random(42611)
     animals=["cow_holstein"]*36+["cow_black"]*8+["cow_brown"]*4+["calf"]*7
     rng.shuffle(animals)
@@ -103,7 +101,7 @@ def herd(size=1):
         _,x,y,cells=max(options,key=lambda option:option[0])
         used.update(cells)
         centers.append((x,y))
-        library.place(name,x,y,-.007,angle,size)
+        library.place(name,x,y,-.007,angle)
 
 
 def scenery():
@@ -186,18 +184,12 @@ def scenery():
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-wear_board = "--wear-board" in sys.argv
-library=Library(name for name in ASSETS if not name.startswith("wear_") or
-                (wear_board and name == "wear_straw_hat"))
+library=Library()
 scene=setup(1080,1920)
 scene.eevee.taa_render_samples=56
 daylight(-6,3)
 field()
-if wear_board:
-    from wear_previews import dress
-    for animal in ("cow_holstein","cow_black","cow_brown","calf"):
-        dress(library,animal,"wear_straw_hat")
-herd(.84 if wear_board else 1)
+herd()
 scenery()
 camera=scene.camera
 camera.data.type="PERSP"
@@ -207,13 +199,4 @@ distance=64
 camera.data.clip_start=8
 camera.data.lens=36*distance/16.12
 aim(camera,(0,-1.50,.03),camera_direction(180,53.5),distance)
-if wear_board:
-    eye,look = game_camera(12,15)
-    ray = Vector(eye)-Vector(look)
-    aim(camera,Vector(look)+Vector((-6,7.5,0)),ray.normalized(),ray.length)
-    camera.data.sensor_fit="VERTICAL"
-    camera.data.lens=camera.data.sensor_height/(2*tan(radians(FOV/2)))
-    scene.render.resolution_y=2340
-    render(PREVIEWS/"wear_board.png")
-else:
-    render(ART/"scene_level2.png")
+render(ART/"scene_level2.png")

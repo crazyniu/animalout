@@ -1,4 +1,4 @@
-// 主页四个入口（core/herd/home.ts，docs/01 第 3.1 节）：签到、免费礼包、集市、装扮。
+// 主页的入口（core/herd/home.ts，docs/01 第 3.1 节）：签到、免费礼包、集市。
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { join } from 'node:path';
@@ -24,19 +24,17 @@ describe('主页入口：开放', () => {
     const raw = JSON.parse(JSON.stringify(fresh(eco(), 30))) as Record<string, unknown>;
     delete raw.herd;
     const s = PlayerData.load(raw, eco());
-    assert.deepEqual(s.herd.dress.owned, []);
+    assert.equal(s.herd.gift.opened, 0);
     assert.equal(s.herd.market.day, -1);
   });
 
   it('herd 里装文字的数组读档时保留文字', () => {
     const s = fresh(eco(), 30);
-    s.herd.dress.owned = ['bell', 'crown'];
-    s.herd.market.items = ['flip:1'];
+    s.herd.market.items = ['flip:1', 'remove:3'];
     const bad: string[] = [];
     const back = PlayerData.load(JSON.parse(JSON.stringify(s)), eco(), bad);
     assert.deepEqual(bad, []);
-    assert.deepEqual(back.herd.dress.owned, ['bell', 'crown']);
-    assert.deepEqual(back.herd.market.items, ['flip:1']);
+    assert.deepEqual(back.herd.market.items, ['flip:1', 'remove:3']);
   });
 });
 
@@ -59,32 +57,30 @@ describe('签到', () => {
     assert.equal(Home.signinIndex(s, c, DAY + 9), 0, '第 8 天回到第 1 格');
   });
 
-  it('第 7 天送草帽；已经有了换成金币；双倍只翻金币和道具', () => {
+  it('界面画的那格和要领的对不上（跨了零点）就不发', () => {
+    const c = cfg();
+    const s = fresh(eco(), 5);
+    // 昨天打开弹窗时画的是第 1 格，昨天没领；今天点下去：今天该领的还是第 1 格，照发、记在今天
+    assert.ok(Home.claimSignin(s, c, DAY, false, 0));
+    assert.equal(s.signin.lastDay, DAY);
+    // 昨天领了第 1 格，弹窗上画着第 1 格（灰的）；今天再点（迟到的广告回调）：今天该领第 2 格，对不上不发
+    const coins = s.coins;
+    assert.equal(Home.claimSignin(s, c, DAY + 1, true, 0), null);
+    assert.equal(s.coins, coins);
+    assert.ok(Home.claimSignin(s, c, DAY + 1, true, 1));
+  });
+
+  it('第 7 天发的是金币和道具，双倍都翻', () => {
     const c = cfg();
     const s = fresh(eco(), 5);
     s.signin.count = 6;
     s.signin.lastDay = DAY - 1;
-    const g = Home.claimSignin(s, c, DAY, true)!;
-    assert.deepEqual(g.wears, ['straw_hat']);
-    assert.equal(g.coins, 0);
-    assert.ok(s.herd.dress.owned.includes('straw_hat'));
-    assert.ok(s.herd.dress.told.includes('straw_hat'), '签到弹窗里画过了，回主页不再弹');
-    s.signin.count = 13;
-    const coins = s.coins;
-    const g2 = Home.claimSignin(s, c, DAY + 1, true)!;
-    assert.deepEqual(g2.wears, []);
-    assert.equal(g2.coins, 2 * c.home.signin[6].wearCoins!);
-    assert.equal(s.coins, coins + g2.coins);
-    assert.equal(s.herd.dress.owned.filter((w) => w === 'straw_hat').length, 1);
-  });
-
-  it('签到格子已经有饰品的照金币画', () => {
-    const c = cfg();
-    const s = fresh(eco(), 5);
     const r = c.home.signin[6];
-    assert.equal(Home.shown(s, r), r);
-    s.herd.dress.owned.push('straw_hat');
-    assert.equal(Home.shown(s, r).coins, r.wearCoins);
+    const coins = s.coins;
+    const g = Home.claimSignin(s, c, DAY, true)!;
+    assert.equal(g.coins, 2 * (r.coins ?? 0));
+    assert.equal(s.coins, coins + g.coins);
+    for (const [id, n] of Object.entries(r.tools ?? {})) assert.equal(g.tools[id], 2 * n);
   });
 
   it('自动弹：开放了、今天没签、今天没弹过才弹', () => {
@@ -113,6 +109,17 @@ describe('免费礼包', () => {
     assert.equal(Home.giftOpened(s, DAY + 1), 0);
     assert.equal(Home.openGift(s, c, DAY + 1)!.index, 0);
   });
+
+  it('跨了零点：点的是昨天画着的第 2 个，今天从第 1 个算，不发', () => {
+    const c = cfg();
+    const s = fresh(eco(), 6);
+    Home.openGift(s, c, DAY);
+    const coins = s.coins;
+    assert.equal(Home.openGift(s, c, DAY + 1, 1), null);
+    assert.equal(s.coins, coins);
+    assert.equal(Home.giftOpened(s, DAY + 1), 0);
+    assert.equal(Home.openGift(s, c, DAY + 1, 0)!.index, 0);
+  });
 });
 
 describe('集市', () => {
@@ -130,24 +137,23 @@ describe('集市', () => {
     assert.ok(sale[0].price < sale[0].full);
   });
 
-  it('隔天换新；装扮没开放时不卖饰品', () => {
+  it('隔天换新；老档里货单上没有的货重新进', () => {
     const c = cfg();
-    const s = fresh(eco(), c.home.open.dress - 1);
-    for (let d = 0; d < 20; d++) {
-      assert.ok(Home.marketSlots(s, c, DAY + d).every((x) => !x.item.startsWith('wear:')));
-    }
-    s.level = c.home.open.dress;
-    let saw = false;
-    for (let d = 0; d < 20; d++) saw ||= Home.marketSlots(s, c, DAY + d).some((x) => x.item.startsWith('wear:'));
-    assert.ok(saw, '装扮开了以后饰品会上架');
+    const s = fresh(eco(), 12);
+    const a = Home.marketSlots(s, c, DAY).map((x) => x.item);
+    let changed = false;
+    for (let d = 1; d < 10; d++) changed ||= Home.marketSlots(s, c, DAY + d).some((x, i) => x.item !== a[i]);
+    assert.ok(changed);
+    s.herd.market.items = ['wear:crown', 'flip:1'];
+    assert.ok(Home.marketSlots(s, c, DAY + 9).every((x) => x.price > 0));
   });
 
   it('买：扣金币、发货、盖已售；金币不够买不了', () => {
     const c = cfg();
     const s = fresh(eco(), 12);
     const slots = Home.marketSlots(s, c, DAY);
-    const i = slots.findIndex((x) => !x.item.startsWith('wear:'));
-    const it = Home.parseItem(slots[i].item) as { tool: string; n: number };
+    const i = 0;
+    const it = Home.parseItem(slots[i].item);
     s.coins = slots[i].price - 1;
     assert.equal(Home.buy(s, c, DAY, i), null);
     s.coins = slots[i].price + 5;
@@ -161,18 +167,6 @@ describe('集市', () => {
     assert.equal(Home.buy(s, c, DAY, i), null, '一天只能买一次');
   });
 
-  it('买饰品：有了以后不再上架', () => {
-    const c = cfg();
-    const s = fresh(eco(), 12);
-    s.coins = 99999;
-    let day = DAY;
-    let slots = Home.marketSlots(s, c, day);
-    while (!slots.some((x) => x.item === 'wear:cowboy_hat')) slots = Home.marketSlots(s, c, ++day);
-    const i = slots.findIndex((x) => x.item === 'wear:cowboy_hat');
-    assert.deepEqual(Home.buy(s, c, day, i)!.wears, ['cowboy_hat']);
-    for (let d = 1; d < 20; d++) assert.ok(Home.marketSlots(s, c, day + d).every((x) => x.item !== 'wear:cowboy_hat'));
-  });
-
   it('看广告换一批：每天 rerolls 次，买过的也换掉', () => {
     const c = cfg();
     const s = fresh(eco(), 12);
@@ -183,7 +177,7 @@ describe('集市', () => {
     assert.equal(Home.reroll(s, c, DAY), true);
     const b = Home.marketSlots(s, c, DAY);
     assert.notDeepEqual(b.map((x) => x.item), a.map((x) => x.item));
-    assert.ok(b.every((x) => !x.sold || x.item.startsWith('wear:')));
+    assert.ok(b.every((x) => !x.sold));
     assert.equal(Home.reroll(s, c, DAY), false);
     assert.equal(Home.rerollsLeft(s, c, DAY + 1), c.home.market.rerolls);
   });
@@ -200,55 +194,6 @@ describe('集市', () => {
   it('货单的价钱都配了', () => {
     const c = cfg();
     for (const o of c.home.market.offers) assert.ok(o.price > 0);
-    assert.ok(c.home.wears.some((w) => w.price));
-  });
-});
-
-describe('装扮', () => {
-  it('开放送牛铃，过了第 N 关送那件；没开放不送', () => {
-    const c = cfg();
-    const s = fresh(eco(), c.home.open.dress - 1);
-    assert.deepEqual(Home.syncDress(s, c), []);
-    s.level = c.home.open.dress;
-    assert.deepEqual(Home.syncDress(s, c), ['bell']);
-    assert.deepEqual(Home.syncDress(s, c), []);
-    s.level = 21;
-    assert.deepEqual(Home.syncDress(s, c), ['bandana']);
-    s.level = 201;
-    assert.deepEqual(Home.syncDress(s, c), ['sunglasses', 'party_hat', 'crown']);
-  });
-
-  it('新饰品：弹过的不再弹，看过的不亮红点', () => {
-    const c = cfg();
-    const s = fresh(eco(), c.home.open.dress);
-    Home.syncDress(s, c);
-    assert.deepEqual(Home.untold(s), ['bell']);
-    Home.markTold(s, 'bell');
-    assert.deepEqual(Home.untold(s), []);
-    assert.equal(Home.dressUnseen(s), true);
-    Home.markSeen(s);
-    assert.equal(Home.dressUnseen(s), false);
-  });
-
-  it('一次戴一件，再点摘下；没有的戴不上', () => {
-    const c = cfg();
-    const s = fresh(eco(), c.home.open.dress);
-    Home.syncDress(s, c);
-    assert.equal(Home.toggleWear(s, 'crown'), false);
-    assert.equal(Home.wearing(s), '');
-    Home.toggleWear(s, 'bell');
-    assert.equal(Home.wearing(s), 'bell');
-    Home.toggleWear(s, 'bell');
-    assert.equal(Home.wearing(s), '');
-    s.herd.dress.wear = 'crown';
-    assert.equal(Home.wearing(s), '', '存档里记的那件没有就当不戴');
-  });
-
-  it('八件饰品 id 不重样，每件都有来路', () => {
-    const c = cfg();
-    const ids = c.home.wears.map((w) => w.id);
-    assert.equal(new Set(ids).size, 8);
-    for (const w of c.home.wears) assert.ok(w.price || w.level || w.from, w.id);
-    for (const r of c.home.signin) if (r.wear) assert.ok(ids.includes(r.wear));
+    assert.ok(c.home.market.offers.length >= c.home.market.slots);
   });
 });

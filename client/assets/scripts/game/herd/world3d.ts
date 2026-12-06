@@ -36,7 +36,6 @@ import { sfx } from '../../services/audio';
 import { reportError } from '../../ui/shell';
 import { Gear, GearKit, Lasso, Pen, Tether, Tractor, flyScissors } from './gear3d';
 import * as Pool from './pool3d';
-import { loadMounts, warmWear, wearOn, wearWarm } from './wear3d';
 import { Rng } from '../../core/rng/rng';
 
 /** 环道宽（格） */
@@ -133,8 +132,6 @@ interface View {
   body: Node;
   /** 模型本身（body 下面那个从 .glb 来的）：池子里拿的，这只不用了收回去（pool3d.ts）；顶替用的几何体牛是 null */
   kit: Node | null;
-  /** 戴着的饰品（装扮，wear3d.ts）：池子里拿的，收回时先于模型收回；不戴是 null */
-  wear: Node | null;
   /** 模型、影子已经收回池子：这只的头、身子、尾巴、影子都不能再碰（可能已经是下一只的了） */
   freed: boolean;
   x: number;
@@ -469,7 +466,7 @@ function loadScene(w: number, h: number): Promise<Prefab | null> {
 
 /** 进关前先把 w × h 的场地要用的读进来：牛和道具的模型、这个尺寸的整景 */
 export function preloadWorld(w: number, h: number): Promise<void> {
-  return Promise.all([loadModels(), loadScene(w, h), loadMounts()]).then(() => undefined);
+  return Promise.all([loadModels(), loadScene(w, h)]).then(() => undefined);
 }
 
 /** w × h 的场地要用的都读好了：这时候进关，当场就能搭好 */
@@ -564,7 +561,7 @@ function kitNeeds(units: readonly { kind: number; skin: number }[]): Map<string,
 export function unitsWarm(units: readonly { kind: number; skin: number }[]): boolean {
   if (!modelCache) return false;
   for (const [name, n] of kitNeeds(units)) if (modelCache.has(name) && !Pool.has(kitKey(name), n)) return false;
-  return Pool.has(SHADOW_KEY, units.length) && wearWarm(modelCache, units.length);
+  return Pool.has(SHADOW_KEY, units.length);
 }
 
 /** 这群牛要用的模型、影子不够的在后台补上（一帧建几个，画面不卡），补完了算好。模型要先读进来（preloadWorld） */
@@ -575,8 +572,6 @@ export function warmUnits(units: readonly { kind: number; skin: number }[]): Pro
     if (p) Pool.need(kitKey(name), () => instantiate(p), n);
   }
   Pool.need(SHADOW_KEY, makeBlob, units.length);
-  // 戴着饰品的话，每只一件（wear3d.ts）
-  warmWear(modelCache, units.length);
   return Pool.settled();
 }
 
@@ -919,8 +914,6 @@ export class World3D {
       node.setPosition(this.center(u));
       node.setRotationFromEuler(0, this.yaw(u.dir), 0);
       const { body, kit } = this.cowModel(node, u.kind, u.skin);
-      // 戴着的饰品（装扮，wear3d.ts）：睡着的头上有睡帽，头上的不戴
-      const wear = kit ? wearOn(this.models, kit, u.kind, u.tag === TAG.SLEEP && (u.n ?? 0) > 0) : null;
       setLayer(node, false);
       // 比身子（等比缩过，约 0.88 × 1.61 格）大一圈
       const shadow = unitShadow(node, ...bodyOf(u.kind).shadow);
@@ -930,7 +923,6 @@ export class World3D {
         node,
         body,
         kit,
-        wear,
         freed: false,
         x: u.x,
         y: u.y,
@@ -1020,9 +1012,6 @@ export class World3D {
   private release(v: View): void {
     if (v.freed) return;
     v.freed = true;
-    // 饰品挂在模型里面：先收回去，不然模型收回时当成后挂上去的东西销毁了
-    Pool.give(v.wear);
-    v.wear = null;
     Pool.give(v.kit);
     v.kit = null;
     Pool.give(v.shadow);

@@ -10,7 +10,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from catalog import ART, ASSETS, MODELS
 from mechanic_props import MECHANIC_PROPS, ORIENTATION
 from field_objects import FIELD_OBJECTS
-from wearables import WEARABLES
 
 
 def export(name, builder):
@@ -24,7 +23,7 @@ def export(name, builder):
     high = Vector([max(v[i] for v in coords) for i in range(3)])
     extent = high-low
     shift = Vector((-(low.x+high.x)/2,-(low.y+high.y)/2,-low.z))
-    if name in {"farmhouse", "mascot_cow", "pen_wood", "pen_hedge", "stake"} or name in MECHANIC_PROPS or name in WEARABLES:
+    if name in {"farmhouse", "mascot_cow", "pen_wood", "pen_hedge", "stake"} or name in MECHANIC_PROPS:
         shift = Vector((0,0,0))
     if root.type == "MESH":
         root.data.transform(Matrix.Translation(shift))
@@ -53,17 +52,14 @@ def export(name, builder):
         nodes = "mascot → body<br>body → head、leg_fl、leg_fr、leg_bl、leg_br、tail<br>head → ear_l、ear_r、eyes_happy、eyes_open、mouth"
     if name in MECHANIC_PROPS:
         direction = ORIENTATION[name]
-    if name in WEARABLES:
-        direction = "正面朝 +Y，" + ("颈圈中心" if name in {"wear_bell","wear_bandana"}
-                                 else "镜片之间" if name == "wear_sunglasses" else "头饰底部中心")
     print(f"{name}: {triangles} tris, {extent[0]:.2f} × {extent[1]:.2f} × {extent[2]:.2f}",flush=True)
     return f"| {name} | {triangles} | {glb.stat().st_size:,} | {extent[0]:.2f} × {extent[1]:.2f} | {extent[2]:.2f} | {direction} | {nodes} |"
 
 
 MODELS.mkdir(parents=True,exist_ok=True)
 ART.mkdir(parents=True,exist_ok=True)
-if "--mechanic-only" in sys.argv or "--wear-only" in sys.argv:
-    for name, builder in (WEARABLES if "--wear-only" in sys.argv else MECHANIC_PROPS).items():
+if "--mechanic-only" in sys.argv:
+    for name, builder in MECHANIC_PROPS.items():
         print(export(name, builder))
     sys.exit(0)
 if "--field-only" in sys.argv:
@@ -75,7 +71,7 @@ if "--mascot-only" in sys.argv:
     sys.exit(0)
 if "--scenery-only" in sys.argv:
     for name, builder in ASSETS.items():
-        if name not in {"cow_holstein", "cow_black", "cow_brown", "calf", "horse", "bull", "mascot_cow", "ufo"} and name not in MECHANIC_PROPS and name not in FIELD_OBJECTS and name not in WEARABLES:
+        if name not in {"cow_holstein", "cow_black", "cow_brown", "calf", "horse", "bull", "mascot_cow", "ufo"} and name not in MECHANIC_PROPS and name not in FIELD_OBJECTS:
             export(name, builder)
     sys.exit(0)
 if "--" in sys.argv and (names := sys.argv[sys.argv.index("--")+1:]):

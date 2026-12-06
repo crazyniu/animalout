@@ -47,14 +47,6 @@
 | pen_hedge | 4564 | 122,028 | 5.60 × 5.84 | 0.60 | 牌朝 −Y 斜上，5 × 5 中心地面 | pen_hedge → side_n、side_e、side_s、side_w<br>side_s → sign |
 | stake | 570 | 17,728 | 0.31 × 0.31 | 0.45 | 桩顶朝 +Z，桩底中心 | stake → tie |
 | tractor | 2838 | 96,632 | 0.79 × 0.94 | 0.78 | 车头朝 +Y，占地中心地面 | tractor → exhaust、wheel_front_l、wheel_front_r、wheel_rear_l、wheel_rear_r |
-| wear_bell | 784 | 29,484 | 0.91 × 0.77 | 0.75 | 正面朝 +Y，颈圈中心 | wear_bell |
-| wear_bandana | 762 | 32,344 | 0.93 × 0.75 | 0.79 | 正面朝 +Y，颈圈中心 | wear_bandana |
-| wear_straw_hat | 716 | 29,996 | 0.75 × 0.61 | 0.28 | 正面朝 +Y，头饰底部中心 | wear_straw_hat |
-| wear_flower_crown | 766 | 24,964 | 0.70 × 0.57 | 0.15 | 正面朝 +Y，头饰底部中心 | wear_flower_crown |
-| wear_cowboy_hat | 774 | 32,892 | 0.79 × 0.60 | 0.32 | 正面朝 +Y，头饰底部中心 | wear_cowboy_hat |
-| wear_sunglasses | 784 | 28,488 | 0.84 × 0.40 | 0.27 | 正面朝 +Y，镜片之间 | wear_sunglasses |
-| wear_party_hat | 532 | 19,988 | 0.44 × 0.36 | 0.58 | 正面朝 +Y，头饰底部中心 | wear_party_hat |
-| wear_crown | 676 | 29,488 | 0.49 × 0.45 | 0.30 | 正面朝 +Y，头饰底部中心 | wear_crown |
 
 牛的头部原点在颈部，尾巴原点在尾根。牛棚的 `door` 在门槛中点，开口宽 1.55 格，`path_start` 在门外小路起点。飞碟的 `beam` 可独立显隐，锥底接地。
 
@@ -84,14 +76,6 @@
 绳圈围绕躯干最宽处制作。约在 Y = −0.226，实测躯干宽 1.048、背顶 Z = 0.885、腹底 Z = 0.105。绳圈中心线半轴为 X = 0.558、Z = 0.423，绳径约 0.08。佩戴图使用统一的 0.84 比例，前胸两侧各约有 0.07 格余量。要让两端也收紧贴身，可在牛的 0.84 缩放之内，将后圈（Y = −0.550）局部缩放设为 (0.93, 1, 0.92)、挂点 Z 设为 0.052，将前圈（Y = +0.150）局部缩放设为 (0.85, 1, 0.88)、挂点 Z 设为 0.045。
 
 单独导出这七件时给 `tools/models/export_models.py` 加 `-- --mechanic-only`。`tools/models/mechanic_previews.py` 从成品 GLB 渲染[七件单品](previews/mechanic_props.png)和[六头牛佩戴图](previews/mechanic_on_cow.png)。佩戴图取游戏相机中央一排，原图每格约 60 像素。
-
-## 换装配饰
-
-八件配饰各用一个顶点色网格、一种哑光材质。运行时按 ID 加载 `resources/models/wear_<id>`，对应的透明图标位于 `resources/ui/herd2/wear_<id>`。两个颈饰随身体呼吸，铃铛垂在喉下，三角巾的结在颈后。其余六件随头一起点动。
-
-完整的 40 个[挂点](../../../client/assets/resources/config/wear_mounts.json)按体型和配饰 ID 查询。`cow` 对应三种成年牛花色，`calf`、`bull`、`horse` 分别对应小牛、公牛和马，`mascot` 对应 `mascot_cow`。在 GLB 层级中找到 `node`（局内为根节点下的 `body` 或 `head`，吉祥物的 `head` 在 `body` 下），将配饰设为其子节点，再直接应用 `pos`、`rot` 和等比 `scale`。位置和欧拉角已换算为 Cocos 节点局部坐标，角度单位为度，棋盘的 0.84 从父级继承。吉祥物朝 +Z，表内已包含所需的 180° 转向。
-
-`tools/models/build_all.sh` 会重新导出这些 GLB。单独更新这一组时，用 Blender 运行 `tools/models/export_models.py -- --wear-only`。`wear_previews.py` 从成品 GLB 渲染八张 256 × 256 图标及[棋盘牛与吉祥物佩戴图](previews/wear_sheet.png)。`render_level2.py -- --wear-board` 用同一份挂点在 12 × 15 的第二关样景中摆放 48 头成年牛和 7 头小牛，生成[全员草帽棋盘](previews/wear_board.png)。图标进包前运行 `./run.sh art-compress` 和 `./run.sh meta`。
 
 ## 场上物件
 

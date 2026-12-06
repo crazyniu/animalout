@@ -44,7 +44,7 @@ export interface HerdConfig {
   milestones: number[];
   /** 到了进度奖励给几个金币（参考游戏给皮肤，皮肤做了以后换掉） */
   milestoneCoins: number;
-  /** 主页两边四个入口：签到、免费礼包、集市、装扮（core/herd/home.ts，docs/01 第 3.1 节） */
+  /** 主页两边的入口：签到、免费礼包、集市（core/herd/home.ts，docs/01 第 3.1 节） */
   home: HomeConfig;
 }
 

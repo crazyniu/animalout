@@ -146,8 +146,8 @@
   ],
   "milestoneCoins": 50,
   "home": {
-    "_comment": "主页两边四个入口（docs/01 第 3.1 节，core/herd/home.ts）。open 第几关开放（存档里接着要打的那一关）；signin 七天签到一天一格（coins 金币、tools 道具个数、wear 饰品，已经有了换成 wearCoins 金币）；gift 每天三个免费礼包；market 集市：slots 几格、sale 打折那格的折扣、rerolls 每天看广告换几次、offers 道具货单（tool 道具、n 个数、price 价钱）；wears 饰品：price 在集市卖多少、level 过第几关送、from 别的来路（dress 装扮开放时送、signin 签到第 7 天）",
-    "open": { "signin": 3, "gift": 5, "market": 8, "dress": 10 },
+    "_comment": "主页两边的入口（docs/01 第 3.1 节，core/herd/home.ts）。open 第几关开放（存档里接着要打的那一关）；signin 七天签到一天一格（coins 金币、tools 道具个数）；gift 每天三个免费礼包；market 集市：slots 几格、sale 打折那格的折扣、rerolls 每天看广告换几次、offers 道具货单（tool 道具、n 个数、price 价钱）",
+    "open": { "signin": 3, "gift": 5, "market": 8 },
     "signin": [
       { "coins": 100 },
       { "tools": { "flip": 1 } },
@@ -155,7 +155,7 @@
       { "coins": 200 },
       { "tools": { "remove": 1 } },
       { "coins": 300 },
-      { "wear": "straw_hat", "wearCoins": 500 }
+      { "coins": 500, "tools": { "remove": 1 } }
     ],
     "gift": [
       { "coins": 150 },
@@ -174,16 +174,6 @@
         { "tool": "shuffle", "n": 3, "price": 810 },
         { "tool": "remove", "n": 3, "price": 1080 }
       ]
-    },
-    "wears": [
-      { "id": "bell", "from": "dress" },
-      { "id": "straw_hat", "from": "signin" },
-      { "id": "flower_crown", "price": 1500 },
-      { "id": "cowboy_hat", "price": 2500 },
-      { "id": "bandana", "level": 20 },
-      { "id": "sunglasses", "level": 50 },
-      { "id": "party_hat", "level": 100 },
-      { "id": "crown", "level": 200 }
-    ]
+    }
   }
 }

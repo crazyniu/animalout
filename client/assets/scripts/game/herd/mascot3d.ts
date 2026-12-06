@@ -32,8 +32,6 @@ import {
 import { sfx } from '../../services/audio';
 import { at, box, img, onTap } from '../../ui/kit';
 import { Screen } from '../../ui/screen';
-import { loadModels } from './world3d';
-import { currentWear, dressMascot, loadMounts } from './wear3d';
 
 export type MascotMode = 'home' | 'cheer';
 
@@ -91,19 +89,6 @@ function loadMascot(): Promise<Prefab | null> {
  */
 export function mascotLoaded(): Promise<void> {
   return loadMascot().then(() => undefined);
-}
-
-/** 摆着的吉祥物：换了饰品（装扮）时一起换 */
-const views = new Set<MascotView>();
-/**
- * 每只吉祥物的 3D 舞台各放一处（隔开 STAGE_GAP）：主页那只和装扮弹窗里那只同时在时，两台相机都只拍到自己那只
- */
-const STAGE_GAP = 60;
-let nextSlot = 0;
-
-/** 存档里戴的饰品换了：摆着的吉祥物都换上 */
-export function refreshMascotWear(): void {
-  for (const v of views) v.dress();
 }
 
 /** 脚下的软影子：代码生成的圆形渐变（和局内牛的一样做法） */
@@ -231,8 +216,6 @@ class MascotView extends Component {
 
     const stage = new Node('mascot3d');
     scene.addChild(stage);
-    stage.setPosition((nextSlot++ % 8) * STAGE_GAP, 0, 0);
-    views.add(this);
     this.stage = stage;
     const f = FRAME[mode];
     const camNode = new Node('cam');
@@ -240,9 +223,7 @@ class MascotView extends Component {
     const rad = (f.pitch * Math.PI) / 180;
     const dist = f.height / 2 / Math.tan((f.fov * Math.PI) / 360);
     camNode.setPosition(f.target.x, f.target.y + Math.sin(rad) * dist, f.target.z + Math.cos(rad) * dist);
-    // lookAt 要的是世界坐标：舞台挪开了，瞄的点也跟着挪
-    const o = stage.worldPosition;
-    camNode.lookAt(new Vec3(o.x + f.target.x, o.y + f.target.y, o.z + f.target.z));
+    camNode.lookAt(f.target);
     const cam = camNode.addComponent(Camera);
     cam.projection = Camera.ProjectionType.PERSPECTIVE;
     cam.fovAxis = Camera.FOVAxis.VERTICAL;
@@ -260,7 +241,7 @@ class MascotView extends Component {
     // 光从左上前方照过来（和局内的太阳同一个颜色）
     const sun = new Node('sun');
     stage.addChild(sun);
-    sun.lookAt(new Vec3(o.x + 0.45, o.y - 0.8, o.z - 0.55));
+    sun.lookAt(new Vec3(0.45, -0.8, -0.55));
     const light = sun.addComponent(DirectionalLight);
     light.color = new Color(255, 246, 228, 255);
     light.shadowEnabled = false;
@@ -324,23 +305,6 @@ class MascotView extends Component {
     setLayer(stage);
     this.look();
     this.update(0);
-    this.dress();
-  }
-
-  /** 戴的饰品（装扮，wear3d.ts）：跟存档里戴的那件 */
-  private wear: Node | null = null;
-  private wearId = '';
-  dress(): void {
-    const id = currentWear();
-    const model = this.model;
-    if (!model || id === this.wearId) return;
-    this.wearId = id;
-    void Promise.all([loadModels(), loadMounts()]).then(([models]) => {
-      if (!this.isValid || !model.isValid || this.wearId !== id) return;
-      this.wear = dressMascot(models, model, this.wear, id);
-      if (this.wear) for (const mr of this.wear.getComponentsInChildren(MeshRenderer)) mr.shadowCastingMode = MeshRenderer.ShadowCastingMode.OFF;
-      if (this.stage) setLayer(this.stage);
-    });
   }
 
   /** 和局内一样的环境光、不做色调映射：牛在主页和局内是一个颜色 */
@@ -362,7 +326,6 @@ class MascotView extends Component {
   }
 
   protected override onDestroy(): void {
-    views.delete(this);
     if (this.stage?.isValid) this.stage.destroy();
     if (this.cam?.isValid) this.cam.targetTexture = null;
     this.rt?.destroy();

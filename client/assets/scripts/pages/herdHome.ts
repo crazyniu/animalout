@@ -3,10 +3,11 @@
 // 版式是这款游戏自己的（不用底座的主页版式），部件用底座的（ui/kit.ts，docs/09）：金币条、设置键、开始键是平面按钮（底下一道深色粗边），
 // 设置是底座的设置弹窗。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
+import { lab } from '../devtools/levelLab';
 import * as TestMode from '../devtools/testMode';
 import { herdConfig, levelReady, loadLevel, prepareLevel } from '../game/herd/herdPage';
 import { coinBar, levelLabel } from '../game/herd/hud';
-import { mascot3d, mascotLoaded, refreshMascotWear } from '../game/herd/mascot3d';
+import { mascot3d, mascotLoaded } from '../game/herd/mascot3d';
 import { hurry } from '../game/herd/pool3d';
 import { App } from '../services/app';
 import * as fx from '../ui/fx';
@@ -84,7 +85,6 @@ export class HerdHomePage extends Page {
     side('signin', Screen.left + sx, 30);
     side('gift', Screen.left + sx, 30 - SIDE - 26);
     side('market', Screen.right - sx, 30);
-    side('dress', Screen.right - sx, 30 - SIDE - 26);
 
     // 开始键：底座的绿色主按钮，下面白字写关号。放在一个壳里呼吸（按钮自己按下时要缩放，两样动画不能抢同一个节点）
     const shell = box('play', root);
@@ -170,8 +170,7 @@ export class HerdHomePage extends Page {
   private sideChanged(): void {
     if (!this.root?.isValid) return;
     this.refresh();
-    // 换了饰品：吉祥物换上；局内的牛要戴的那件在池子里先备好（点「开始」当场进）
-    refreshMascotWear();
+    // 道具、金币变了：下一关先备好（点「开始」当场进）
     void prepareLevel(App.save.data.level);
     void herdConfig().then((c) => {
       if (!this.root?.isValid) return;
@@ -199,18 +198,23 @@ export class HerdHomePage extends Page {
   }
 
   /**
-   * 测试模式的键（调试用，字直接写）：选一关，跳过去，或者让机器人从这关起代打。
+   * 测试模式的键（调试用，字直接写）：选一关，跳过去，或者让机器人从这关起代打；测试包再加「金币 +1000」（真存档）和难度调试页。
    * 关多了一关一个键摆不下（70 关时弹窗比屏幕还高、关闭键都出了屏幕），所以是加减着选关：-10 / -1 / +1 / +10。
    * 用临时存档（Save.sandbox，docs/10 第 9 节）：进度、金币只在内存里，回主页换回真存档
    */
   private async testPopup(): Promise<void> {
     const levels = (await herdConfig()).levels;
     const clamp = (k: number): number => Math.min(levels, Math.max(1, k));
-    const p = openPopup({ w: 620, h: 440, title: '测试' });
+    // 金币 +1000 只在能作弊的包（开发版、package.sh 打的测试包，docs/10 第 9 节）；难度调试页看 game.json 的 levelLab
+    const coins = App.platform.testCheats();
+    const labOn = lab.enabled;
+    const extra = coins || labOn ? 124 : 0;
+    const p = openPopup({ w: 620, h: 440 + extra, title: '测试' });
+    const dy = extra / 2;
     // 上次选到哪一关接着用；第一次从真存档打到的那一关起
     let n = clamp(this.testLevel || App.save.data.level);
     const label = text(p.body, '', 56);
-    at(label.node, 0, 112);
+    at(label.node, 0, 112 + dy);
     const show = (): void => {
       this.testLevel = n;
       label.string = `第 ${n} 关 / 共 ${levels} 关`;
@@ -221,7 +225,7 @@ export class HerdHomePage extends Page {
         n = clamp(n + d);
         show();
       } });
-      at(b.node, (i - 1.5) * 140, 2);
+      at(b.node, (i - 1.5) * 140, 2 + dy);
     });
     const start = (bot: boolean): void => {
       p.close();
@@ -229,8 +233,24 @@ export class HerdHomePage extends Page {
       App.flags.autoplay = bot;
       this.enter(n);
     };
-    at(button(p.body, { color: 'green', w: 270, h: 104, label: '跳到这一关', fontSize: 36, onTap: () => start(false) }).node, -143, -128);
-    at(button(p.body, { color: 'yellow', w: 270, h: 104, label: '机器人代打', fontSize: 36, onTap: () => start(true) }).node, 143, -128);
+    at(button(p.body, { color: 'green', w: 270, h: 104, label: '跳到这一关', fontSize: 36, onTap: () => start(false) }).node, -143, -128 + dy);
+    at(button(p.body, { color: 'yellow', w: 270, h: 104, label: '机器人代打', fontSize: 36, onTap: () => start(true) }).node, 143, -128 + dy);
+    const row = [
+      coins && { label: '金币 +1000', tap: (): void => {
+        App.save.data.coins += 1000;
+        App.save.write();
+        this.refresh();
+        ui.toast('+1000');
+      } },
+      labOn && { label: '难度调试', tap: (): void => {
+        p.close();
+        ui.go('lab');
+      } },
+    ].filter((x): x is { label: string; tap: () => void } => !!x);
+    row.forEach((r, i) => {
+      const x = row.length === 1 ? 0 : (i - 0.5) * 286;
+      at(button(p.body, { color: 'blue', w: 270, h: 96, label: r.label, fontSize: 34, onTap: r.tap }).node, x, -128 - dy);
+    });
     show();
   }
 }

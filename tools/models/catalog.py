@@ -9,7 +9,6 @@ from mascot import make_mascot
 from mechanic_props import MECHANIC_PROPS
 from pasture_details import grass_tuft, mushrooms, stump, sunflowers, trough
 from props import flowers, hay_square, ufo
-from wearables import WEARABLES
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,4 +31,3 @@ ASSETS = {
     **MECHANIC_PROPS,
 }
 ASSETS.update(FIELD_OBJECTS)
-ASSETS.update(WEARABLES)
