@@ -1,20 +1,21 @@
 // 主页两边的四个入口：签到、免费礼包、集市、装扮（docs/01 第 3.1 节）。规则在 core/herd/home.ts，这里只画弹窗。
 // 弹窗、按钮、奖励弹窗、金币不足都是底座的（ui/popup.ts、ui/kit.ts、ui/popups.ts）；标题是直的标题牌，文字一律 tr()。
-import { Node, tween } from 'cc';
+import { Color, Node, Sprite, tween, UITransform } from 'cc';
 import type { HerdConfig } from '../core/herd/config';
 import * as Home from '../core/herd/home';
 import { takeFreeCoin } from '../core/meta/meta';
 import { herdConfig } from '../game/herd/herdPage';
-import { mascot3d } from '../game/herd/mascot3d';
+import { mascot3d, refreshMascotWear } from '../game/herd/mascot3d';
 import { App } from '../services/app';
 import { sfx } from '../services/audio';
 import { today } from '../services/clock';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, box, button, COLOR, fit, fmt, img, opacity, onTap, slice, text } from '../ui/kit';
+import { at, box, button, COLOR, fit, fmt, img, keyButton, LIGHT_INK, opacity, onTap, pageTitle, setInk, slice, text, tint } from '../ui/kit';
 import { openPopup, popupCount } from '../ui/popup';
 import { AdOffer, needCoins, offerAd, PrizeItem, rewardPopup, watchAd } from '../ui/popups';
-import { ui } from '../ui/shell';
+import { Screen } from '../ui/screen';
+import { Page, ui } from '../ui/shell';
 
 export type SideId = Home.SideId;
 
@@ -97,7 +98,7 @@ export async function openSide(id: SideId, changed: () => void): Promise<void> {
   if (id === 'signin') signinPopup(c, changed);
   else if (id === 'gift') giftPopup(c, changed);
   else if (id === 'market') marketPopup(c, changed);
-  else dressPopup(c, changed);
+  else ui.go('dress');
 }
 
 /**
@@ -200,7 +201,7 @@ export function giftPopup(c: HerdConfig, changed: () => void): void {
   const list = c.home.gift;
   // 每个礼包看一次广告；这一版没有广告就直接领
   const hasAds = offerAd('rv_gift');
-  const p = openPopup({ w: 680, h: 560, title: tr('HERD_GIFT_TITLE') });
+  const p = openPopup({ w: 680, h: 490, title: tr('HERD_GIFT_TITLE') });
   const content = box('content', p.body);
   let busy = false;
   const draw = (): void => {
@@ -209,12 +210,12 @@ export function giftPopup(c: HerdConfig, changed: () => void): void {
     list.forEach((r, i) => {
       const cur = i === opened;
       const x = (i - 1) * 212;
-      const cell = slice(content, cur ? 'kit/cell_gold' : 'kit/row', 196, 300, `gift${i}`);
-      at(cell, x, 66);
-      at(img(cell, 'herd2/home_gift', 84, 84, 'box'), 0, 92);
-      drawReward(cell, r, 180, 70, -10);
+      const cell = slice(content, cur ? 'kit/cell_gold' : 'kit/row', 196, 250, `gift${i}`);
+      at(cell, x, 92);
+      at(img(cell, 'herd2/home_gift', 84, 84, 'box'), 0, 64);
+      drawReward(cell, r, 180, 70, -28);
       if (i < opened) {
-        at(img(cell, 'kit/ic_check', 80, 80, 'check'), 0, -10);
+        at(img(cell, 'kit/ic_check', 80, 80, 'check'), 0, -28);
       } else if (cur) {
         const b = button(content, {
           color: hasAds ? 'yellow' : 'green',
@@ -238,14 +239,14 @@ export function giftPopup(c: HerdConfig, changed: () => void): void {
             rewardPopup(gotItems(r2.got), { coins: r2.got.coins, onClose: changed });
           },
         });
-        at(b.node, x, -150);
+        at(b.node, x, -90);
         fx.breathe(b.node, 0.035, 1.2);
       } else {
-        at(img(content, 'kit/ic_lock', 56, 56, 'lock'), x, -150);
+        at(img(content, 'kit/ic_lock', 56, 56, 'lock'), x, -90);
       }
     });
     const left = text(content, opened >= list.length ? tr('SHOP_AD_DONE') : tr('SHOP_AD_LEFT', opened, list.length), 30);
-    at(left.node, 0, -232);
+    at(left.node, 0, -176);
   };
   draw();
 }
@@ -296,7 +297,7 @@ export function marketPopup(c: HerdConfig, changed: () => void): void {
         w: 220,
         h: 84,
         icon: left > 0 ? 'kit/ic_video' : undefined,
-        label: left > 0 ? tr('H_WATCH_COINS', eco.freeCoin.amount) : tr('SHOP_AD_DONE'),
+        label: left > 0 ? `+${eco.freeCoin.amount}` : tr('SHOP_AD_DONE'),
         fontSize: 30,
         onTap: async () => {
           if (busy || left <= 0) return;
@@ -329,23 +330,28 @@ export function marketPopup(c: HerdConfig, changed: () => void): void {
       const cell = slice(content, sl.sale && !sl.sold ? 'kit/cell_gold' : 'kit/row', cw, ch, `slot${i}`);
       at(cell, x, cy);
       const it = Home.parseItem(sl.item);
+      // 打折的那格：名字往上让出一行，写划掉的原价；左上角一块红牌写折扣
+      const onSale = sl.sale && !sl.sold;
+      const nameY = onSale ? -6 : -22;
       if ('wear' in it) {
-        at(img(cell, wearIcon(it.wear), 128, 128, 'icon'), 0, 62);
+        at(img(cell, wearIcon(it.wear), 120, 120, 'icon'), 0, 72);
         const l = text(cell, wearName(it.wear), 26);
         fit(l, cw - 16, 26, 18);
-        at(l.node, 0, -22);
+        at(l.node, 0, nameY);
       } else {
-        at(img(cell, `herd2/icon_${it.tool}`, 140, undefined, 'icon'), 0, 66);
-        at(text(cell, `${tr(PROP_NAME[it.tool] ?? it.tool)} ×${it.n}`, 26).node, 0, -22);
+        at(img(cell, `herd2/icon_${it.tool}`, 132, undefined, 'icon'), 0, 76);
+        const l = text(cell, `${tr(PROP_NAME[it.tool] ?? it.tool)} ×${it.n}`, 26);
+        fit(l, cw - 16, 26, 18);
+        at(l.node, 0, nameY);
       }
-      if (sl.sale && !sl.sold) {
-        // 原价划一道，折扣写在左上角
+      if (onSale) {
         const was = text(cell, fmt(sl.full), 24, { color: COLOR.gray });
-        at(was.node, 0, -60);
-        const line = img(was.node, 'kit/white', 80, 4, 'strike');
-        at(line, 0, 0);
-        const off = text(cell, `-${Math.round((1 - c.home.market.sale) * 100)}%`, 28, { color: COLOR.red });
-        at(off.node, -cw / 2 + 44, ch / 2 - 26);
+        at(was.node, 0, -40);
+        was.updateRenderData(true);
+        const line = img(was.node, 'kit/white', was.node.getComponent(UITransform)!.width + 8, 3, 'strike');
+        line.getComponent(Sprite)!.color = COLOR.gray;
+        const off = button(cell, { color: 'red', w: 92, h: 46, label: `-${Math.round((1 - c.home.market.sale) * 100)}%`, fontSize: 26 });
+        at(off.node, -cw / 2 + 46, ch / 2 - 10);
       }
       const b = button(cell, {
         color: sl.sold ? 'gray' : 'green',
@@ -421,17 +427,51 @@ export function marketPopup(c: HerdConfig, changed: () => void): void {
 
 // ---------------------------------------------------------------- 装扮
 
-export function dressPopup(c: HerdConfig, changed: () => void): void {
-  const s = App.save.data;
-  Home.markSeen(s);
-  App.save.write();
-  changed();
-  const p = openPopup({ w: 680, h: 880, title: tr('HERD_DRESS_TITLE') });
-  // 上面一只戴着当前饰品的吉祥物（mascot3d 跟着存档里戴的那件）
-  const mascot = mascot3d(p.body, 'home', 380, 320);
-  at(mascot, 0, 270);
-  const content = box('content', p.body);
-  const draw = (): void => {
+/**
+ * 装扮是一整页（不是弹窗）：弹窗开着的时候 3D 吉祥物画不出来（主页的设置弹窗一样），整页才看得见戴上的样子。
+ * 背景同主页；上半边一只大吉祥物戴着现在的饰品，下半边一块底板放 8 格饰品；左上返回键，回主页
+ */
+export class HerdDressPage extends Page {
+  private grid!: Node;
+  private cfg: HerdConfig | null = null;
+
+  build(root: Node): void {
+    tint(root, 3000, 4000, new Color(140, 210, 74, 255), 'grass');
+    const h = Math.max(Screen.H, 1334) + 40;
+    img(root, 'herd2/home_bg', (h * 1080) / 1920, h, 'bg');
+    const hudY = Screen.top - 64;
+    at(keyButton(root, 'blue', 'kit/ic_back', 76, () => ui.back()), Screen.left + 58, hudY);
+    at(pageTitle(root, tr('HERD_DRESS_TITLE')), 0, hudY);
+    // 吉祥物放在底板上面那一块的正中
+    const panelH = 560;
+    const panelY = Screen.bottom + 40 + panelH / 2;
+    const top = hudY - 60;
+    const room = top - (panelY + panelH / 2);
+    const size = Math.min(560, room);
+    at(mascot3d(root, 'home', size, size, { w: size * 0.7, h: size * 0.7, dy: -size * 0.08 }), 20, panelY + panelH / 2 + room / 2);
+    const panel = slice(root, 'skin/f_popup', 680, panelH, 'panel');
+    at(panel, 0, panelY);
+    setInk(panel, LIGHT_INK);
+    this.grid = box('grid', panel);
+  }
+
+  override show(): void {
+    void herdConfig().then((c) => {
+      this.cfg = c;
+      Home.markSeen(App.save.data);
+      App.save.write();
+      this.draw();
+    });
+  }
+
+  override refresh(): void {
+    if (this.cfg) this.draw();
+  }
+
+  private draw(): void {
+    const c = this.cfg!;
+    const s = App.save.data;
+    const content = this.grid;
     content.destroyAllChildren();
     const on = Home.wearing(s);
     c.home.wears.forEach((w, i) => {
@@ -439,7 +479,7 @@ export function dressPopup(c: HerdConfig, changed: () => void): void {
       const row = Math.floor(i / 4);
       const has = s.herd.dress.owned.includes(w.id);
       const cell = slice(content, w.id === on ? 'kit/cell_gold' : 'kit/row', 150, 200, `wear_${w.id}`);
-      at(cell, (col - 1.5) * 160, 40 - row * 214);
+      at(cell, (col - 1.5) * 160, 140 - row * 214);
       const icon = img(cell, wearIcon(w.id), 112, 112, 'icon');
       at(icon, 0, 26);
       const l = text(cell, has ? wearName(w.id) : howToGet(c, w.id), has ? 24 : 21);
@@ -459,16 +499,16 @@ export function dressPopup(c: HerdConfig, changed: () => void): void {
         Home.toggleWear(s, w.id);
         App.save.write();
         sfx('pop');
-        changed();
-        draw();
-        fx.punch(cell, 1.06, 0.16);
+        refreshMascotWear();
+        this.draw();
+        const again = content.getChildByName(`wear_${w.id}`);
+        if (again) fx.punch(again, 1.06, 0.16);
       });
     });
     const tip = text(content, tr('HERD_DRESS_TIP'), 26);
     fit(tip, 620, 26, 18);
-    at(tip.node, 0, -350);
-  };
-  draw();
+    at(tip.node, 0, -240);
+  }
 }
 
 /** 「新饰品」：图、名字，绿色「戴上」，右上角关掉。after：关掉以后接着做的（回主页时一件件弹） */
