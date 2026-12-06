@@ -16,6 +16,7 @@ import { at, blockInput, box, fit, fmtCoins, img, onTap, opacity, textWidth, tin
 import { Screen } from '../../ui/screen';
 import { Page, reportError, ui } from '../../ui/shell';
 import { banner, bigButton, bubble, buttonContent, capsSmall, capsTitle, closeKey, comboChip, darkPill, heroLabel, iconOn, itemButton, K, label, panel, pauseKey, progressBar, ray, Tone } from './skin';
+import { mascot3d } from './mascot3d';
 import { PANEL_W, soundBlock } from './settingsUi';
 import { World3D } from './world3d';
 
@@ -701,10 +702,10 @@ export class HerdPage extends Page {
     at(img(g, 'herd2/coin', coinW, coinW, 'coin'), x0 + coinW / 2, -186);
     at(plus.node, x0 + coinW + 14 + pw / 2, -182);
 
-    const mascot = img(g, 'herd2/mascot_cheer', 500, 500, 'mascot');
-    at(mascot, 0, -452);
+    // 3D 吉祥物（mascot3d.ts）：后腿站起来、举着前腿挥、一蹦一蹦；脚藏在进度条后面
+    const mascot = mascot3d(g, 'cheer', 560, 560);
+    at(mascot, 0, -460);
     fx.popIn(mascot, 0.15, 0.35);
-    fx.bob(mascot, 8, 1.6);
 
     if (prog.need > 0) {
       const y = -680;

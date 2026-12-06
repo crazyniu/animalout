@@ -1,7 +1,8 @@
-// 主页（照已确认的设计图 art/approved/design/home.jpg）：牧场背景、logo、中间的牛、左上金币、右上设置、两边各两个圆键、底下开始键和关号。
+// 主页（照已确认的设计图 art/approved/design/home.jpg）：牧场背景、logo、中间的 3D 吉祥物牛、左上金币、右上设置、两边各两个圆键、底下开始键和关号。
 // 版式照参考游戏的路子另做，不用底座的主页。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
 import { bigButton, buttonContent, darkPill, K, label, tallScript } from '../game/herd/skin';
+import { mascot3d } from '../game/herd/mascot3d';
 import { settingsSheet } from '../game/herd/settingsUi';
 import { App } from '../services/app';
 import * as fx from '../ui/fx';
@@ -30,10 +31,8 @@ export class HerdHomePage extends Page {
     at(logo, 0, Screen.top - 300);
     fx.popIn(logo, 0.05, 0.4);
 
-    const mascot = img(root, 'herd2/mascot_home', 470, 412, 'mascot');
-    at(mascot, 20, -40);
-    fx.bob(mascot, 8, 2.4);
-    onTap(mascot, () => fx.punch(mascot, 1.06, 0.2), { sound: 'moo', press: 0 });
+    // 3D 吉祥物（game/herd/mascot3d.ts）：站着呼吸、甩尾，隔几秒随机做个动作；点它跳起来转一圈、哞一声
+    at(mascot3d(root, 'home', 600, 600, { w: 360, h: 330, dy: -64 }), 10, -10);
 
     // 左上金币
     const pill = darkPill(root, 186, 62, 'coins');
