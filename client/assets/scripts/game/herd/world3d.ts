@@ -896,6 +896,9 @@ export class World3D {
     const a = (TILT * Math.PI) / 180;
     this.camNode.setPosition(t.x, d * Math.sin(a), t.z + d * Math.cos(a));
     this.camNode.lookAt(t);
+    // 相机的矩阵平时要到出这一帧画面时才重算；这里马上算好，同一帧里把牛的位置换算成界面坐标才对
+    // （第 1 关开局的引导手就是摆好相机的同一帧算位置的：不重算，手指到屏幕外面去了）
+    this.cam.camera?.update(true);
   }
 
   /** 场地（连同环道、农舍顶）放进屏幕上、下界面之间，左右留一点边 */
