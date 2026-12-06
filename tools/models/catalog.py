@@ -4,6 +4,7 @@ from cattle import make_cow
 from farmhouse import make_farmhouse
 from farm_props import bush, fence_run, hay_round, milk_can, pine, pond, rock, round_tree
 from mascot import make_mascot
+from mechanic_props import MECHANIC_PROPS
 from pasture_details import grass_tuft, mushrooms, stump, sunflowers, trough
 from props import flowers, hay_square, ufo
 
@@ -24,4 +25,5 @@ ASSETS = {
     "rock_a": rock, "rock_b": rock, "flowers_white": flowers, "flowers_yellow": flowers, "flowers_pink": flowers,
     "mushrooms": mushrooms, "grass_tuft": grass_tuft, "sunflowers": sunflowers,
     "trough": trough, "stump": stump, "pond": lambda _: pond(), "ufo": lambda _: ufo(),
+    **MECHANIC_PROPS,
 }
