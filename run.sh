@@ -69,7 +69,11 @@ cocos_build() {
     code=0
     cocos_build_once "$platform" || code=$?
     if [ "$code" -eq 36 ] && ! import_broken; then break; fi
-    if import_broken; then
+    if [ "$code" -eq 35 ]; then
+      # 构建说成功了，产物里却缺场景组件的注册（check-build.mjs）：和导入坏了一样，还原 .meta、清缓存重来
+      echo "! 第 $try 次构建的脚本包不全，还原 .meta 后清缓存重来"
+      discard_changes "$CLIENT/assets"
+    elif import_broken; then
       echo "! 第 $try 次构建资源导入坏了（importer \"*\"），还原 .meta 后清缓存重来"
       discard_changes "$CLIENT/assets"
       code=1

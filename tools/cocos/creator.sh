@@ -27,6 +27,10 @@ cocos_build_once() {
   [ "${COCOS_KEEP_CACHE:-}" = "1" ] || rm -rf "$CLIENT/library" "$CLIENT/temp"
   # COCOS_BUILD_CONFIG：换一份构建参数（安卓要带本机的 SDK、NDK 路径，package.sh 生成一份不进仓库的）
   "$COCOS" --project "$CLIENT" --build "configPath=${COCOS_BUILD_CONFIG:-$CLIENT/build-config/$platform.json}" || code=$?
+  # 「成功」了也查一遍产物：场景上的组件（Boot）在脚本包里注册了没有，没有的包会停在 Logo（tools/cocos/check-build.mjs，issue #2）
+  if [ "$code" -eq 36 ]; then
+    node "$CLIENT/../tools/cocos/check-build.mjs" "$CLIENT" "$CLIENT/build/$platform" || code=35
+  fi
   # 引擎的文字换行补上孟加拉文（tools/cocos/patch-engine.mjs，docs/10 第 8 节）；微信版不带孟加拉文，不改
   if [ "$code" -eq 36 ] && [ "$platform" != wechatgame ]; then
     node "$CLIENT/../tools/cocos/patch-engine.mjs" "$CLIENT/build/$platform" || code=1
