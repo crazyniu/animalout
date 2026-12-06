@@ -18,13 +18,13 @@ import { loadJson } from '../../services/config';
 import { BANNER_GAP, bannerTop, hideBanner, loadBanner, showBanner } from '../../ui/banner';
 import * as fx from '../../ui/fx';
 import { tr } from '../../ui/i18n';
-import { at, blockInput, box, Btn, button, Capsule, COLOR, fit, fmtCoins, hex, img, keyButton, opacity, plate, progressBar, sizeOf, text, textWidth, tint } from '../../ui/kit';
+import { at, blockInput, box, Btn, button, Capsule, COLOR, fit, fmtCoins, hex, img, keyButton, opacity, plate, progressBar, size, sizeOf, text, textWidth, tint } from '../../ui/kit';
 import { openPopup, popupCount } from '../../ui/popup';
 import { interstitialAfterLevel, needCoins, offerAd, PAUSE_H, settingsPopup, watchAd } from '../../ui/popups';
 import { Screen } from '../../ui/screen';
 import { Page, reportError, ui } from '../../ui/shell';
 import { CHIP_H, CHIP_W, coinBar, COIN_H, ComboChip, levelLabel, PROP_H, PROP_W, propKey, PropKey, textPill } from './hud';
-import { failPopup, revivePopup } from './lose';
+import { failPopup, loadFailPopup, revivePopup } from './lose';
 import { mascot3d } from './mascot3d';
 import { preloadWorld, unitsWarm, warmUnits, World3D, worldLoaded } from './world3d';
 
@@ -139,6 +139,10 @@ export class HerdPage extends Page {
   private root!: Node;
   /** 这一关的全部界面节点，换关时整个重建 */
   private stage: Node | null = null;
+  /** 顶栏、道具键、连击条：窗口变了整块重建（relayout），场地和这一局不动 */
+  private hud: Node | null = null;
+  /** 道具键上面那行提示现在写的什么（重排后照样写回去） */
+  private promptMsg: string | null = null;
   private world: World3D | null = null;
   private cfg!: HerdConfig;
   private level = 1;
@@ -146,6 +150,8 @@ export class HerdPage extends Page {
   private s!: GameState;
   /** 这一关到现在挣的金币（放走的牛 + 连击奖励）：过关才入账，中途退出不给 */
   private earned = 0;
+  /** 已经记进 earned、还没走进牛棚的（金币条先不显示它们，进棚飞币时再跟上） */
+  private landing = 0;
   /** 其中连击奖励给了多少（过关页单列出来） */
   private comboEarned = 0;
   private bestCombo = 0;
@@ -248,7 +254,7 @@ export class HerdPage extends Page {
         // 当场搭不了（不该走到这里）：接着等它读完
         this.ready = this.finish(run, level);
       } catch (e) {
-        reportError('herd.start', e);
+        this.loadFailed(run, level, e);
         this.ready = Promise.resolve();
       }
       return this.ready;
@@ -268,7 +274,7 @@ export class HerdPage extends Page {
       this.setup(level, lv);
       await this.finish(run, level);
     } catch (e) {
-      reportError('herd.start', e);
+      this.loadFailed(run, level, e);
     }
   }
 
@@ -280,8 +286,23 @@ export class HerdPage extends Page {
       this.opening();
       this.preloadNext(level);
     } catch (e) {
-      reportError('herd.start', e);
+      this.loadFailed(run, level, e);
     }
+  }
+
+  /**
+   * 这一关没读出来、没搭成：报错，弹「加载失败」让玩家重试或回主页（原来只记日志，留下一片没有牛、也没有按钮的空场地）。
+   * 已经换关、离开了的不弹
+   */
+  private loadFailed(run: number, level: number, e: unknown): void {
+    reportError('herd.start', e);
+    if (run !== this.run || ui.pageName !== 'game') return;
+    loadFailPopup({
+      onRetry: () => {
+        if (ui.pageName === 'game') void this.start(level);
+      },
+      onHome: () => ui.go('home'),
+    });
   }
 
   /** 开局的牛蹦完了，在后台把下一关要用的读好、把不够的模型补上：过关点「下一关」当场就换 */
@@ -295,6 +316,7 @@ export class HerdPage extends Page {
     this.lv = lv;
     this.s = GameState.from(lv);
     this.earned = 0;
+    this.landing = 0;
     this.comboEarned = 0;
     this.bestCombo = 0;
     this.seconds = 0;
@@ -340,7 +362,7 @@ export class HerdPage extends Page {
    * 底栏怎么排：道具键贴着屏幕下沿（安全区上面）；局内底下放横幅时（herd.json 的 bannerInGame，现在关着）整排挪到横幅上面，
    * 场地跟着往上让。横幅没拉到的这一关不放、不留空（晚到的横幅突然冒出来会挤动道具键、容易误点），在后台拉着，下一关用
    */
-  private measure(): void {
+  private measure(rest = true): void {
     let foot = Screen.bottom + PROP_FOOT;
     this.bannerOn = false;
     // 横幅在后台拉好：暂停、过关时用（前几关不出就不拉，ui/banner.ts）
@@ -355,7 +377,7 @@ export class HerdPage extends Page {
     this.propY = foot + PROP_H / 2;
     this.propTop = foot + PROP_H;
     this.barBottom = Math.max(BOTTOM_BAR + Screen.safeBottom, this.propTop + PROP_HEAD + Screen.H / 2);
-    this.restBanner();
+    if (rest) this.restBanner();
   }
 
   /** 横幅回到这一关平时的样子（开局、暂停弹窗关掉以后）：局内放着横幅的接着放，没有的收起 */
@@ -364,31 +386,61 @@ export class HerdPage extends Page {
     else hideBanner();
   }
 
-  private layout(): void {
-    const stage = this.stage!;
+  /**
+   * 窗口、安全区变了（折叠屏展开、换导航方式；Boot.ts 的 watchScreen）：只重排顶栏、道具键、提示和镜头，
+   * 这一局（牛的位置、计时、挣到手的金币、用掉的道具）不动。返回 false 外壳会把这一页销毁重开，等于重打（issue #2）
+   */
+  override relayout(): boolean {
+    if (!this.stage || !this.world) return false;
+    size(this.stage, Screen.W, Screen.H);
+    // 过关、失败的面板已经出来了：这一局结算完了，面板留着（不重开，不然过了的关又打一遍）
+    if (this.ended) return true;
+    this.clearGuide();
+    this.stuckShown = false;
+    const msg = this.promptMsg;
+    // 暂停弹窗开着时横幅归弹窗管，这里不动它
+    this.measure(!this.paused && popupCount() === 0);
+    this.hud?.destroy();
+    this.buildHud();
+    this.world.refit(TOP_BAR + Screen.safeTop, this.barBottom);
+    this.say(msg);
+    if (this.s.status === Status.STUCK && !this.mode) this.showStuck();
+    return true;
+  }
+
+  /** 顶栏、道具键、连击条（都在 this.hud 里，窗口变了整块重建） */
+  private buildHud(): void {
+    const hud = box('hud', this.stage!, Screen.W, Screen.H);
+    this.hud = hud;
     const hudY = Screen.top - HUD_ROW;
 
     // 连击条先建（压在金币条下面一层）：平时收在金币条后面，连上了从它底下滑出来
     const word = tr('HERD_COMBO');
-    this.chip = new ComboChip(stage, Screen.left + EDGE + CHIP_W / 2, hudY - COIN_H / 2 - 6 - CHIP_H / 2, hudY, this.cfg.comboBonus.every, word);
+    this.chip = new ComboChip(hud, Screen.left + EDGE + CHIP_W / 2, hudY - COIN_H / 2 - 6 - CHIP_H / 2, hudY, this.cfg.comboBonus.every, word);
 
     // 顶栏：左边金币条，中间关号（白字深描边直接压在场景上），右边设置键（点了暂停）
-    this.coins = coinBar(stage, '');
+    this.coins = coinBar(hud, '');
     const cw = sizeOf(this.coins.node).w;
     at(this.coins.node, Screen.left + EDGE + cw / 2, hudY);
     this.refreshCoins();
-    const lv = levelLabel(stage, tr('UI_LEVEL', this.level), Screen.innerW - 2 * (cw + EDGE + 24));
+    const lv = levelLabel(hud, tr('UI_LEVEL', this.level), Screen.innerW - 2 * (cw + EDGE + 24));
     at(lv.node, 0, hudY + 2);
-    at(keyButton(stage, 'blue', 'kit/ic_gear', 76, () => this.pause()), Screen.right - EDGE - 38, hudY);
+    at(keyButton(hud, 'blue', 'kit/ic_gear', 76, () => this.pause()), Screen.right - EDGE - 38, hudY);
 
     // 底下三个道具
+    this.keys.clear();
     const gap = Math.min(18, (Screen.innerW - EDGE * 2 - PROP_W * 3) / 2);
     PROPS.forEach((id, k) => {
-      const key = propKey(stage, `herd2/icon_${id}`, tr(PROP_NAME[id]), () => this.useProp(id));
+      const key = propKey(hud, `herd2/icon_${id}`, tr(PROP_NAME[id]), () => this.useProp(id));
       at(key.node, (k - 1) * (PROP_W + gap), this.propY);
       this.keys.set(id, key);
     });
     this.refreshProps();
+  }
+
+  private layout(): void {
+    const stage = this.stage!;
+    this.buildHud();
 
     // 机器人代打：隔一会儿点一只
     if (App.flags.autoplay) {
@@ -458,7 +510,7 @@ export class HerdPage extends Page {
   }
 
   private refreshCoins(): void {
-    this.coins.set(fmtCoins(App.save.data.coins + this.earned));
+    this.coins.set(fmtCoins(App.save.data.coins + this.earned - this.landing * this.cfg.coinPerExit));
   }
 
   /** 金币条上金币图标的位置（舞台坐标）：金币都往这儿飞 */
@@ -477,9 +529,12 @@ export class HerdPage extends Page {
     App.platform.track(event, { level_name: String(this.level), level: this.level, coins: App.save.data.coins, ...params });
   }
 
-  /** 一只走进农舍：从门口飞一个金币到左上角 */
+  /**
+   * 一只走进农舍：从门口飞一个金币到左上角。只管显示：金币在规则判定走出去时（play 的 exit）就记了，
+   * 不等动画——快速清场时先出发、后进棚的那只可能比过关结算还晚到，等它就漏算（issue #2）
+   */
   private home(_i: number): void {
-    this.earned += this.cfg.coinPerExit;
+    this.landing = Math.max(0, this.landing - 1);
     const stage = this.stage;
     if (!stage || !this.world) return;
     const from = this.world.doorUi(stage);
@@ -660,6 +715,8 @@ export class HerdPage extends Page {
         }
         d.coins += this.earned;
         this.earned = 0;
+        // 还在路上的那几只已经算进去了，金币条不再等它们
+        this.landing = 0;
         spendCoins(d, price);
         sfx('coin');
         this.refreshCoins();
@@ -693,6 +750,7 @@ export class HerdPage extends Page {
   private say(msg: string | null): void {
     if (this.prompt?.isValid) this.prompt.destroy();
     this.prompt = null;
+    this.promptMsg = msg;
     if (!msg) return;
     const h = PROP_HEAD - 12;
     const n = textPill(this.stage!, 'skin/f_hud', msg, 28, h, Screen.innerW - EDGE * 2, 300);
@@ -705,7 +763,13 @@ export class HerdPage extends Page {
   private play(ev: GameEvent[]): void {
     if (!this.world) return;
     const dur = this.world.play(ev);
-    for (const e of ev) if (e.type === 'exit') this.addCombo();
+    for (const e of ev) {
+      if (e.type !== 'exit') continue;
+      // 走出去就记账（进棚的飞币只管显示，见 home）
+      this.earned += this.cfg.coinPerExit;
+      this.landing++;
+      this.addCombo();
+    }
     const run = this.run;
     if (ev.some((e) => e.type === 'win')) {
       this.ended = true;
@@ -1043,6 +1107,7 @@ export class HerdPage extends Page {
     App.save.write();
     App.reportMaxLevel();
     this.earned = 0;
+    this.landing = 0;
     this.comboEarned = 0;
     this.refreshCoins();
     this.combo = 0;
