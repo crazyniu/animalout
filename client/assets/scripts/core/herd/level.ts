@@ -15,6 +15,11 @@ export interface GenParams {
   count: number;
   /** 四种体型的比重：普通、小、长、大 */
   mix: readonly number[];
+  /**
+   * 各体型先定死摆几只（普通、小、长、大；不写 = 都按 mix 抽）。马、大公牛这种一关只有几只的用它：
+   * 先摆这些（大的先摆，占地大的后摆容易放不下），剩下的只数再按 mix 抽
+   */
+  fixed?: readonly number[];
   /** 各花色的比重 */
   skins: readonly number[];
   /**
@@ -102,9 +107,8 @@ class Layout {
    * 摆一只：随机试 tries 个位置，挑四周最空的（一个都放不下返回 false）。
    * 体型先抽好再找位置：要是每个位置各抽各的，占地小的四周总是更空，挑出来的会全是小牛
    */
-  placeSpread(rng: Rng, cells: readonly number[], tries: number): boolean {
+  placeSpread(rng: Rng, cells: readonly number[], tries: number, kind = weighted(rng, this.p.mix)): boolean {
     const p = this.p;
-    const kind = weighted(rng, p.mix);
     let best: Unit | null = null;
     let least = 0;
     for (let t = 0; t < tries; t++) {
@@ -127,9 +131,8 @@ class Layout {
     return true;
   }
 
-  /** 在 (x, y) 试着摆一只：体型按比重抽，朝向随机 */
-  tryPlace(rng: Rng, x: number, y: number): boolean {
-    const kind = weighted(rng, this.p.mix);
+  /** 在 (x, y) 试着摆一只：体型不给就按比重抽，朝向随机 */
+  tryPlace(rng: Rng, x: number, y: number, kind = weighted(rng, this.p.mix)): boolean {
     const first = rng.rangeI(0, 3);
     for (let k = 0; k < 4; k++) {
       const dir = ((first + k) % 4) as Dir;
@@ -158,22 +161,38 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
   const cells: number[] = [];
   for (let y = p.padY; y < p.h - p.padY; y++) for (let x = p.padX; x < p.w - p.padX; x++) cells.push(y * p.w + x);
   const spread = Math.max(1, p.spread ?? 1);
-  /** 随机找个地方摆一只 */
-  const scatter = (): void => {
-    if (spread > 1) {
-      lay.placeSpread(rng, cells, spread);
-      return;
-    }
+  /** 随机找个地方摆一只（kind 不给就按比重抽） */
+  const scatter = (kind?: number): boolean => {
+    if (spread > 1) return lay.placeSpread(rng, cells, spread, kind);
     const c = rng.pick(cells);
-    lay.tryPlace(rng, c % p.w, Math.floor(c / p.w));
+    return lay.tryPlace(rng, c % p.w, Math.floor(c / p.w), kind);
   };
-  // 先随机撒，撒不满再逐格补
+  /** 一定要摆上一只 kind：随机撒不下就逐格找 */
+  const place = (kind: number): boolean => {
+    for (let t = 0; t < 60; t++) if (scatter(kind)) return true;
+    const order = cells.slice();
+    rng.shuffle(order);
+    for (const c of order) if (lay.tryPlace(rng, c % p.w, Math.floor(c / p.w), kind)) return true;
+    return false;
+  };
+  // 定死只数的先摆，占地大的先
+  const fixed = p.fixed ?? [];
+  for (const kind of [3, 2, 1, 0]) for (let k = 0; k < (fixed[kind] ?? 0); k++) if (!place(kind)) return null;
+  // 定了小牛只数的关：最后补空当时，放不下普通牛的小坑塞小牛（小牛比 fixed 多出几只，但摆得满）
+  const calves = (fixed[CALF] ?? 0) > 0;
+  /** 逐格补到只数 */
+  const fill = (): void => {
+    rng.shuffle(cells);
+    for (const c of cells) {
+      if (lay.units.length >= p.count) break;
+      const x = c % p.w;
+      const y = Math.floor(c / p.w);
+      if (!lay.tryPlace(rng, x, y) && calves) lay.tryPlace(rng, x, y, CALF);
+    }
+  };
+  // 再随机撒，撒不满逐格补
   for (let t = 0; t < p.count * 30 && lay.units.length < p.count; t++) scatter();
-  rng.shuffle(cells);
-  for (const c of cells) {
-    if (lay.units.length >= p.count) break;
-    lay.tryPlace(rng, c % p.w, Math.floor(c / p.w));
-  }
+  fill();
   if (lay.units.length < p.count) return null;
 
   // 清不完：卡住的里面挑一只掉头（掉不了就挪走重摆），再验
@@ -192,8 +211,12 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
     }
     const i = rng.pick(fix);
     if (rng.randf() < 0.7 && lay.flip(i)) continue;
+    // 挪走重摆：定死只数的体型原样摆回一只，只数不变
+    const kind = lay.units[i].kind;
     lay.removeAt(i);
+    if ((fixed[kind] ?? 0) > 0 && !place(kind)) return null;
     for (let t = 0; t < 200 && lay.units.length < p.count; t++) scatter();
+    if (lay.units.length < p.count) fill();
     if (lay.units.length < p.count) return null;
   }
   return null;

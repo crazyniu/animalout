@@ -389,6 +389,30 @@ function findNode(n: Node, name: string): Node | null {
 
 const COW_MODEL = ['cow_holstein', 'cow_black', 'cow_brown'];
 
+/**
+ * 各体型（rules.ts 的 SIZES 下标）的模型和跟身子大小走的那些数：普通牛 1×2、小牛 1×1、马 1×3、大公牛 2×3。
+ * 都是这只自己的坐标（头朝 -Z，单位格）：
+ * model 不写 = 普通牛按花色挑；shadow 影子宽、长；mouth 嘴在哪（吃草带起草叶）；hoof 后蹄左右、前后（跑起来带草叶、扬土）；
+ * nose 撞上时鼻尖在哪（冒星星）；dizzy 头上转星星的高度、前后；ring 掉头时地上那一圈多大，bits 带起几片草叶、散多远
+ */
+interface Body {
+  model?: string;
+  shadow: [number, number];
+  mouth: number;
+  hoof: [number, number];
+  nose: number;
+  dizzy: [number, number];
+  ring: number;
+  bits: [number, number];
+}
+const BODY: readonly Body[] = [
+  { shadow: [1.14, 1.9], mouth: -0.88, hoof: [0.22, 0.8], nose: 1, dizzy: [1.05, -0.6], ring: 0.85, bits: [10, 0.95] },
+  { model: 'calf', shadow: [1.08, 1.08], mouth: -0.5, hoof: [0.22, 0.35], nose: 0.5, dizzy: [1.05, -0.3], ring: 0.55, bits: [6, 0.6] },
+  { model: 'horse', shadow: [1.08, 2.8], mouth: -1.25, hoof: [0.22, 1.05], nose: 1.5, dizzy: [1.45, -0.95], ring: 1.1, bits: [12, 1.2] },
+  { model: 'bull', shadow: [2.05, 2.8], mouth: -1.2, hoof: [0.5, 0.95], nose: 1.5, dizzy: [1.5, -0.8], ring: 1.4, bits: [16, 1.5] },
+];
+const bodyOf = (kind: number): Body => BODY[kind] ?? BODY[0];
+
 /** 顶替用的牛：胖身子、大头、粉鼻子，头朝 -Z */
 function placeholderCow(kind: number, skin: number): Node {
   const root = new Node('cow');
@@ -551,7 +575,7 @@ export class World3D {
       node.addChild(body);
       setLayer(node, false);
       // 比身子（等比缩过，约 0.88 × 1.61 格）大一圈
-      const shadow = blob(node, u.kind === 1 ? 1.08 : 1.14, u.kind === 1 ? 1.08 : 1.9);
+      const shadow = blob(node, ...bodyOf(u.kind).shadow);
       const parts = { body: findNode(body, 'body'), head: findNode(body, 'head'), tail: findNode(body, 'tail') };
       parts.head?.setRotationFromEuler(0, 0, 0);
       const v: View = {
@@ -600,7 +624,7 @@ export class World3D {
   }
 
   private cowModel(kind: number, skin: number): Node {
-    const name = kind === 1 ? 'calf' : COW_MODEL[skin % COW_MODEL.length];
+    const name = bodyOf(kind).model ?? COW_MODEL[skin % COW_MODEL.length];
     const p = this.models.get(name);
     const n = p ? instantiate(p) : placeholderCow(kind, skin);
     // 模型的原点在脚下的占地中心，头朝 -Z；小牛占 1×1，普通牛 1×2（按格子缩放，留一点缝）
@@ -1191,7 +1215,7 @@ export class World3D {
   private munch(v: View): void {
     if (!v.node.isValid) return;
     const at = new Vec3();
-    Vec3.transformQuat(at, new Vec3((Math.random() - 0.5) * 0.2, 0, v.kind === 1 ? -0.5 : -0.88), v.node.rotation);
+    Vec3.transformQuat(at, new Vec3((Math.random() - 0.5) * 0.2, 0, bodyOf(v.kind).mouth), v.node.rotation);
     at.add(v.node.position);
     this.grassBits(at, Math.random() < 0.5 ? 2 : 1, 0.18, 0.36, 0.6);
   }
@@ -1576,7 +1600,7 @@ export class World3D {
   private dust(v: View, sec: number): void {
     const n = Math.max(2, Math.floor(sec / 0.07));
     let side = 1;
-    const back = v.kind === 1 ? 0.35 : 0.8;
+    const [wide, back] = bodyOf(v.kind).hoof;
     tween(this.fxRoot)
       .repeat(
         n,
@@ -1586,7 +1610,7 @@ export class World3D {
             if (!v.node.isValid) return;
             side = -side;
             const at = new Vec3();
-            Vec3.transformQuat(at, new Vec3(side * 0.22, 0.08, back), v.node.rotation);
+            Vec3.transformQuat(at, new Vec3(side * wide, 0.08, back), v.node.rotation);
             at.add(v.node.position);
             if (this.onGrass(at.x, at.z)) {
               this.grassBits(at, Math.random() < 0.4 ? 3 : 2, 0.45, 0.85);
@@ -1631,7 +1655,7 @@ export class World3D {
           .to(0.06, { scale: new Vec3(1.12, 0.82, 0.9) })
           .to(0.16, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
           .start();
-        const along = v.kind === 1 ? 0.5 : 1;
+        const along = bodyOf(v.kind).nose;
         this.sparks(new Vec3(to.x + fx * along, 0.5, to.z + fz * along));
         this.spin(v);
         const hv = this.views[hit];
@@ -1679,7 +1703,7 @@ export class World3D {
     this.clearDizzy(v);
     const ring = new Node('dizzy');
     v.node.addChild(ring);
-    ring.setPosition(0, 1.05, v.kind === 1 ? -0.3 : -0.6);
+    ring.setPosition(0, ...bodyOf(v.kind).dizzy);
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2;
       part(ring, 'star', SPHERE(), COL.star, new Vec3(Math.cos(a) * 0.32, 0, Math.sin(a) * 0.32), new Vec3(0.11, 0.11, 0.11), false);
@@ -1723,8 +1747,9 @@ export class World3D {
       .to(0.14, { position: new Vec3(p.x, 0.3, p.z) }, { easing: 'quadOut' })
       .to(0.14, { position: p }, { easing: 'quadIn' })
       .call(() => {
-        this.ring(p, v.kind === 1 ? 0.55 : 0.85, 6);
-        this.grassBits(p, v.kind === 1 ? 6 : 10, v.kind === 1 ? 0.6 : 0.95, 0.8);
+        const b = bodyOf(v.kind);
+        this.ring(p, b.ring, 6);
+        this.grassBits(p, b.bits[0], b.bits[1], 0.8);
       })
       .start();
     tween(v.node)

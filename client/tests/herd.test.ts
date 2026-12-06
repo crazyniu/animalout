@@ -134,6 +134,22 @@ describe('关卡', () => {
     }
   });
 
+  it('herd.json 的 levels 和关卡文件数对得上，循环起点在里面', () => {
+    const cfg = JSON.parse(readFileSync(join(CONFIG, 'herd.json'), 'utf8')) as { levels: number; loopFrom: number };
+    assert.equal(cfg.levels, files.length);
+    assert.equal(files[files.length - 1], `level_${String(files.length).padStart(4, '0')}.json`, '关号连着、不缺');
+    assert.ok(cfg.loopFrom >= 1 && cfg.loopFrom <= cfg.levels);
+  });
+
+  it('马第 11 关、大公牛第 21 关才出现', () => {
+    for (const f of files) {
+      const id = Number(f.slice(6, 10));
+      const kinds = new Set(load(f).units.map((u) => u.kind));
+      if (id < 11) assert.ok(!kinds.has(2), `${f} 出现了马`);
+      if (id < 21) assert.ok(!kinds.has(3), `${f} 出现了大公牛`);
+    }
+  });
+
   it('第 1 关是教学：不用撞就能清空', () => {
     const lv = load(files[0]);
     assert.equal(solve(GameState.from(lv), { depth: 0, cap: 1 }).left, 0);
@@ -155,6 +171,25 @@ describe('关卡', () => {
         assert.ok(!facing, '脸对脸');
       }
     }
+  });
+
+  it('fixed 定死的只数：马、大公牛一只不差，小牛不少于定的数', () => {
+    const p: GenParams = { w: 12, h: 19, padX: 0, padY: 0, spread: 12, count: 100, mix: [1, 0, 0, 0], fixed: [0, 12, 4, 2], skins: [1] };
+    for (const seed of [1, 2, 3]) {
+      const lv = generate(p, 1, seed);
+      if (!lv) continue;
+      const n = [0, 0, 0, 0];
+      for (const u of lv.units) n[u.kind]++;
+      assert.equal(lv.units.length, 100);
+      assert.equal(n[2], 4);
+      assert.equal(n[3], 2);
+      assert.ok(n[1] >= 12);
+      const s = GameState.from(lv);
+      for (const i of lv.solution) tap(s, i);
+      assert.equal(s.status, Status.WON);
+      return;
+    }
+    assert.fail('三个种子都没摆出来');
   });
 
   it('spread 摆得匀：同样的只数，身子两边紧挨着别的牛的少；小牛的比例不跟着变多', () => {
