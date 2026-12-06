@@ -3,13 +3,14 @@
 // 设置是底座的设置弹窗。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
 import * as TestMode from '../devtools/testMode';
-import { herdConfig } from '../game/herd/herdPage';
+import { herdConfig, levelReady, loadLevel, prepareLevel } from '../game/herd/herdPage';
 import { coinBar, levelLabel } from '../game/herd/hud';
-import { mascot3d } from '../game/herd/mascot3d';
+import { mascot3d, mascotLoaded } from '../game/herd/mascot3d';
+import { hurry } from '../game/herd/pool3d';
 import { App } from '../services/app';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, box, button, Capsule, fmtCoins, img, keyButton, redDot, sizeOf, text, tint } from '../ui/kit';
+import { at, blockInput, box, button, Capsule, fmtCoins, img, keyButton, redDot, sizeOf, text, tint } from '../ui/kit';
 import { openPopup } from '../ui/popup';
 import { settingsPopup } from '../ui/popups';
 import { Screen } from '../ui/screen';
@@ -22,6 +23,12 @@ let jumped = false;
 type SideId = 'signin' | 'gift' | 'market' | 'dress';
 /** 入口键的边长 */
 const SIDE = 124;
+/**
+ * 点「开始」时这一关要用的还没读完：先挡住操作等着，等过 ENTER_SPIN 秒还没好才压暗、出转圈（等得短的不闪一下）；
+ * 最多等 ENTER_WAIT 秒，到点照样进
+ */
+const ENTER_SPIN = 0.3;
+const ENTER_WAIT = 5;
 
 export class HerdHomePage extends Page {
   private coins!: Capsule;
@@ -32,8 +39,14 @@ export class HerdHomePage extends Page {
   private testLevel = 0;
   /** 入口键右上角的红点 */
   private dots = new Map<SideId, Node>();
+  private root!: Node;
+  /** 正等着进关（这一关要用的还在读）：再点不进第二遍 */
+  private entering = false;
+  /** 主页上的东西到齐没有（whenReady） */
+  private ready: Promise<void> = Promise.resolve();
 
   build(root: Node): void {
+    this.root = root;
     tint(root, 3000, 4000, new Color(140, 210, 74, 255), 'grass');
     // 背景 1080×1920，按高铺满
     const h = Math.max(Screen.H, 1334) + 40;
@@ -74,7 +87,7 @@ export class HerdHomePage extends Page {
     // 开始键：底座的绿色主按钮，下面白字写关号。放在一个壳里呼吸（按钮自己按下时要缩放，两样动画不能抢同一个节点）
     const shell = box('play', root);
     at(shell, 0, Screen.bottom + 262);
-    button(shell, { color: 'green', w: 460, h: 140, label: tr('HERD_PLAY'), fontSize: 64, onTap: () => ui.go('game', { level: App.save.data.level }) });
+    button(shell, { color: 'green', w: 460, h: 140, label: tr('HERD_PLAY'), fontSize: 64, onTap: () => this.enter(App.save.data.level) });
     fx.breathe(shell, 0.04, 1.4);
     this.play = levelLabel(root, '', 520);
     at(this.play.node, 0, Screen.bottom + 132);
@@ -88,8 +101,59 @@ export class HerdHomePage extends Page {
     if (!jumped && App.save.data.level <= 1) {
       jumped = true;
       ui.go('game', { level: 1 });
+      return;
     }
     jumped = true;
+    // 当前这一关要用的在后台备好（关卡、模型、整景读进来，牛的模型在池子里补够）：点「开始」当场进
+    const level = App.save.data.level;
+    void prepareLevel(level);
+    this.ready = Promise.all([mascotLoaded(), loadLevel(level)]).then(() => undefined);
+  }
+
+  /**
+   * 主页上的东西到齐没有：吉祥物的模型摆上了，当前这一关要用的也读进来了。
+   * 冷启动时启动页等它再收（Boot.ts 按页面有没有这个方法来等，没有就不等），主页一露出来就是完整的；
+   * 牛的模型在池子里补够不在这里等（要一两秒），主页露出来以后在后台接着补
+   */
+  whenReady(): Promise<void> {
+    return this.ready;
+  }
+
+  /**
+   * 进一关：这一关要用的备好了才切过去（多半主页一出来就在后台备完了，当场进）——切过去的那一帧场地已经搭好、牛开始往外蹦，
+   * 不先露出一片只有顶栏的空底色，也不卡（game/herd/herdPage.ts 的 prepareLevel）。还没备完就点了的，挡住操作等一下
+   * （这时候池子每帧多补一点），等过 ENTER_SPIN 秒还没好才压暗、出转圈；最多等 ENTER_WAIT 秒，到点照样进
+   */
+  private enter(level: number): void {
+    if (this.entering) return;
+    if (levelReady(level)) {
+      ui.go('game', { level });
+      return;
+    }
+    this.entering = true;
+    hurry(true);
+    const guard = box('entering', this.root, Screen.W, Screen.H);
+    blockInput(guard);
+    const nav = ui.navs;
+    let done = false;
+    let dimmed = false;
+    const go = (): void => {
+      if (done) return;
+      done = true;
+      this.entering = false;
+      hurry(false);
+      if (guard.isValid) guard.destroy();
+      if (dimmed) ui.busy(false);
+      // 等的时候已经不在主页了、或者主页重开过（返回键、换语言、云端存档换上来）：不进
+      if (ui.navs === nav && ui.pageName === 'home') ui.go('game', { level });
+    };
+    fx.delay(guard, ENTER_SPIN, () => {
+      if (done) return;
+      dimmed = true;
+      ui.busy(true, true);
+    });
+    fx.delay(guard, ENTER_WAIT, go);
+    void prepareLevel(level).then(go);
   }
 
   override refresh(): void {
@@ -146,7 +210,7 @@ export class HerdHomePage extends Page {
       p.close();
       App.save.sandbox();
       App.flags.autoplay = bot;
-      ui.go('game', { level: n });
+      this.enter(n);
     };
     at(button(p.body, { color: 'green', w: 270, h: 104, label: '跳到这一关', fontSize: 36, onTap: () => start(false) }).node, -143, -128);
     at(button(p.body, { color: 'yellow', w: 270, h: 104, label: '机器人代打', fontSize: 36, onTap: () => start(true) }).node, 143, -128);

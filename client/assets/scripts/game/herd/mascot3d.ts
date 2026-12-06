@@ -83,6 +83,14 @@ function loadMascot(): Promise<Prefab | null> {
   return loading;
 }
 
+/**
+ * 吉祥物的模型读好没有（读不到也算完，那时换平面图）。主页建好以后再调：摆模型的那一步排在它前面，
+ * 等到它的时候牛已经摆上了。启动页等它再收，主页一露出来牛就在（pages/herdHome.ts 的 whenReady）
+ */
+export function mascotLoaded(): Promise<void> {
+  return loadMascot().then(() => undefined);
+}
+
 /** 脚下的软影子：代码生成的圆形渐变（和局内牛的一样做法） */
 let shadowMat: Material | null = null;
 function shadowMaterial(): Material {
