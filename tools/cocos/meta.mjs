@@ -178,6 +178,8 @@ const IMPORTERS = {
   '.ttf': (name) => ({ ver: '1.0.1', importer: 'ttf-font', files: ['.json', name] }),
   '.wav': () => ({ ver: '1.0.0', importer: 'audio-clip', files: ['.json', '.wav'], userData: { downloadMode: 0 } }),
   '.mp3': () => ({ ver: '1.0.0', importer: 'audio-clip', files: ['.json', '.mp3'], userData: { downloadMode: 0 } }),
+  // 模型：只写外层，里面的网格、材质、贴图（subMetas）Cocos 导入时自己补；Mac 上构建后补出来的不提交
+  '.glb': () => ({ ver: '2.3.14', importer: 'gltf', files: [] }),
 };
 
 // assets/resources 是 Cocos 的内置资源包，编辑器会给它写上这几项；先写好，免得 Mac 上构建后出现改动
