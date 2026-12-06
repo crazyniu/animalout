@@ -1,7 +1,7 @@
 // 关卡生成：按规模随机摆满，再用求解器验一遍「不用道具能清空」，清不完就改掉卡住的那几只再验。
 // 生成是离线做的（tools/level/gen.ts），结果写成关卡文件，带参考解；游戏里只读文件。
 import { Rng } from '../rng/rng';
-import { CALF, Dir, exitable, footprint, GameState, HerdLevel, TAG, Unit } from './rules';
+import { CALF, Cage, Dir, exitable, footprint, GameState, HerdLevel, inside, TAG, Unit } from './rules';
 import { solve, SolveOptions, SOLVE_DEFAULT } from './solver';
 
 export interface GenParams {
@@ -25,6 +25,8 @@ export interface GenParams {
    * 绳子最多的那头的圈数不能比剪刀多（剪不完就解不开）
    */
   tags?: { lock?: readonly number[]; rope?: readonly number[]; scissors?: number };
+  /** 笼子（5×5，位置随机、互不重叠）：n 还要放走几只才开，look 长相（0 木头围栏、1 灌木围栏） */
+  cages?: readonly { n: number; look?: number }[];
   /** 各花色的比重 */
   skins: readonly number[];
   /**
@@ -69,8 +71,18 @@ function faceToFace(a: Unit, b: Unit): boolean {
   return down.y < up.y;
 }
 
+/** 笼子边长（格），照参考游戏 */
+export const CAGE_SIZE = 5;
+
+/** 有没有一部分在笼子里、一部分在外面（骑在围栏上） */
+function straddles(c: Cage, u: Unit): boolean {
+  const overlap = u.x < c.x + c.w && c.x < u.x + u.w && u.y < c.y + c.h && c.y < u.y + u.h;
+  return overlap && !inside(c, u);
+}
+
 class Layout {
   units: Unit[] = [];
+  cages: Cage[] = [];
   private grid: Uint8Array;
   constructor(private p: GenParams) {
     this.grid = new Uint8Array(p.w * p.h);
@@ -79,6 +91,8 @@ class Layout {
   fits(u: Unit, skip = -1): boolean {
     const p = this.p;
     if (u.x < p.padX || u.y < p.padY || u.x + u.w > p.w - p.padX || u.y + u.h > p.h - p.padY) return false;
+    // 不骑在围栏上；小牛不关进笼子（它们自己找路，关着没意思）
+    for (const c of this.cages) if (straddles(c, u) || (u.kind === CALF && inside(c, u))) return false;
     for (let y = u.y; y < u.y + u.h; y++) for (let x = u.x; x < u.x + u.w; x++) if (this.grid[y * p.w + x]) return false;
     for (let i = 0; i < this.units.length; i++) if (i !== skip && faceToFace(u, this.units[i])) return false;
     return true;
@@ -163,6 +177,17 @@ class Layout {
 export function generate(p: GenParams, id: number, seed: number, opt: SolveOptions = SOLVE_DEFAULT): HerdLevel | null {
   const rng = new Rng(seed);
   const lay = new Layout(p);
+  // 笼子先定位置：离场地边至少一格，互不重叠
+  for (const def of p.cages ?? []) {
+    let placed = false;
+    for (let t = 0; t < 200 && !placed; t++) {
+      const c: Cage = { x: rng.rangeI(1, p.w - CAGE_SIZE - 1), y: rng.rangeI(1, p.h - CAGE_SIZE - 1), w: CAGE_SIZE, h: CAGE_SIZE, n: def.n, look: def.look ?? 0 };
+      if (lay.cages.some((o) => c.x < o.x + o.w && o.x < c.x + c.w && c.y < o.y + o.h && o.y < c.y + c.h)) continue;
+      lay.cages.push(c);
+      placed = true;
+    }
+    if (!placed) return null;
+  }
   const cells: number[] = [];
   for (let y = p.padY; y < p.h - p.padY; y++) for (let x = p.padX; x < p.w - p.padX; x++) cells.push(y * p.w + x);
   const spread = Math.max(1, p.spread ?? 1);
@@ -212,6 +237,7 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
   // 清不完：卡住的里面挑一只掉头（掉不了就挪走重摆），再验
   for (let round = 0; round < 80; round++) {
     const lv: HerdLevel = { id, w: p.w, h: p.h, units: lay.units.map((u) => ({ ...u })), solution: [] };
+    if (lay.cages.length) lv.cages = lay.cages.map((c) => ({ ...c }));
     const start = GameState.from(lv);
     // 开局就能自己走掉的小牛不要：还没点它就跑了
     let fix = exitable(start).filter((k) => lv.units[k].kind === CALF);
@@ -249,12 +275,16 @@ export interface LevelFile {
   w: number;
   h: number;
   units: number[][];
+  /** 笼子每个一行 [x, y, 宽, 高, 数, 长相] */
+  cages?: number[][];
   solution: number[];
 }
 
 export function encode(lv: HerdLevel): LevelFile {
   const row = (u: Unit): number[] => (u.tag ? [u.x, u.y, u.dir, u.kind, u.skin, u.tag, u.n ?? 0] : [u.x, u.y, u.dir, u.kind, u.skin]);
-  return { id: lv.id, w: lv.w, h: lv.h, units: lv.units.map(row), solution: lv.solution };
+  const f: LevelFile = { id: lv.id, w: lv.w, h: lv.h, units: lv.units.map(row), solution: lv.solution };
+  if (lv.cages?.length) f.cages = lv.cages.map((c) => [c.x, c.y, c.w, c.h, c.n, c.look]);
+  return f;
 }
 
 export function decode(f: LevelFile): HerdLevel {
@@ -263,5 +293,7 @@ export function decode(f: LevelFile): HerdLevel {
     if (tag) Object.assign(u, { tag, n });
     return u;
   });
-  return { id: f.id, w: f.w, h: f.h, units, solution: f.solution };
+  const lv: HerdLevel = { id: f.id, w: f.w, h: f.h, units, solution: f.solution };
+  if (f.cages?.length) lv.cages = f.cages.map(([x, y, w, h, n, look]) => ({ x, y, w, h, n, look }));
+  return lv;
 }

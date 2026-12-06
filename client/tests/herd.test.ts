@@ -170,6 +170,50 @@ describe('特殊的牛', () => {
     assert.equal(play.status, Status.WON);
   });
 
+  it('笼子：里面的点不动、外面的走不进去；放走一只减 1，到 0 打开', () => {
+    // 笼子圈住 (2,2)–(4,4)，里面 0 朝上；外面 1 朝右会撞上笼子；2、3 能直接走
+    const lv: HerdLevel = {
+      id: 0,
+      w: 8,
+      h: 8,
+      units: [unit(3, 2, 0), unit(0, 3, 1), unit(6, 0, 2), unit(7, 0, 2)],
+      cages: [{ x: 2, y: 2, w: 3, h: 3, n: 2, look: 0 }],
+      solution: [],
+    };
+    const s = GameState.from(lv);
+    assert.deepEqual(tap(s, 0), [{ type: 'refuse', unit: 0, why: 'cage', n: 2 }]);
+    const ev = tap(s, 1);
+    assert.deepEqual(ev[0], { type: 'bump', unit: 1, steps: 0, hit: 4 });
+    assert.deepEqual(tap(s, 2), [{ type: 'exit', unit: 2, steps: 6 }, { type: 'cage', cage: 0, n: 1 }]);
+    assert.deepEqual(tap(s, 3), [{ type: 'exit', unit: 3, steps: 6 }, { type: 'cage', cage: 0, n: 0 }]);
+    assert.equal(s.units[0]!.cage, undefined);
+    assert.equal(tap(s, 0)[0].type, 'exit');
+    assert.equal(tap(s, 1)[0].type, 'exit');
+    assert.equal(s.status, Status.WON);
+  });
+
+  it('笼子：求解器等它开了再放里面的；生成的关卡笼子不骑牛、读写一样', () => {
+    const p: GenParams = { w: 12, h: 19, padX: 0, padY: 0, spread: 12, count: 90, mix: [1, 0, 0, 0], skins: [1], cages: [{ n: 30 }, { n: 20, look: 1 }] };
+    for (const seed of [1, 2, 3, 4]) {
+      const lv = generate(p, 1, seed);
+      if (!lv) continue;
+      assert.equal(lv.cages?.length, 2);
+      for (const c of lv.cages!) {
+        for (const u of lv.units) {
+          const overlap = u.x < c.x + c.w && c.x < u.x + u.w && u.y < c.y + c.h && c.y < u.y + u.h;
+          const within = u.x >= c.x && u.y >= c.y && u.x + u.w <= c.x + c.w && u.y + u.h <= c.y + c.h;
+          assert.ok(!overlap || within, '骑在围栏上');
+        }
+      }
+      assert.deepEqual(decode(encode(lv)), lv);
+      const s = GameState.from(lv);
+      for (const i of lv.solution) tap(s, i);
+      assert.equal(s.status, Status.WON);
+      return;
+    }
+    assert.fail('四个种子都没摆出来');
+  });
+
   it('新面孔引导：挑第一样没见过的，指着它；见过的不再出', () => {
     const units = [unit(0, 0, 2), unit(2, 0, 2, 2), tagged(unit(4, 0, 2), TAG.LOCK, 5), unit(6, 0, 2, 3)];
     assert.deepEqual(newcomer(units, {}), { key: 'herd_new_horse', text: 'HERD_NEW_HORSE', unit: 1 });

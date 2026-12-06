@@ -3,7 +3,7 @@
 // 模型是 Codex 做的 glb（padlock、padlock_open、rope_loop、scissors，tools/models/），读不到的先用几何体顶上。
 // 场景、材质的小工具由 World3D 传进来（GearKit），这里不反过来 import world3d。
 import { Color, Label, Layers, Mesh, Node, Quat, RenderRoot2D, Tween, Vec3, instantiate, tween, Prefab } from 'cc';
-import { TAG } from '../../core/herd/rules';
+import { Cage, TAG } from '../../core/herd/rules';
 import { text } from '../../ui/kit';
 
 export interface GearKit {
@@ -264,4 +264,135 @@ export function flyScissors(kit: GearKit, fx: Node, from: Vec3, to: Vec3, wait: 
 function setLayerDeep(n: Node, layer: number): void {
   n.layer = layer;
   for (const c of n.children) setLayerDeep(c, layer);
+}
+
+const PEN = {
+  wood: new Color(196, 140, 84, 255),
+  woodDark: new Color(150, 100, 58, 255),
+  hedge: new Color(86, 150, 60, 255),
+  sign: new Color(255, 240, 206, 255),
+};
+
+/** 笼子（围栏）：5×5 一圈矮栏杆，前边挂一块牌子写着还差几只；到 0 四边往外倒下、整个消失（模型 pen_wood / pen_hedge） */
+export class Pen {
+  private root: Node;
+  private plate: Node | null = null;
+  private digit: Label | null = null;
+  private sides: Node[] = [];
+
+  constructor(
+    kit: GearKit,
+    parent: Node,
+    private c: Cage,
+  ) {
+    const root = new Node('pen');
+    parent.addChild(root);
+    root.setPosition(c.x + c.w / 2, 0, c.y + c.h / 2);
+    this.root = root;
+    const p = kit.models.get(c.look === 1 ? 'pen_hedge' : 'pen_wood');
+    let sign: Vec3;
+    if (p) {
+      const m = instantiate(p);
+      root.addChild(m);
+      for (const name of ['side_n', 'side_e', 'side_s', 'side_w']) {
+        const n = findDeep(m, name);
+        if (n) this.sides.push(n);
+      }
+      const sn = findDeep(m, 'sign');
+      sign = sn ? root.inverseTransformPoint(new Vec3(), sn.worldPosition) : new Vec3(0, 0.6, c.h / 2);
+    } else {
+      // 顶替：四角圆柱、四边两道横杆，前边正中一块牌子。和模型一样：每边的局部 X 沿着边、局部 +Z 朝外（绕 X 转 90° 往外倒）
+      const col = c.look === 1 ? PEN.hedge : PEN.wood;
+      const hw = c.w / 2;
+      const hh = c.h / 2;
+      const edges: [string, Vec3, number, number][] = [
+        ['side_n', new Vec3(0, 0, -hh), 180, c.w],
+        ['side_e', new Vec3(hw, 0, 0), 90, c.h],
+        ['side_s', new Vec3(0, 0, hh), 0, c.w],
+        ['side_w', new Vec3(-hw, 0, 0), -90, c.h],
+      ];
+      for (const [name, at, yaw, len] of edges) {
+        const side = new Node(name);
+        root.addChild(side);
+        side.setPosition(at);
+        side.setRotationFromEuler(0, yaw, 0);
+        for (const y of [0.2, 0.42]) kit.part(side, 'rail', kit.box(), col, new Vec3(0, y, 0), new Vec3(len, 0.08, 0.12));
+        this.sides.push(side);
+      }
+      for (const [x, z] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) kit.part(root, 'post', kit.cyl(), PEN.woodDark, new Vec3(x, 0.27, z), new Vec3(0.18, 0.54, 0.18));
+      kit.part(root, 'sign', kit.box(), PEN.sign, new Vec3(0, 0.62, hh + 0.08), new Vec3(0.8, 0.52, 0.08));
+      sign = new Vec3(0, 0.62, hh + 0.08);
+    }
+    kit.layer(root, true);
+    // 数字叠在牌子前面一点，正对相机
+    const plate = new Node('penDigit');
+    root.addChild(plate);
+    plate.addComponent(RenderRoot2D);
+    // 牌面朝南仰起（法线约 (0, 0.91, 0.41)），数字沿法线抬一点
+    plate.setPosition(sign.x, sign.y + 0.03, sign.z + 0.015);
+    plate.setScale(DIGIT.scale * 1.15, DIGIT.scale * 1.15, DIGIT.scale * 1.15);
+    this.digit = text(plate, String(c.n), DIGIT.size, { color: COL.ink, outline: null, shadow: false });
+    setLayerDeep(plate, Layers.Enum.DEFAULT);
+    this.plate = plate;
+  }
+
+  face(cam: Quat): void {
+    if (this.plate) this.plate.setWorldRotation(cam);
+  }
+
+  set(n: number): void {
+    if (this.digit) this.digit.string = String(Math.max(0, n));
+    if (n > 0) {
+      const p = this.plate!;
+      Tween.stopAllByTarget(p);
+      const k = DIGIT.scale * 1.15;
+      p.setScale(k, k, k);
+      tween(p)
+        .to(0.08, { scale: new Vec3(k * 1.3, k * 1.3, k * 1.3) })
+        .to(0.16, { scale: new Vec3(k, k, k) }, { easing: 'backOut' })
+        .start();
+      return;
+    }
+    this.open();
+  }
+
+  /** 开笼：数字收掉，四边各绕自己的 X 轴往外倒下（牌子跟着南边一起倒），再缩没 */
+  private open(): void {
+    this.plate?.destroy();
+    this.plate = null;
+    this.digit = null;
+    this.sides.forEach((side, k) => {
+      const from = side.rotation.clone();
+      const to = new Quat();
+      Quat.rotateX(to, from, Math.PI / 2);
+      const q = new Quat();
+      const fall = { t: 0 };
+      tween(fall)
+        .delay(k * 0.05)
+        .to(0.28, { t: 1 }, { easing: 'quadIn', onUpdate: () => side.isValid && side.setRotation(Quat.slerp(q, from, to, fall.t)) })
+        .call(() => {
+          if (side.isValid) tween(side).to(0.25, { scale: new Vec3(0.01, 0.01, 0.01) }).start();
+        })
+        .start();
+    });
+    const r = this.root;
+    tween(r)
+      .delay(0.75)
+      .call(() => r.destroy())
+      .start();
+  }
+
+  /** 牌子在世界里的位置（引导手指指这里） */
+  centre(): Vec3 {
+    return new Vec3(this.c.x + this.c.w / 2, 0.4, this.c.y + this.c.h / 2);
+  }
+}
+
+function findDeep(n: Node, name: string): Node | null {
+  if (n.name === name) return n;
+  for (const c of n.children) {
+    const f = findDeep(c, name);
+    if (f) return f;
+  }
+  return null;
 }

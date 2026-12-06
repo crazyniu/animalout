@@ -26,6 +26,10 @@ class Lean {
   /** 特殊的牛（TAG）和它的数：锁上的数、绳子圈数大于 0 时点不动、走不掉 */
   tag = new Int8Array(0);
   cnt = new Int16Array(0);
+  /** 关在第几个笼子里（笼子下标 + 1，没关着是 0）；各笼子还差几只、笼子里的空格（开了清掉） */
+  caged = new Int8Array(0);
+  cageN = new Int16Array(0);
+  cageCells: number[][] = [];
   /** 离场的 x 记成 -1 */
   grid = new Int16Array(0);
   left = 0;
@@ -43,6 +47,14 @@ class Lean {
     q.auto = new Uint8Array(q.n);
     q.tag = new Int8Array(q.n);
     q.cnt = new Int16Array(q.n);
+    q.caged = new Int8Array(q.n);
+    q.cageN = Int16Array.from(s.cages.map((c) => c.n));
+    q.cageCells = s.cages.map((_, k) => {
+      const cells: number[] = [];
+      const mark = q.n + 1 + k;
+      for (let c = 0; c < s.grid.length; c++) if (s.grid[c] === mark) cells.push(c);
+      return cells;
+    });
     for (let i = 0; i < q.n; i++) {
       const u = s.units[i];
       if (!u) continue;
@@ -54,6 +66,7 @@ class Lean {
       q.auto[i] = u.kind === CALF ? 1 : 0;
       q.tag[i] = u.tag ?? 0;
       q.cnt[i] = u.n ?? 0;
+      q.caged[i] = u.cage === undefined ? 0 : u.cage + 1;
     }
     q.grid = s.grid.slice();
     q.left = s.left;
@@ -74,6 +87,9 @@ class Lean {
     q.auto = this.auto;
     q.tag = this.tag;
     q.cnt = this.cnt.slice();
+    q.caged = this.caged.slice();
+    q.cageN = this.cageN.slice();
+    q.cageCells = this.cageCells;
     q.grid = this.grid.slice();
     q.left = this.left;
     return q;
@@ -111,6 +127,7 @@ class Lean {
     const w = this.w;
     const x0 = this.ux[i];
     const y0 = this.uy[i];
+    if (this.caged[i]) return false;
     if (x0 === 0) return true;
     const goal = y0 * w;
     if (this.grid[goal] !== 0) return false;
@@ -135,9 +152,9 @@ class Lean {
     return false;
   }
 
-  /** 锁着、拴着：点不动 */
+  /** 锁着、拴着、关着：点不动 */
   held(i: number): boolean {
-    return this.cnt[i] > 0 && (this.tag[i] === TAG.LOCK || this.tag[i] === TAG.ROPE);
+    return this.caged[i] > 0 || (this.cnt[i] > 0 && (this.tag[i] === TAG.LOCK || this.tag[i] === TAG.ROPE));
   }
 
   /** 能点它让它走（不是小牛、没锁着拴着） */
@@ -160,6 +177,11 @@ class Lean {
     for (let j = 0; j < this.n; j++) {
       if (this.ux[j] < 0 || this.cnt[j] <= 0) continue;
       if (this.tag[j] === TAG.LOCK || (scissors && this.tag[j] === TAG.ROPE)) this.cnt[j]--;
+    }
+    for (let k = 0; k < this.cageN.length; k++) {
+      if (this.cageN[k] <= 0 || --this.cageN[k] > 0) continue;
+      for (const c of this.cageCells[k]) this.grid[c] = 0;
+      for (let j = 0; j < this.n; j++) if (this.caged[j] === k + 1) this.caged[j] = 0;
     }
   }
 

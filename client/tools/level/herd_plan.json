@@ -51,6 +51,26 @@
     {"id": 47, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 93, "mix": [1,0,0,0], "skins": [1,1,1], "open": 13, "bumps": 12},
     {"id": 48, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 95, "mix": [1,0,0,0], "fixed": [0,0,3,0], "tags": {"rope": [3], "scissors": 3}, "skins": [1], "open": 13, "bumps": 12},
     {"id": 49, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 75, "mix": [1,0,0,0], "tags": {"rope": [3,3], "scissors": 3}, "skins": [3,1], "open": 11, "bumps": 13},
-    {"id": 50, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 91, "mix": [1,0,0,0], "fixed": [0,0,9,0], "tags": {"rope": [3], "scissors": 3}, "skins": [2,1], "open": 13, "bumps": 14}
+    {"id": 50, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 91, "mix": [1,0,0,0], "fixed": [0,0,9,0], "tags": {"rope": [3], "scissors": 3}, "skins": [2,1], "open": 13, "bumps": 14},
+    {"id": 51, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 94, "mix": [1,0,0,0], "cages": [{"n": 50}], "skins": [1], "open": 13, "bumps": 9},
+    {"id": 52, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 100, "mix": [1,0,0,0], "fixed": [0,0,2,0], "cages": [{"n": 25},{"n": 40, "look": 1}], "skins": [2,1], "open": 12, "bumps": 11},
+    {"id": 53, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 97, "mix": [1,0,0,0], "cages": [{"n": 70, "look": 1}], "skins": [3,0,1], "open": 13, "bumps": 10},
+    {"id": 54, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 88, "mix": [1,0,0,0], "fixed": [0,0,1,0], "tags": {"lock": [40]}, "skins": [1,1], "open": 12, "bumps": 13},
+    {"id": 55, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 92, "mix": [1,0,0,0], "cages": [{"n": 33},{"n": 51}], "skins": [2,1], "open": 12, "bumps": 11},
+    {"id": 56, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 93, "mix": [1,0,0,0], "cages": [{"n": 33, "look": 1},{"n": 52}], "skins": [1,0,1], "open": 12, "bumps": 12},
+    {"id": 57, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 97, "mix": [1,0,0,0], "fixed": [0,0,3,0], "cages": [{"n": 47}], "skins": [3,1], "open": 13, "bumps": 11},
+    {"id": 58, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 91, "mix": [1,0,0,0], "cages": [{"n": 40},{"n": 30, "look": 1}], "skins": [1], "open": 12, "bumps": 12},
+    {"id": 59, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 86, "mix": [1,0,0,0], "tags": {"lock": [60,36,29,27]}, "cages": [{"n": 50}], "skins": [2,1,1], "open": 11, "bumps": 13},
+    {"id": 60, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 96, "mix": [1,0,0,0], "skins": [3,1], "open": 13, "bumps": 11},
+    {"id": 61, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 94, "mix": [1,0,0,0], "cages": [{"n": 49}], "skins": [1,1], "open": 13, "bumps": 11},
+    {"id": 62, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 95, "mix": [1,0,0,0], "cages": [{"n": 59}], "skins": [2,0,1], "open": 12, "bumps": 12},
+    {"id": 63, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 97, "mix": [1,0,0,0], "fixed": [0,2,0,0], "cages": [{"n": 35}], "skins": [1], "open": 13, "bumps": 13},
+    {"id": 64, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 91, "mix": [1,0,0,0], "fixed": [0,0,6,0], "cages": [{"n": 69, "look": 1}], "skins": [3,1], "open": 12, "bumps": 12},
+    {"id": 65, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 79, "mix": [1,0,0,0], "fixed": [0,0,9,0], "tags": {"lock": [40,40]}, "skins": [1,1], "open": 11, "bumps": 12},
+    {"id": 66, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 107, "mix": [1,0,0,0], "fixed": [0,20,0,0], "tags": {"lock": [96]}, "skins": [2,1], "open": 14, "bumps": 11},
+    {"id": 67, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 93, "mix": [1,0,0,0], "cages": [{"n": 57}], "skins": [1,0,1], "open": 12, "bumps": 13},
+    {"id": 68, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 94, "mix": [1,0,0,0], "fixed": [0,0,9,0], "cages": [{"n": 30}], "skins": [2,1], "open": 13, "bumps": 11},
+    {"id": 69, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 97, "mix": [1,0,0,0], "tags": {"lock": [45,50,70]}, "skins": [3,1], "open": 12, "bumps": 13},
+    {"id": 70, "w": 12, "h": 19, "padX": 0, "padY": 0, "spread": 12, "count": 91, "mix": [1,0,0,0], "fixed": [0,0,3,0], "skins": [1,1,1], "open": 13, "bumps": 12}
   ]
 }

@@ -33,7 +33,7 @@ import {
 } from 'cc';
 import { Dir, DX, DY, GameEvent, GameState, HerdLevel, TAG } from '../../core/herd/rules';
 import { sfx } from '../../services/audio';
-import { Gear, GearKit, flyScissors } from './gear3d';
+import { Gear, GearKit, Pen, flyScissors } from './gear3d';
 import { Rng } from '../../core/rng/rng';
 
 /** 环道宽（格） */
@@ -623,6 +623,7 @@ export class World3D {
       }
       return v;
     });
+    this.pens = (this.lv.cages ?? []).map((c) => new Pen(this.gearKit(), this.units, c));
     this.collectSway(this.root);
     // 开局：牛蹦出来的时候棚门打开
     if (intro) this.openDoors(0.35);
@@ -1062,6 +1063,9 @@ export class World3D {
         this.nudge(e.unit);
       } else if (e.type === 'count') {
         this.count(e.unit, e.n, e.by ?? -1);
+      } else if (e.type === 'cage') {
+        this.pens[e.cage]?.set(e.n);
+        if (e.n === 0) sfx('unlock');
       } else if (e.type === 'remove') {
         end = Math.max(end, this.abduct(e.unit));
       } else if (e.type === 'flip') {
@@ -1080,6 +1084,8 @@ export class World3D {
   // ---------------------------------------------------------------- 特殊的牛（gear3d.ts）
 
   private kit: GearKit | null = null;
+  /** 笼子（第 51 关起） */
+  private pens: Pen[] = [];
   private gearKit(): GearKit {
     this.kit ??= {
       part,
@@ -1137,6 +1143,7 @@ export class World3D {
     // 锁面一直正对相机
     const camRot = this.cam.node.worldRotation;
     for (const v of this.views) if (v.gear && !v.gone) v.gear.face(camRot);
+    for (const p of this.pens) p.face(camRot);
     // 风一阵一阵的；树梢往右（顺风）歪得多、往回歪得少，再带一点前后晃
     const gust = 0.6 + 0.4 * Math.sin(t * 0.43) * Math.sin(t * 0.17 + 1.3);
     const q = new Quat();
@@ -1885,6 +1892,12 @@ export class World3D {
     if (!v || v.gone) return null;
     const p = v.node.worldPosition;
     return this.toUi(new Vec3(p.x, 0.5, p.z), parent);
+  }
+
+  /** 第 k 个笼子在界面上的位置（新面孔引导指这里） */
+  cageUi(k: number, parent: Node): Vec3 | null {
+    const p = this.pens[k];
+    return p ? this.toUi(p.centre(), parent) : null;
   }
 
   /** 场地中心在界面上的位置（双指引导放这里） */

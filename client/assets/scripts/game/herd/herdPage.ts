@@ -308,15 +308,16 @@ export class HerdPage extends Page {
     } else if (this.lv.w >= 10 && !App.save.data.seenTips.herd_pinch) {
       fx.delay(this.stage!, hard ? 1.6 : 0.6, () => this.pinchGuide());
     } else {
-      const fresh = newcomer(this.s.units, App.save.data.seenTips);
+      const fresh = newcomer(this.s.units, App.save.data.seenTips, this.s.cages);
       if (fresh) fx.delay(this.stage!, hard ? 1.6 : 0.6, () => this.introduce(fresh));
     }
   }
 
   /** 这一关有没见过的体型、特殊的牛：手指着一只说一句，几秒后收（点一下也收），记进存档不再出 */
   private introduce(f: Newcomer): void {
-    if (!this.world || this.busy || this.ended || !this.s.units[f.unit]) return;
-    const p = this.world.unitUi(f.unit, this.stage!);
+    if (!this.world || this.busy || this.ended) return;
+    if (f.cage === undefined && !this.s.units[f.unit]) return;
+    const p = f.cage !== undefined ? this.world.cageUi(f.cage, this.stage!) : this.world.unitUi(f.unit, this.stage!);
     if (!p) return;
     this.clearGuide();
     const n = this.hand(p.x, p.y, tr(f.text));
@@ -449,7 +450,8 @@ export class HerdPage extends Page {
     if (ev.length === 0) return;
     const first = ev[0];
     if (first.type === 'refuse') {
-      ui.toast(first.why === 'lock' ? tr('HERD_LOCKED', first.n ?? 0) : first.why === 'rope' ? tr('HERD_ROPED') : tr('HERD_CALF'));
+      const why = first.why;
+      ui.toast(why === 'lock' ? tr('HERD_LOCKED', first.n ?? 0) : why === 'cage' ? tr('HERD_CAGED', first.n ?? 0) : why === 'rope' ? tr('HERD_ROPED') : tr('HERD_CALF'));
       sfx('moo', 0, 0.6);
     } else {
       sfx('hoof');

@@ -23,9 +23,10 @@ export const CALF = 1;
  */
 export const TAG = { NONE: 0, LOCK: 1, ROPE: 2, SCISSORS: 3 } as const;
 
-/** 为什么点不动：锁着、拴着（能动返回 null） */
-export type Held = 'lock' | 'rope';
+/** 为什么点不动：锁着、拴着、关在笼子里（能动返回 null） */
+export type Held = 'lock' | 'rope' | 'cage';
 export function held(u: Unit): Held | null {
+  if (u.cage !== undefined) return 'cage';
   if (!u.n || u.n <= 0) return null;
   if (u.tag === TAG.LOCK) return 'lock';
   if (u.tag === TAG.ROPE) return 'rope';
@@ -48,6 +49,26 @@ export interface Unit {
   tag?: number;
   /** 特殊的牛的数（见 TAG） */
   n?: number;
+  /** 关在第几个笼子里（GameState.from 按位置算，笼子开了就去掉；关卡文件里不写） */
+  cage?: number;
+}
+
+/**
+ * 笼子（第 51 关起，参考游戏的笼区）：圈住一块地（左上角 x、y，宽 w、高 h，格），整只在里面的动物关着、点不动，
+ * 外面的走不进去（撞在围栏上停下）。n 是还要放走几只动物才开，到 0 围栏消失、里面的自由了；look 只管长相
+ */
+export interface Cage {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  n: number;
+  look: number;
+}
+
+/** 整只在笼子里 */
+export function inside(c: Cage, u: { x: number; y: number; w: number; h: number }): boolean {
+  return u.x >= c.x && u.y >= c.y && u.x + u.w <= c.x + c.w && u.y + u.h <= c.y + c.h;
 }
 
 export interface HerdLevel {
@@ -55,6 +76,8 @@ export interface HerdLevel {
   w: number;
   h: number;
   units: Unit[];
+  /** 笼子（没有不写） */
+  cages?: Cage[];
   /** 参考解：按这个顺序点动物的下标一定能清空（里面可以有碰撞） */
   solution: number[];
 }
@@ -73,7 +96,9 @@ export type GameEvent =
   | { type: 'refuse'; unit: number; why: 'calf' | Held; n?: number }
   /** 锁上的数、绳子的圈数变了（到 0 就是开锁 / 绳子剪完了） */
   | { type: 'count'; unit: number; n: number; by?: number }
-  /** 往前走 steps 格（可以是 0）后撞上 hit */
+  /** 笼子上的数变了，到 0 笼子打开 */
+  | { type: 'cage'; cage: number; n: number }
+  /** 往前走 steps 格（可以是 0）后撞上 hit（hit 不小于动物只数时撞的是笼子：第 hit - 只数 个） */
   | { type: 'bump'; unit: number; steps: number; hit: number }
   | { type: 'remove'; unit: number }
   | { type: 'flip'; units: number[] }
@@ -91,8 +116,9 @@ export class GameState {
   h = 0;
   /** 离场的记成 null，下标不变 */
   units: (Unit | null)[] = [];
-  /** 每格站着谁：下标 + 1，空格是 0 */
+  /** 每格站着谁：下标 + 1，空格是 0；关着的笼子里的空格记成 只数 + 1 + 笼子下标（谁也进不去） */
   grid = new Int16Array(0);
+  cages: Cage[] = [];
   left = 0;
   status = Status.PLAYING;
   /** 这一局撞了几次、放走几只 */
@@ -107,6 +133,12 @@ export class GameState {
     s.grid = new Int16Array(lv.w * lv.h);
     s.left = lv.units.length;
     for (let i = 0; i < s.units.length; i++) s.paint(i, i + 1);
+    s.cages = (lv.cages ?? []).map((c) => ({ ...c }));
+    s.cages.forEach((c, k) => {
+      if (c.n <= 0) return;
+      for (const u of s.units) if (u && inside(c, u)) u.cage = k;
+      for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < c.x + c.w; x++) if (s.grid[y * s.w + x] === 0) s.grid[y * s.w + x] = s.units.length + 1 + k;
+    });
     refresh(s);
     return s;
   }
@@ -117,6 +149,7 @@ export class GameState {
     s.h = this.h;
     s.units = this.units.map((u) => (u ? { ...u } : null));
     s.grid = this.grid.slice();
+    s.cages = this.cages.map((c) => ({ ...c }));
     s.left = this.left;
     s.status = this.status;
     s.bumps = this.bumps;
@@ -163,6 +196,7 @@ export function reach(s: GameState, i: number): { steps: number; out: boolean; h
  */
 export function calfPath(s: GameState, i: number): number[] | null {
   const u = s.units[i]!;
+  if (u.cage !== undefined) return null;
   if (u.x === 0) return [];
   const goal = u.y * s.w;
   if (s.grid[goal] !== 0) return null;
@@ -230,6 +264,16 @@ function take(s: GameState, i: number): GameEvent[] {
       ev.push({ type: 'count', unit: j, n: u.n, by: i });
     }
   }
+  // 笼子：放走一只减 1，到 0 打开
+  s.cages.forEach((c, k) => {
+    if (c.n <= 0) return;
+    c.n--;
+    ev.push({ type: 'cage', cage: k, n: c.n });
+    if (c.n > 0) return;
+    const mark = s.units.length + 1 + k;
+    for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < c.x + c.w; x++) if (s.grid[y * s.w + x] === mark) s.grid[y * s.w + x] = 0;
+    for (const u of s.units) if (u && u.cage === k) delete u.cage;
+  });
   return ev;
 }
 
@@ -265,7 +309,7 @@ export function tap(s: GameState, i: number): GameEvent[] {
     return [{ type: 'exit', unit: i, steps: 0, auto: true, path }, ...counts, ...settle(s)];
   }
   const why = held(u);
-  if (why) return [{ type: 'refuse', unit: i, why, n: u.n }];
+  if (why) return [{ type: 'refuse', unit: i, why, n: why === 'cage' ? s.cages[u.cage!].n : u.n }];
   const r = reach(s, i);
   if (r.out) {
     const counts = take(s, i);
