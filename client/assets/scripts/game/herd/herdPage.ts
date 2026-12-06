@@ -6,6 +6,7 @@ import { Color, Node, Vec3, tween } from 'cc';
 import { comboCoins, comboNext } from '../../core/herd/combo';
 import { HerdConfig, levelFile, milestoneProgress } from '../../core/herd/config';
 import { decode, LevelFile } from '../../core/herd/level';
+import { newcomer, Newcomer } from '../../core/herd/intro';
 import { exitable, GameEvent, GameState, HerdLevel, Status, tap, useFlip, useRemove, useShuffle } from '../../core/herd/rules';
 import { hint } from '../../core/herd/solver';
 import * as Meta from '../../core/meta/meta';
@@ -306,7 +307,25 @@ export class HerdPage extends Page {
       this.pointNext();
     } else if (this.lv.w >= 10 && !App.save.data.seenTips.herd_pinch) {
       fx.delay(this.stage!, hard ? 1.6 : 0.6, () => this.pinchGuide());
+    } else {
+      const fresh = newcomer(this.s.units, App.save.data.seenTips);
+      if (fresh) fx.delay(this.stage!, hard ? 1.6 : 0.6, () => this.introduce(fresh));
     }
+  }
+
+  /** 这一关有没见过的体型、特殊的牛：手指着一只说一句，几秒后收（点一下也收），记进存档不再出 */
+  private introduce(f: Newcomer): void {
+    if (!this.world || this.busy || this.ended || !this.s.units[f.unit]) return;
+    const p = this.world.unitUi(f.unit, this.stage!);
+    if (!p) return;
+    this.clearGuide();
+    const n = this.hand(p.x, p.y, tr(f.text));
+    this.guide = n;
+    App.save.data.seenTips[f.key] = true;
+    App.save.write();
+    fx.delay(n, 4, () => {
+      if (this.guide === n) this.clearGuide();
+    });
   }
 
   private refreshProps(): void {
@@ -428,8 +447,9 @@ export class HerdPage extends Page {
     }
     const ev = tap(this.s, i);
     if (ev.length === 0) return;
-    if (ev[0].type === 'refuse') {
-      ui.toast(tr('HERD_CALF'));
+    const first = ev[0];
+    if (first.type === 'refuse') {
+      ui.toast(first.why === 'lock' ? tr('HERD_LOCKED', first.n ?? 0) : first.why === 'rope' ? tr('HERD_ROPED') : tr('HERD_CALF'));
       sfx('moo', 0, 0.6);
     } else {
       sfx('hoof');

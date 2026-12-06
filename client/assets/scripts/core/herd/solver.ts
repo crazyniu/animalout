@@ -1,6 +1,6 @@
 // 求解器：能直接走出去的先全放走；一只都出不去时，往后搜几步「撞一下换位置」，直到又有能出去的。
 // 关卡生成用它保证「不用道具能清空」，提示也用它。搜不到不等于无解（只搜有限几步）。
-import { CALF, DX, DY, GameState } from './rules';
+import { CALF, DX, DY, GameState, TAG } from './rules';
 
 export interface SolveOptions {
   /** 卡住时最多连撞几次去找出路 */
@@ -23,6 +23,9 @@ class Lean {
   ud = new Int8Array(0);
   /** 小牛：点不动，有出路时自己走 */
   auto = new Uint8Array(0);
+  /** 特殊的牛（TAG）和它的数：锁上的数、绳子圈数大于 0 时点不动、走不掉 */
+  tag = new Int8Array(0);
+  cnt = new Int16Array(0);
   /** 离场的 x 记成 -1 */
   grid = new Int16Array(0);
   left = 0;
@@ -38,6 +41,8 @@ class Lean {
     q.uh = new Int8Array(q.n);
     q.ud = new Int8Array(q.n);
     q.auto = new Uint8Array(q.n);
+    q.tag = new Int8Array(q.n);
+    q.cnt = new Int16Array(q.n);
     for (let i = 0; i < q.n; i++) {
       const u = s.units[i];
       if (!u) continue;
@@ -47,6 +52,8 @@ class Lean {
       q.uh[i] = u.h;
       q.ud[i] = u.dir;
       q.auto[i] = u.kind === CALF ? 1 : 0;
+      q.tag[i] = u.tag ?? 0;
+      q.cnt[i] = u.n ?? 0;
     }
     q.grid = s.grid.slice();
     q.left = s.left;
@@ -65,6 +72,8 @@ class Lean {
     q.uh = this.uh;
     q.ud = this.ud;
     q.auto = this.auto;
+    q.tag = this.tag;
+    q.cnt = this.cnt.slice();
     q.grid = this.grid.slice();
     q.left = this.left;
     return q;
@@ -126,15 +135,32 @@ class Lean {
     return false;
   }
 
-  /** 这只现在走得掉吗 */
-  free(i: number): boolean {
-    return this.auto[i] ? this.canLeave(i) : this.reach(i) === -1;
+  /** 锁着、拴着：点不动 */
+  held(i: number): boolean {
+    return this.cnt[i] > 0 && (this.tag[i] === TAG.LOCK || this.tag[i] === TAG.ROPE);
   }
 
+  /** 能点它让它走（不是小牛、没锁着拴着） */
+  tappable(i: number): boolean {
+    return this.ux[i] >= 0 && !this.auto[i] && !this.held(i);
+  }
+
+  /** 这只现在走得掉吗 */
+  free(i: number): boolean {
+    if (this.auto[i]) return this.canLeave(i);
+    return !this.held(i) && this.reach(i) === -1;
+  }
+
+  /** 离场：锁上的数减 1，背剪刀的给拴着的剪一圈（规则见 rules.ts 的 take） */
   remove(i: number): void {
     this.paint(i, 0);
     this.ux[i] = -1;
     this.left--;
+    const scissors = this.tag[i] === TAG.SCISSORS;
+    for (let j = 0; j < this.n; j++) {
+      if (this.ux[j] < 0 || this.cnt[j] <= 0) continue;
+      if (this.tag[j] === TAG.LOCK || (scissors && this.tag[j] === TAG.ROPE)) this.cnt[j]--;
+    }
   }
 
   move(i: number, steps: number): void {
@@ -179,7 +205,7 @@ function unstick(q: Lean, opt: SolveOptions): { taps: number[]; state: Lean } | 
     const cur = nodes[head];
     if (cur.depth >= opt.depth) continue;
     for (let i = 0; i < q.n; i++) {
-      if (cur.state.ux[i] < 0 || cur.state.auto[i]) continue;
+      if (!cur.state.tappable(i)) continue;
       const r = cur.state.reach(i);
       if (r <= 0) continue;
       const next = cur.state.fork();
@@ -232,7 +258,7 @@ export function solve(s: GameState, opt: SolveOptions = SOLVE_DEFAULT): Solution
 /** 提示：下一步该点谁。能出去的先点；都出不去就给一步有用的碰撞；没招返回 -1 */
 export function hint(s: GameState, opt: SolveOptions = SOLVE_DEFAULT): number {
   const q = Lean.from(s);
-  for (let i = 0; i < q.n; i++) if (q.ux[i] >= 0 && !q.auto[i] && q.reach(i) === -1) return i;
+  for (let i = 0; i < q.n; i++) if (q.tappable(i) && q.reach(i) === -1) return i;
   const way = unstick(q, opt);
   return way ? way.taps[0] : -1;
 }

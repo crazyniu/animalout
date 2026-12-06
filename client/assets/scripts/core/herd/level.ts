@@ -1,7 +1,7 @@
 // 关卡生成：按规模随机摆满，再用求解器验一遍「不用道具能清空」，清不完就改掉卡住的那几只再验。
 // 生成是离线做的（tools/level/gen.ts），结果写成关卡文件，带参考解；游戏里只读文件。
 import { Rng } from '../rng/rng';
-import { CALF, Dir, exitable, footprint, GameState, HerdLevel, Unit } from './rules';
+import { CALF, Dir, exitable, footprint, GameState, HerdLevel, TAG, Unit } from './rules';
 import { solve, SolveOptions, SOLVE_DEFAULT } from './solver';
 
 export interface GenParams {
@@ -20,6 +20,11 @@ export interface GenParams {
    * 先摆这些（大的先摆，占地大的后摆容易放不下），剩下的只数再按 mix 抽
    */
   fixed?: readonly number[];
+  /**
+   * 特殊的牛（都挑普通牛来挂）：lock 每把锁上的数（几把锁就几个数），rope 每头拴着的牛几圈绳子，scissors 几头背剪刀。
+   * 绳子最多的那头的圈数不能比剪刀多（剪不完就解不开）
+   */
+  tags?: { lock?: readonly number[]; rope?: readonly number[]; scissors?: number };
   /** 各花色的比重 */
   skins: readonly number[];
   /**
@@ -194,6 +199,15 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
   for (let t = 0; t < p.count * 30 && lay.units.length < p.count; t++) scatter();
   fill();
   if (lay.units.length < p.count) return null;
+  // 特殊的牛：随机挑普通牛挂上
+  const tags: [number, number][] = [];
+  for (const n of p.tags?.lock ?? []) tags.push([TAG.LOCK, n]);
+  for (const n of p.tags?.rope ?? []) tags.push([TAG.ROPE, n]);
+  for (let k = 0; k < (p.tags?.scissors ?? 0); k++) tags.push([TAG.SCISSORS, 0]);
+  const plain = lay.units.filter((u) => u.kind === 0);
+  if (plain.length < tags.length) return null;
+  rng.shuffle(plain);
+  tags.forEach(([tag, n], k) => Object.assign(plain[k], { tag, n }));
 
   // 清不完：卡住的里面挑一只掉头（掉不了就挪走重摆），再验
   for (let round = 0; round < 80; round++) {
@@ -211,10 +225,11 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
     }
     const i = rng.pick(fix);
     if (rng.randf() < 0.7 && lay.flip(i)) continue;
-    // 挪走重摆：定死只数的体型原样摆回一只，只数不变
-    const kind = lay.units[i].kind;
+    // 挪走重摆：定死只数的体型、特殊的牛原样摆回一只，只数不变
+    const { kind, tag, n } = lay.units[i];
     lay.removeAt(i);
-    if ((fixed[kind] ?? 0) > 0 && !place(kind)) return null;
+    if (((fixed[kind] ?? 0) > 0 || tag) && !place(kind)) return null;
+    if (tag) Object.assign(lay.units[lay.units.length - 1], { tag, n });
     for (let t = 0; t < 200 && lay.units.length < p.count; t++) scatter();
     if (lay.units.length < p.count) fill();
     if (lay.units.length < p.count) return null;
@@ -228,7 +243,7 @@ export function measure(lv: HerdLevel, opt: SolveOptions = SOLVE_DEFAULT): Measu
   return { open: exitable(s).filter((i) => lv.units[i].kind !== CALF).length, bumps: solve(s, opt).bumps, locked: solve(s, { depth: 0, cap: 1 }).left };
 }
 
-/** 关卡文件里的写法：每只一行 [x, y, 朝向, 体型, 花色]，占地由体型和朝向算 */
+/** 关卡文件里的写法：每只一行 [x, y, 朝向, 体型, 花色]，特殊的牛后面再跟 [TAG, 数]；占地由体型和朝向算 */
 export interface LevelFile {
   id: number;
   w: number;
@@ -238,10 +253,15 @@ export interface LevelFile {
 }
 
 export function encode(lv: HerdLevel): LevelFile {
-  return { id: lv.id, w: lv.w, h: lv.h, units: lv.units.map((u) => [u.x, u.y, u.dir, u.kind, u.skin]), solution: lv.solution };
+  const row = (u: Unit): number[] => (u.tag ? [u.x, u.y, u.dir, u.kind, u.skin, u.tag, u.n ?? 0] : [u.x, u.y, u.dir, u.kind, u.skin]);
+  return { id: lv.id, w: lv.w, h: lv.h, units: lv.units.map(row), solution: lv.solution };
 }
 
 export function decode(f: LevelFile): HerdLevel {
-  const units = f.units.map(([x, y, dir, kind, skin]) => ({ x, y, ...footprint(kind, dir as Dir), dir: dir as Dir, kind, skin }));
+  const units = f.units.map(([x, y, dir, kind, skin, tag, n]): Unit => {
+    const u: Unit = { x, y, ...footprint(kind, dir as Dir), dir: dir as Dir, kind, skin };
+    if (tag) Object.assign(u, { tag, n });
+    return u;
+  });
   return { id: f.id, w: f.w, h: f.h, units, solution: f.solution };
 }

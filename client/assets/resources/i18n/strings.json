@@ -270,7 +270,13 @@
   "HERD_NEXT": "下一关",
   "HERD_PLAY": "开始",
   "HERD_SOON": "敬请期待",
-  "HERD_SETTINGS": "设置"
+  "HERD_SETTINGS": "设置",
+  "HERD_LOCKED": "再放走 %d 只就开锁",
+  "HERD_ROPED": "先放走背剪刀的牛",
+  "HERD_NEW_HORSE": "马身子长，前面要空出更多地方",
+  "HERD_NEW_BULL": "大公牛占两条道，两条都空了才出得去",
+  "HERD_NEW_LOCK": "锁上的数字：再放走这么多只就开锁",
+  "HERD_NEW_ROPE": "背剪刀的牛走一头，绳子就断一圈"
  },
  "en": {
   "ADS_LEFT": "%d left",
@@ -543,7 +549,13 @@
   "HERD_NEXT": "NEXT",
   "HERD_PLAY": "PLAY",
   "HERD_SOON": "Coming soon",
-  "HERD_SETTINGS": "SETTINGS"
+  "HERD_SETTINGS": "SETTINGS",
+  "HERD_LOCKED": "Free %d more to unlock",
+  "HERD_ROPED": "Free the cows with scissors first",
+  "HERD_NEW_HORSE": "Horses are long – they need more room",
+  "HERD_NEW_BULL": "Big bulls need two clear lanes",
+  "HERD_NEW_LOCK": "Free this many cows to open the lock",
+  "HERD_NEW_ROPE": "Each scissors cow that leaves cuts a rope"
  },
  "zh_TW": {
   "ADS_LEFT": "剩 %d 次",
@@ -816,7 +828,13 @@
   "HERD_NEXT": "下一關",
   "HERD_PLAY": "開始",
   "HERD_SOON": "即將推出",
-  "HERD_SETTINGS": "設定"
+  "HERD_SETTINGS": "設定",
+  "HERD_LOCKED": "再放走 %d 隻就開鎖",
+  "HERD_ROPED": "先放走背剪刀的牛",
+  "HERD_NEW_HORSE": "馬身子長，前面要空出更多地方",
+  "HERD_NEW_BULL": "大公牛佔兩條道，兩條都空了才出得去",
+  "HERD_NEW_LOCK": "鎖上的數字：再放走這麼多隻就開鎖",
+  "HERD_NEW_ROPE": "背剪刀的牛走一頭，繩子就斷一圈"
  },
  "ja": {
   "ADS_LEFT": "残り %d 回",
@@ -1089,7 +1107,13 @@
   "HERD_NEXT": "次へ",
   "HERD_PLAY": "スタート",
   "HERD_SOON": "近日公開",
-  "HERD_SETTINGS": "設定"
+  "HERD_SETTINGS": "設定",
+  "HERD_LOCKED": "あと %d 頭出すと開くよ",
+  "HERD_ROPED": "先にハサミの牛を出そう",
+  "HERD_NEW_HORSE": "馬は長いから広い道がいるよ",
+  "HERD_NEW_BULL": "大きな牛は2列とも空けてね",
+  "HERD_NEW_LOCK": "数字の分だけ出すとカギが開くよ",
+  "HERD_NEW_ROPE": "ハサミの牛が出るたびロープが切れるよ"
  },
  "ko": {
   "ADS_LEFT": "%d회 남음",
@@ -1362,7 +1386,13 @@
   "HERD_NEXT": "다음",
   "HERD_PLAY": "시작",
   "HERD_SOON": "곧 공개",
-  "HERD_SETTINGS": "설정"
+  "HERD_SETTINGS": "설정",
+  "HERD_LOCKED": "%d마리 더 내보내면 열려요",
+  "HERD_ROPED": "가위 멘 소부터 내보내요",
+  "HERD_NEW_HORSE": "말은 길어서 길이 더 필요해요",
+  "HERD_NEW_BULL": "큰 황소는 두 줄이 다 비어야 나가요",
+  "HERD_NEW_LOCK": "숫자만큼 내보내면 자물쇠가 열려요",
+  "HERD_NEW_ROPE": "가위 소가 나갈 때마다 밧줄이 끊겨요"
  },
  "de": {
   "ADS_LEFT": "Noch %d",
@@ -1635,7 +1665,13 @@
   "HERD_NEXT": "Weiter",
   "HERD_PLAY": "Spielen",
   "HERD_SOON": "Demnächst",
-  "HERD_SETTINGS": "Optionen"
+  "HERD_SETTINGS": "Optionen",
+  "HERD_LOCKED": "Noch %d befreien zum Öffnen",
+  "HERD_ROPED": "Erst die Kühe mit Schere befreien",
+  "HERD_NEW_HORSE": "Pferde sind lang – sie brauchen mehr Platz",
+  "HERD_NEW_BULL": "Der Bulle braucht zwei freie Spuren",
+  "HERD_NEW_LOCK": "Befreie so viele Kühe, um es zu öffnen",
+  "HERD_NEW_ROPE": "Jede Scheren-Kuh, die geht, kappt ein Seil"
  },
  "fr": {
   "ADS_LEFT": "Reste %d",
@@ -1908,7 +1944,13 @@
   "HERD_NEXT": "Suivant",
   "HERD_PLAY": "Jouer",
   "HERD_SOON": "Bientôt disponible",
-  "HERD_SETTINGS": "Réglages"
+  "HERD_SETTINGS": "Réglages",
+  "HERD_LOCKED": "Libère-en encore %d pour ouvrir",
+  "HERD_ROPED": "Libère d’abord les vaches aux ciseaux",
+  "HERD_NEW_HORSE": "Les chevaux sont longs : il leur faut de la place",
+  "HERD_NEW_BULL": "Le taureau a besoin de deux voies libres",
+  "HERD_NEW_LOCK": "Libère ce nombre de vaches pour ouvrir",
+  "HERD_NEW_ROPE": "Chaque vache aux ciseaux qui part coupe une corde"
  },
  "es": {
   "ADS_LEFT": "Quedan %d",
@@ -2181,7 +2223,13 @@
   "HERD_NEXT": "Siguiente",
   "HERD_PLAY": "Jugar",
   "HERD_SOON": "Próximamente",
-  "HERD_SETTINGS": "Ajustes"
+  "HERD_SETTINGS": "Ajustes",
+  "HERD_LOCKED": "Libera %d más para abrir",
+  "HERD_ROPED": "Primero libera las vacas con tijeras",
+  "HERD_NEW_HORSE": "Los caballos son largos: necesitan más espacio",
+  "HERD_NEW_BULL": "El toro necesita dos carriles libres",
+  "HERD_NEW_LOCK": "Libera tantas vacas para abrir el candado",
+  "HERD_NEW_ROPE": "Cada vaca con tijeras que sale corta una cuerda"
  },
  "pt": {
   "ADS_LEFT": "Restam %d",
@@ -2454,7 +2502,13 @@
   "HERD_NEXT": "Avançar",
   "HERD_PLAY": "Jogar",
   "HERD_SOON": "Em breve",
-  "HERD_SETTINGS": "Ajustes"
+  "HERD_SETTINGS": "Ajustes",
+  "HERD_LOCKED": "Solte mais %d para abrir",
+  "HERD_ROPED": "Primeiro solte as vacas com tesoura",
+  "HERD_NEW_HORSE": "Cavalos são longos: precisam de mais espaço",
+  "HERD_NEW_BULL": "O touro precisa de duas faixas livres",
+  "HERD_NEW_LOCK": "Solte essa quantidade para abrir",
+  "HERD_NEW_ROPE": "Cada vaca com tesoura que sai corta uma corda"
  },
  "it": {
   "ADS_LEFT": "Ne restano %d",
@@ -2727,7 +2781,13 @@
   "HERD_NEXT": "Avanti",
   "HERD_PLAY": "Gioca",
   "HERD_SOON": "In arrivo",
-  "HERD_SETTINGS": "Impostazioni"
+  "HERD_SETTINGS": "Impostazioni",
+  "HERD_LOCKED": "Liberane altri %d per aprire",
+  "HERD_ROPED": "Prima libera le mucche con le forbici",
+  "HERD_NEW_HORSE": "I cavalli sono lunghi: serve più spazio",
+  "HERD_NEW_BULL": "Il toro ha bisogno di due corsie libere",
+  "HERD_NEW_LOCK": "Libera tante mucche per aprire",
+  "HERD_NEW_ROPE": "Ogni mucca con forbici che esce taglia una corda"
  },
  "ru": {
   "ADS_LEFT": "Осталось %d",
@@ -3000,7 +3060,13 @@
   "HERD_NEXT": "Дальше",
   "HERD_PLAY": "Играть",
   "HERD_SOON": "Скоро",
-  "HERD_SETTINGS": "Настройки"
+  "HERD_SETTINGS": "Настройки",
+  "HERD_LOCKED": "Выпусти ещё %d, чтобы открыть",
+  "HERD_ROPED": "Сначала выпусти коров с ножницами",
+  "HERD_NEW_HORSE": "Лошадь длинная – ей нужно больше места",
+  "HERD_NEW_BULL": "Быку нужны две свободные полосы",
+  "HERD_NEW_LOCK": "Выпусти столько коров, чтобы открыть",
+  "HERD_NEW_ROPE": "Каждая корова с ножницами режет верёвку"
  },
  "tr": {
   "ADS_LEFT": "%d hak kaldı",
@@ -3273,7 +3339,13 @@
   "HERD_NEXT": "İleri",
   "HERD_PLAY": "Oyna",
   "HERD_SOON": "Çok yakında",
-  "HERD_SETTINGS": "Ayarlar"
+  "HERD_SETTINGS": "Ayarlar",
+  "HERD_LOCKED": "Açmak için %d tane daha çıkar",
+  "HERD_ROPED": "Önce makaslı inekleri çıkar",
+  "HERD_NEW_HORSE": "Atlar uzun, daha çok yer ister",
+  "HERD_NEW_BULL": "Boğanın iki şeridi de boş olmalı",
+  "HERD_NEW_LOCK": "Kilidi açmak için bu kadar inek çıkar",
+  "HERD_NEW_ROPE": "Makaslı her inek çıkınca bir ip kesilir"
  },
  "id": {
   "ADS_LEFT": "Sisa %d",
@@ -3546,7 +3618,13 @@
   "HERD_NEXT": "Lanjut",
   "HERD_PLAY": "Main",
   "HERD_SOON": "Segera hadir",
-  "HERD_SETTINGS": "Pengaturan"
+  "HERD_SETTINGS": "Pengaturan",
+  "HERD_LOCKED": "Keluarkan %d lagi untuk membuka",
+  "HERD_ROPED": "Keluarkan dulu sapi bergunting",
+  "HERD_NEW_HORSE": "Kuda itu panjang, butuh ruang lebih",
+  "HERD_NEW_BULL": "Banteng butuh dua jalur kosong",
+  "HERD_NEW_LOCK": "Keluarkan sapi sebanyak ini untuk membuka",
+  "HERD_NEW_ROPE": "Tiap sapi bergunting yang keluar memotong tali"
  },
  "bn": {
   "ADS_LEFT": "আর %d বার",
@@ -3819,7 +3897,13 @@
   "HERD_NEXT": "পরেরটা",
   "HERD_PLAY": "খেলো",
   "HERD_SOON": "শিগগিরই আসছে",
-  "HERD_SETTINGS": "সেটিংস"
+  "HERD_SETTINGS": "সেটিংস",
+  "HERD_LOCKED": "খুলতে আরও %dটা ছাড়ো",
+  "HERD_ROPED": "আগে কাঁচিওয়ালা গরু ছাড়ো",
+  "HERD_NEW_HORSE": "ঘোড়া লম্বা, ওর বেশি জায়গা লাগে",
+  "HERD_NEW_BULL": "ষাঁড়ের দুই সারিই ফাঁকা লাগবে",
+  "HERD_NEW_LOCK": "এতগুলো গরু ছাড়লে তালা খুলবে",
+  "HERD_NEW_ROPE": "কাঁচিওয়ালা গরু বেরোলেই একটা দড়ি কাটে"
  },
  "vi": {
   "ADS_LEFT": "Còn %d",
@@ -4092,7 +4176,13 @@
   "HERD_NEXT": "Màn sau",
   "HERD_PLAY": "Chơi",
   "HERD_SOON": "Sắp ra mắt",
-  "HERD_SETTINGS": "Cài đặt"
+  "HERD_SETTINGS": "Cài đặt",
+  "HERD_LOCKED": "Thả thêm %d con để mở khóa",
+  "HERD_ROPED": "Thả bò mang kéo trước đã",
+  "HERD_NEW_HORSE": "Ngựa dài, cần nhiều chỗ hơn",
+  "HERD_NEW_BULL": "Bò tót cần hai làn trống",
+  "HERD_NEW_LOCK": "Thả đủ số bò này để mở khóa",
+  "HERD_NEW_ROPE": "Mỗi bò mang kéo ra là đứt một dây"
  },
  "th": {
   "ADS_LEFT": "เหลือ %d",
@@ -4365,7 +4455,13 @@
   "HERD_NEXT": "ด่าน​ต่อ​ไป",
   "HERD_PLAY": "เล่น",
   "HERD_SOON": "เร็ว ๆ นี้",
-  "HERD_SETTINGS": "ตั้ง​ค่า"
+  "HERD_SETTINGS": "ตั้ง​ค่า",
+  "HERD_LOCKED": "ปล่อย​อีก %d ตัว​เพื่อ​ปลด​ล็อก",
+  "HERD_ROPED": "ปล่อย​วัว​ที่​แบก​กรรไกร​ก่อน",
+  "HERD_NEW_HORSE": "ม้า​ตัว​ยาว ต้อง​เว้น​ทาง​ให้​มาก​หน่อย",
+  "HERD_NEW_BULL": "กระทิง​ต้อง​โล่ง​ทั้ง​สอง​ช่อง",
+  "HERD_NEW_LOCK": "ปล่อย​วัว​ให้​ครบ​ตาม​เลข​เพื่อ​ปลด​ล็อก",
+  "HERD_NEW_ROPE": "วัว​แบก​กรรไกร​ออก​ไป​หนึ่ง​ตัว เชือก​ขาด​หนึ่ง​รอบ"
  },
  "hi": {
   "ADS_LEFT": "%d बाकी",
@@ -4638,7 +4734,13 @@
   "HERD_NEXT": "अगला",
   "HERD_PLAY": "खेलें",
   "HERD_SOON": "जल्द ही",
-  "HERD_SETTINGS": "सेटिंग्स"
+  "HERD_SETTINGS": "सेटिंग्स",
+  "HERD_LOCKED": "खोलने के लिए %d और निकालो",
+  "HERD_ROPED": "पहले कैंची वाली गायें निकालो",
+  "HERD_NEW_HORSE": "घोड़ा लंबा है, उसे ज़्यादा जगह चाहिए",
+  "HERD_NEW_BULL": "सांड को दो खाली रास्ते चाहिए",
+  "HERD_NEW_LOCK": "इतनी गायें निकालो, ताला खुल जाएगा",
+  "HERD_NEW_ROPE": "कैंची वाली हर गाय निकलते ही एक रस्सी कटती है"
  },
  "ar": {
   "ADS_LEFT": "باقي %d",
@@ -4911,6 +5013,12 @@
   "HERD_NEXT": "التالي",
   "HERD_PLAY": "العب",
   "HERD_SOON": "قريبًا",
-  "HERD_SETTINGS": "الإعدادات"
+  "HERD_SETTINGS": "الإعدادات",
+  "HERD_LOCKED": "أخرج %d أخرى لفتح القفل",
+  "HERD_ROPED": "أخرج الأبقار ذات المقص أولًا",
+  "HERD_NEW_HORSE": "الحصان طويل ويحتاج مساحة أكبر",
+  "HERD_NEW_BULL": "الثور يحتاج ممرين فارغين",
+  "HERD_NEW_LOCK": "أخرج هذا العدد من الأبقار لفتح القفل",
+  "HERD_NEW_ROPE": "كل بقرة بمقص تخرج تقطع حبلًا"
  }
 }

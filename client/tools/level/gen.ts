@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { encode, generate, GenParams, measure, Measure } from '../../assets/scripts/core/herd/level';
-import { HerdLevel } from '../../assets/scripts/core/herd/rules';
+import { HerdLevel, TAG } from '../../assets/scripts/core/herd/rules';
 
 interface PlanLevel extends GenParams {
   id: number;
@@ -32,7 +32,9 @@ function svg(lv: HerdLevel): string {
     const y = u.y * c + 2;
     const w = u.w * c - 4;
     const h = u.h * c - 4;
-    out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${SKIN[u.skin % SKIN.length]}" stroke="#5d4037" stroke-width="1.5"/>`);
+    // 锁着的金边、拴着的绳子色虚线边、背剪刀的蓝边
+    const edge = u.tag === TAG.LOCK ? ['#e0a800', 3.5, ''] : u.tag === TAG.ROPE ? ['#a0522d', 3.5, ' stroke-dasharray="5 3"'] : u.tag === TAG.SCISSORS ? ['#1e88e5', 3.5, ''] : ['#5d4037', 1.5, ''];
+    out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${SKIN[u.skin % SKIN.length]}" stroke="${edge[0]}" stroke-width="${edge[1]}"${edge[2]}/>`);
     // 头那一端画一条深色带
     const band = 6;
     const hx = u.dir === 1 ? x + w - band : x;
@@ -41,6 +43,8 @@ function svg(lv: HerdLevel): string {
     const hh = u.dir === 0 || u.dir === 2 ? band : h;
     out.push(`<rect x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="3" fill="#e57373"/>`);
     out.push(`<text x="${x + w / 2}" y="${y + h / 2 + 4}" font-size="11" text-anchor="middle" fill="${INK[u.skin % INK.length]}">${ARROW[u.dir]}${i}</text>`);
+    const mark = u.tag === TAG.LOCK ? `锁${u.n}` : u.tag === TAG.ROPE ? `绳${u.n}` : u.tag === TAG.SCISSORS ? '剪' : '';
+    if (mark) out.push(`<text x="${x + w / 2}" y="${y + h / 2 + 16}" font-size="10" text-anchor="middle" fill="#b71c1c">${mark}</text>`);
   });
   out.push('</svg>');
   return out.join('\n');
@@ -66,17 +70,23 @@ for (const p of plan.levels) {
   writeFileSync(join(ATLAS, `${name}.svg`), svg(best.lv) + '\n');
   const kinds = [0, 0, 0, 0];
   for (const u of best.lv.units) kinds[u.kind]++;
-  rows.push(`|[${p.id}](${name}.svg)|${p.w}×${p.h}|${best.lv.units.length}|${kinds[0]} / ${kinds[1]} / ${kinds[2]} / ${kinds[3]}|${best.m.open}|${best.m.bumps}|${best.m.locked}|`);
+  const tagged = (t: number): number[] => best!.lv.units.filter((u) => u.tag === t).map((u) => u.n ?? 0);
+  const special = [
+    ...tagged(TAG.LOCK).map((n) => `锁 ${n}`),
+    ...tagged(TAG.ROPE).map((n) => `绳 ${n}`),
+    ...(tagged(TAG.SCISSORS).length ? [`剪刀 × ${tagged(TAG.SCISSORS).length}`] : []),
+  ].join('、');
+  rows.push(`|[${p.id}](${name}.svg)|${p.w}×${p.h}|${best.lv.units.length}|${kinds[0]} / ${kinds[1]} / ${kinds[2]} / ${kinds[3]}|${special || '—'}|${best.m.open}|${best.m.bumps}|${best.m.locked}|`);
   console.log(`第 ${p.id} 关：${best.lv.units.length} 只，开局可走 ${best.m.open}，参考解碰撞 ${best.m.bumps}，不撞会剩 ${best.m.locked}`);
 }
 if (from === 1 && to === 9999) {
   const md = [
     '# 关卡图册',
     '',
-    '`./run.sh level-gen` 生成，不要手改。绿色是场地，红边是头，数字是关卡文件里的下标。',
+    '`./run.sh level-gen` 生成，不要手改。绿色是场地，红边是头，数字是关卡文件里的下标。金边是上锁的（锁 N：还要放走 N 只），棕色虚线边是拴着绳子的（绳 N：N 圈），蓝边是背剪刀的。',
     '',
-    '|关|场地|只数|普通 / 小 / 长 / 大|开局可走|参考解碰撞|不撞会剩|',
-    '|---:|---|---:|---|---:|---:|---:|',
+    '|关|场地|只数|普通 / 小 / 马 / 大公牛|特殊的牛|开局可走|参考解碰撞|不撞会剩|',
+    '|---:|---|---:|---|---|---:|---:|---:|',
     ...rows,
     '',
     ...plan.levels.map((p) => `## 第 ${p.id} 关\n\n![第 ${p.id} 关](${String(p.id).padStart(4, '0')}.svg)\n`),

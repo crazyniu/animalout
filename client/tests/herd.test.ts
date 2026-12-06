@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { decode, generate, GenParams, LevelFile } from '../assets/scripts/core/herd/level';
-import { calfPath, Dir, exitable, footprint, GameState, HerdLevel, Status, tap, Unit, useFlip, useRemove, useShuffle } from '../assets/scripts/core/herd/rules';
+import { decode, encode, generate, GenParams, LevelFile } from '../assets/scripts/core/herd/level';
+import { calfPath, Dir, exitable, footprint, GameState, HerdLevel, Status, TAG, tap, Unit, useFlip, useRemove, useShuffle } from '../assets/scripts/core/herd/rules';
 import { hint, solve } from '../assets/scripts/core/herd/solver';
+import { newcomer } from '../assets/scripts/core/herd/intro';
 import { CONFIG } from './helpers';
 
 const unit = (x: number, y: number, dir: Dir, kind = 0): Unit => ({ x, y, ...footprint(kind, dir), dir, kind, skin: 0 });
 const board = (w: number, h: number, ...units: Unit[]): GameState => GameState.from({ id: 0, w, h, units, solution: [] } as HerdLevel);
+const tagged = (u: Unit, tag: number, n = 0): Unit => ({ ...u, tag, n });
 
 describe('规则', () => {
   it('前面没东西挡：走出场地，离场后下标不变', () => {
@@ -56,7 +58,7 @@ describe('规则', () => {
   it('小牛点不动；空格子连到它那一行最左边时自己走，一只走了带走下一只', () => {
     // 一行：1–2 是朝左的普通牛，3、5 是小牛
     const s = board(6, 1, unit(3, 0, 3, 1), unit(5, 0, 3, 1), unit(1, 0, 3));
-    assert.deepEqual(tap(s, 0), [{ type: 'refuse', unit: 0 }]);
+    assert.deepEqual(tap(s, 0), [{ type: 'refuse', unit: 0, why: 'calf' }]);
     assert.deepEqual(tap(s, 2), [
       { type: 'exit', unit: 2, steps: 1 },
       { type: 'exit', unit: 0, steps: 0, auto: true, path: [2, 0, 1, 0, 0, 0] },
@@ -107,6 +109,93 @@ describe('求解器', () => {
   it('提示先给能直接出去的；没招返回 -1', () => {
     assert.equal(hint(board(6, 6, unit(2, 2, 0), unit(2, 0, 1))), 1);
     assert.equal(hint(board(6, 3, unit(1, 1, 1), unit(3, 1, 3))), -1);
+  });
+});
+
+describe('特殊的牛', () => {
+  it('上锁的：数字没到 0 点不动、走不掉；别的离场一只减 1，到 0 能走', () => {
+    // 0 锁着（还要放走 2 只），朝上本来能直接出去；1、2 朝下能直接出去
+    const s = board(6, 6, tagged(unit(0, 2, 0), TAG.LOCK, 2), unit(2, 2, 2), unit(4, 2, 2));
+    assert.deepEqual(tap(s, 0), [{ type: 'refuse', unit: 0, why: 'lock', n: 2 }]);
+    assert.deepEqual(exitable(s), [1, 2]);
+    assert.deepEqual(tap(s, 1), [{ type: 'exit', unit: 1, steps: 2 }, { type: 'count', unit: 0, n: 1, by: 1 }]);
+    assert.deepEqual(useRemove(s, 2), [{ type: 'remove', unit: 2 }, { type: 'count', unit: 0, n: 0, by: 2 }]);
+    assert.deepEqual(tap(s, 0), [{ type: 'exit', unit: 0, steps: 2 }, { type: 'win' }]);
+  });
+
+  it('锁着的挡路：别的撞上它停下；只剩锁着的又没有别的能走就是卡住', () => {
+    const s = board(8, 3, unit(0, 1, 1), tagged(unit(4, 1, 1), TAG.LOCK, 5));
+    const ev = tap(s, 0);
+    assert.equal(ev[0].type, 'bump');
+    assert.equal(s.status, Status.STUCK);
+  });
+
+  it('拴着的：剪刀牛离场一头剪一圈（每头拴着的都剪），剪完能走；别的牛离场不剪', () => {
+    const s = board(
+      10,
+      6,
+      tagged(unit(0, 2, 0), TAG.ROPE, 2),
+      tagged(unit(2, 2, 0), TAG.ROPE, 1),
+      tagged(unit(4, 2, 2), TAG.SCISSORS),
+      unit(6, 2, 2),
+      tagged(unit(8, 2, 2), TAG.SCISSORS),
+    );
+    assert.deepEqual(tap(s, 0), [{ type: 'refuse', unit: 0, why: 'rope', n: 2 }]);
+    assert.deepEqual(tap(s, 3), [{ type: 'exit', unit: 3, steps: 2 }]);
+    assert.deepEqual(tap(s, 2), [
+      { type: 'exit', unit: 2, steps: 2 },
+      { type: 'count', unit: 0, n: 1, by: 2 },
+      { type: 'count', unit: 1, n: 0, by: 2 },
+    ]);
+    assert.equal(tap(s, 1)[0].type, 'exit');
+    assert.equal(tap(s, 0)[0].type, 'refuse');
+    tap(s, 4);
+    assert.deepEqual(tap(s, 0), [{ type: 'exit', unit: 0, steps: 2 }, { type: 'win' }]);
+  });
+
+  it('洗牌不挑锁着拴着的；提示不提示它们', () => {
+    // 0 锁着、朝下被 1 挡住，掉头就能出去，但锁着不挑；1 朝左能直接出去
+    const s = board(6, 6, tagged(unit(0, 2, 2), TAG.LOCK, 3), unit(0, 4, 3));
+    assert.deepEqual(useShuffle(s, 5), []);
+    assert.equal(hint(s), 1);
+  });
+
+  it('求解器算得清锁和剪刀：先放剪刀，再放拴着的', () => {
+    // 0 拴着 1 圈、朝上能出去；1 背剪刀但朝右被 2 挡着；2 朝下能出去
+    const s = board(8, 6, tagged(unit(0, 1, 0), TAG.ROPE, 1), tagged(unit(2, 2, 1), TAG.SCISSORS), unit(5, 1, 2));
+    const sol = solve(s);
+    assert.equal(sol.left, 0);
+    const play = s.clone();
+    for (const i of sol.steps) tap(play, i);
+    assert.equal(play.status, Status.WON);
+  });
+
+  it('新面孔引导：挑第一样没见过的，指着它；见过的不再出', () => {
+    const units = [unit(0, 0, 2), unit(2, 0, 2, 2), tagged(unit(4, 0, 2), TAG.LOCK, 5), unit(6, 0, 2, 3)];
+    assert.deepEqual(newcomer(units, {}), { key: 'herd_new_horse', text: 'HERD_NEW_HORSE', unit: 1 });
+    assert.deepEqual(newcomer(units, { herd_new_horse: true }), { key: 'herd_new_bull', text: 'HERD_NEW_BULL', unit: 3 });
+    assert.equal(newcomer(units, { herd_new_horse: true, herd_new_bull: true })?.unit, 2);
+    assert.equal(newcomer(units, { herd_new_horse: true, herd_new_bull: true, herd_new_lock: true }), null);
+    assert.equal(newcomer([unit(0, 0, 2)], {}), null);
+  });
+
+  it('关卡文件：特殊的牛写成 [x, y, 朝向, 体型, 花色, TAG, 数]，读回来一样', () => {
+    const p: GenParams = { w: 12, h: 19, padX: 0, padY: 0, spread: 12, count: 80, mix: [1, 0, 0, 0], skins: [1], tags: { lock: [20], rope: [3], scissors: 3 } };
+    for (const seed of [1, 2, 3, 4]) {
+      const lv = generate(p, 1, seed);
+      if (!lv) continue;
+      const count = (tag: number): number => lv.units.filter((u) => u.tag === tag).length;
+      assert.equal(count(TAG.LOCK), 1);
+      assert.equal(count(TAG.ROPE), 1);
+      assert.equal(count(TAG.SCISSORS), 3);
+      const back = decode(encode(lv));
+      assert.deepEqual(back, lv);
+      const s = GameState.from(back);
+      for (const i of back.solution) tap(s, i);
+      assert.equal(s.status, Status.WON);
+      return;
+    }
+    assert.fail('四个种子都没摆出来');
   });
 });
 

@@ -17,6 +17,21 @@ export const SIZES: readonly (readonly [number, number])[] = [
 /** 小牛：点不动。空格子连成一条路通到它那一行最左边时，它自己沿着路跳过去、从左边跑出去 */
 export const CALF = 1;
 
+/**
+ * 特殊的牛（身上挂的东西，docs/01 第 1 节「特殊的牛」）。n 是它的数：
+ * LOCK 还要放走几只别的才开锁；ROPE 还剩几圈绳子；SCISSORS 不用 n
+ */
+export const TAG = { NONE: 0, LOCK: 1, ROPE: 2, SCISSORS: 3 } as const;
+
+/** 为什么点不动：锁着、拴着（能动返回 null） */
+export type Held = 'lock' | 'rope';
+export function held(u: Unit): Held | null {
+  if (!u.n || u.n <= 0) return null;
+  if (u.tag === TAG.LOCK) return 'lock';
+  if (u.tag === TAG.ROPE) return 'rope';
+  return null;
+}
+
 export interface Unit {
   /** 占地左上角（格） */
   x: number;
@@ -29,6 +44,10 @@ export interface Unit {
   kind: number;
   /** 花色，只管长相 */
   skin: number;
+  /** 特殊的牛（TAG），不写是普通的 */
+  tag?: number;
+  /** 特殊的牛的数（见 TAG） */
+  n?: number;
 }
 
 export interface HerdLevel {
@@ -50,8 +69,10 @@ export enum Status {
 export type GameEvent =
   /** 走出场地：从原地往前走 steps 格后整只离开。小牛是自己走的（auto），先沿 path 一格格跳到最左边一列（path 是依次经过的格子 x、y 连着写） */
   | { type: 'exit'; unit: number; steps: number; auto?: boolean; path?: number[] }
-  /** 点了小牛：它不听指挥，原地晃一下 */
-  | { type: 'refuse'; unit: number }
+  /** 点了不动的：小牛（不听指挥）、锁着的、拴着的，原地晃一下 */
+  | { type: 'refuse'; unit: number; why: 'calf' | Held; n?: number }
+  /** 锁上的数、绳子的圈数变了（到 0 就是开锁 / 绳子剪完了） */
+  | { type: 'count'; unit: number; n: number; by?: number }
   /** 往前走 steps 格（可以是 0）后撞上 hit */
   | { type: 'bump'; unit: number; steps: number; hit: number }
   | { type: 'remove'; unit: number }
@@ -180,7 +201,7 @@ function refresh(s: GameState): GameEvent[] {
   for (let i = 0; i < s.units.length; i++) {
     const u = s.units[i];
     if (!u) continue;
-    if (u.kind === CALF ? calfPath(s, i) !== null : movable(s, i)) {
+    if (u.kind === CALF ? calfPath(s, i) !== null : !held(u) && movable(s, i)) {
       s.status = Status.PLAYING;
       return [];
     }
@@ -194,10 +215,22 @@ function movable(s: GameState, i: number): boolean {
   return r.out || r.steps > 0;
 }
 
-function take(s: GameState, i: number): void {
+/** 第 i 只离场：锁上的数都减 1；它背着剪刀的话，每头拴着的牛剪断一圈。返回数变了的事件 */
+function take(s: GameState, i: number): GameEvent[] {
+  const gone = s.units[i]!;
   s.paint(i, 0);
   s.units[i] = null;
   s.left--;
+  const ev: GameEvent[] = [];
+  for (let j = 0; j < s.units.length; j++) {
+    const u = s.units[j];
+    if (!u || !u.n || u.n <= 0) continue;
+    if (u.tag === TAG.LOCK || (u.tag === TAG.ROPE && gone.tag === TAG.SCISSORS)) {
+      u.n--;
+      ev.push({ type: 'count', unit: j, n: u.n, by: i });
+    }
+  }
+  return ev;
 }
 
 /** 局面变了以后：有出路的小牛自己走掉，一只走了可能又给别的小牛空出路 */
@@ -210,9 +243,9 @@ function settle(s: GameState): GameEvent[] {
       if (!u || u.kind !== CALF) continue;
       const path = calfPath(s, i);
       if (!path) continue;
-      take(s, i);
+      const counts = take(s, i);
       s.exits++;
-      ev.push({ type: 'exit', unit: i, steps: 0, auto: true, path });
+      ev.push({ type: 'exit', unit: i, steps: 0, auto: true, path }, ...counts);
       again = true;
     }
   }
@@ -226,16 +259,18 @@ export function tap(s: GameState, i: number): GameEvent[] {
   if (u.kind === CALF) {
     // 正常点不动；只有开局就有出路、还没轮到它自己走的时候，点它等于催它走
     const path = calfPath(s, i);
-    if (!path) return [{ type: 'refuse', unit: i }];
-    take(s, i);
+    if (!path) return [{ type: 'refuse', unit: i, why: 'calf' }];
+    const counts = take(s, i);
     s.exits++;
-    return [{ type: 'exit', unit: i, steps: 0, auto: true, path }, ...settle(s)];
+    return [{ type: 'exit', unit: i, steps: 0, auto: true, path }, ...counts, ...settle(s)];
   }
+  const why = held(u);
+  if (why) return [{ type: 'refuse', unit: i, why, n: u.n }];
   const r = reach(s, i);
   if (r.out) {
-    take(s, i);
+    const counts = take(s, i);
     s.exits++;
-    return [{ type: 'exit', unit: i, steps: r.steps }, ...settle(s)];
+    return [{ type: 'exit', unit: i, steps: r.steps }, ...counts, ...settle(s)];
   }
   if (r.steps > 0) {
     s.paint(i, 0);
@@ -250,8 +285,8 @@ export function tap(s: GameState, i: number): GameEvent[] {
 /** 道具「移除」：直接拿走一只 */
 export function useRemove(s: GameState, i: number): GameEvent[] {
   if (s.status === Status.WON || !s.units[i]) return [];
-  take(s, i);
-  return [{ type: 'remove', unit: i }, ...settle(s)];
+  const counts = take(s, i);
+  return [{ type: 'remove', unit: i }, ...counts, ...settle(s)];
 }
 
 /** 道具「翻转」：指定一只原地掉头 */
@@ -268,7 +303,7 @@ export function useShuffle(s: GameState, max: number): GameEvent[] {
   const picked: number[] = [];
   for (let i = 0; i < s.units.length && picked.length < max; i++) {
     const u = s.units[i];
-    if (!u || u.kind === CALF || reach(s, i).out) continue;
+    if (!u || u.kind === CALF || held(u) || reach(s, i).out) continue;
     u.dir = ((u.dir + 2) % 4) as Dir;
     if (reach(s, i).out) picked.push(i);
     else u.dir = ((u.dir + 2) % 4) as Dir;
@@ -282,7 +317,7 @@ export function exitable(s: GameState): number[] {
   const out: number[] = [];
   for (let i = 0; i < s.units.length; i++) {
     const u = s.units[i];
-    if (u && (u.kind === CALF ? calfPath(s, i) !== null : reach(s, i).out)) out.push(i);
+    if (u && (u.kind === CALF ? calfPath(s, i) !== null : !held(u) && reach(s, i).out)) out.push(i);
   }
   return out;
 }

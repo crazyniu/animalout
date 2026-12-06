@@ -31,7 +31,9 @@ import {
   utils,
   view,
 } from 'cc';
-import { Dir, DX, DY, GameEvent, GameState, HerdLevel } from '../../core/herd/rules';
+import { Dir, DX, DY, GameEvent, GameState, HerdLevel, TAG } from '../../core/herd/rules';
+import { sfx } from '../../services/audio';
+import { Gear, GearKit, flyScissors } from './gear3d';
 import { Rng } from '../../core/rng/rng';
 
 /** 环道宽（格） */
@@ -150,6 +152,8 @@ interface View {
   /** 正在低头吃草，还要吃几秒（0 = 没在吃）；下一口草叶还有几秒 */
   graze: number;
   biteIn: number;
+  /** 特殊的牛身上挂的锁、绳子、剪刀（gear3d.ts），普通的是 null */
+  gear: Gear | null;
 }
 
 interface Sway {
@@ -270,6 +274,7 @@ const SPHERE = (): Mesh => prim('sphere', () => primitives.sphere(0.5, { segment
 const BOX = (): Mesh => prim('box', () => primitives.box({ width: 1, height: 1, length: 1 }));
 const CYL = (): Mesh => prim('cyl', () => primitives.cylinder(0.5, 0.5, 1, { radialSegments: 10 }));
 const CONE = (): Mesh => prim('cone', () => primitives.cone(0.5, 1, { radialSegments: 10 }));
+const TORUS = (): Mesh => prim('torus', () => primitives.torus(0.5, 0.08, { radialSegments: 24, tubularSegments: 8 }));
 
 /** 一块平铺的网格：quads 每个四个角（逆时针，从上往下看），各带颜色 */
 function flatMesh(quads: { p: number[]; c: Color }[], y: number): Mesh {
@@ -602,6 +607,7 @@ export class World3D {
         shadow,
         graze: 0,
         biteIn: 0,
+        gear: u.tag ? new Gear(this.gearKit(), body, u.tag, u.n ?? 0) : null,
       };
       if (intro) {
         // 开局一只只蹦出来；影子跟着一起长出来（不然牛还没出来，地上先是一片影子）
@@ -1054,6 +1060,8 @@ export class World3D {
         end = Math.max(end, t + 0.3);
       } else if (e.type === 'refuse') {
         this.nudge(e.unit);
+      } else if (e.type === 'count') {
+        this.count(e.unit, e.n, e.by ?? -1);
       } else if (e.type === 'remove') {
         end = Math.max(end, this.abduct(e.unit));
       } else if (e.type === 'flip') {
@@ -1068,6 +1076,46 @@ export class World3D {
   private speed(): number {
     return this.o.cellsPerSec;
   }
+
+  // ---------------------------------------------------------------- 特殊的牛（gear3d.ts）
+
+  private kit: GearKit | null = null;
+  private gearKit(): GearKit {
+    this.kit ??= {
+      part,
+      sphere: SPHERE,
+      box: BOX,
+      cyl: CYL,
+      torus: TORUS,
+      models: this.models,
+      layer: setLayer,
+    };
+    return this.kit;
+  }
+
+  /** 锁上的数、绳子圈数变了：锁当场换数字（到 0 弹开）；绳子等剪刀从剪刀牛那里飞过来再剪 */
+  private count(i: number, n: number, by: number): void {
+    const v = this.views[i];
+    const g = v?.gear;
+    if (!g || v.gone) return;
+    const cutter = by >= 0 ? this.views[by]?.gear : null;
+    if (g.tag === TAG.ROPE && cutter && cutter.tag === TAG.SCISSORS) {
+      const to = v.node.worldPosition.clone();
+      to.y += 0.7;
+      // 同一把剪刀要剪好几头时一头接一头飞
+      const wait = 0.1 * (this.snips++ % 4);
+      flyScissors(this.gearKit(), this.fxRoot, cutter.scissorsWorld(), to, wait, () => {
+        if (!v.node.isValid || v.gone) return;
+        g.set(n);
+        sfx('snip');
+      });
+      return;
+    }
+    g.set(n);
+    if (g.tag === TAG.LOCK && n === 0) sfx('unlock');
+    else if (g.tag === TAG.LOCK) sfx('tick', 0, 0.6);
+  }
+  private snips = 0;
 
   // ---------------------------------------------------------------- 场景里一直在动的：风、牛、烟
 
@@ -1086,6 +1134,9 @@ export class World3D {
   private tick(dt: number): void {
     this.time += dt;
     const t = this.time;
+    // 锁面一直正对相机
+    const camRot = this.cam.node.worldRotation;
+    for (const v of this.views) if (v.gear && !v.gone) v.gear.face(camRot);
     // 风一阵一阵的；树梢往右（顺风）歪得多、往回歪得少，再带一点前后晃
     const gust = 0.6 + 0.4 * Math.sin(t * 0.43) * Math.sin(t * 0.17 + 1.3);
     const q = new Quat();
