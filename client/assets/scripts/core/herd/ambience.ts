@@ -1,5 +1,5 @@
 // 局内的环境声排在什么时候（纯逻辑）：一条循环的底，加几种「隔一阵随机响一声」的（鸟叫、母鸡、公鸡）。
-// 照参考游戏：局内不放背景音乐，放农场的声音（config/herd.json 的 ambience；services/audio.ts 播）。
+// 局内背景音乐照放、声音小一点，底下叠农场的声音（config/herd.json 的 ambience；services/audio.ts 播）。
 import { Rng } from '../rng/rng';
 
 export interface AmbienceShot {
@@ -17,6 +17,8 @@ export interface Ambience {
   /** 循环的底（文件名）和音量 */
   bed: string;
   bedVolume: number;
+  /** 局内背景音乐的音量（局外是 services/audio.ts 的 MUSIC_VOLUME）；0 = 局内不放音乐 */
+  musicVolume: number;
   shots: AmbienceShot[];
 }
 

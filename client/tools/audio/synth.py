@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用代码合成的一套音效和背景音乐（原创、无版权问题）。
+"""用代码合成的一套音效（原创、无版权问题）。背景音乐不在这里，见 bgm.py。
 这里只出中间产物（同目录 .synth/*.wav，不进仓库）；进包的文件由 prepare.py 从里面挑、变调后写出。
 
 用法: python3 client/tools/audio/synth.py（一般不用单独跑，prepare.py 会先调它）
@@ -148,44 +148,9 @@ def sfx() -> None:
     save("chest", mix(0.8, *chest), 0.65)
 
 
-def bgm() -> None:
-    """32 秒可循环的轻快木琴小曲：C–Am–F–G，五声音阶旋律。"""
-    beat = 60 / 100
-    bars = [("C", ["C4", "E4", "G4"], "C3"), ("A", ["A3", "C4", "E4"], "A2"),
-            ("F", ["F3", "A3", "C4"], "F2"), ("G", ["G3", "B3", "D4"], "G2")]
-    melody_a = ["E5", None, "G5", "A5", "G5", None, "E5", "D5", "C5", None, "E5", "G5", "A5", "G5", "E5", None,
-                "A5", None, "C6", "A5", "G5", None, "E5", "G5", "D5", None, "E5", "G5", "D5", None, None, None]
-    melody_b = ["G5", "A5", "C6", None, "A5", "G5", "E5", None, "C6", "A5", "G5", "E5", "G5", None, "A5", None,
-                "C6", None, "A5", "G5", "A5", "C6", "D6", None, "E6", "D6", "C6", "A5", "G5", None, None, None]
-    total = beat * 4 * 16
-    out = np.zeros(int(SR * total))
-
-    def add(start: float, sig: np.ndarray, gain: float) -> None:
-        # 尾音超出结尾的部分绕回开头，循环时无缝
-        i = int(SR * start) % len(out)
-        idx = (i + np.arange(len(sig))) % len(out)
-        np.add.at(out, idx, sig * gain)
-
-    for rep in range(4):
-        melody = melody_a if rep % 2 == 0 else melody_b
-        for bar in range(4):
-            _, chord, bass = bars[bar]
-            base = (rep * 4 + bar) * 4 * beat
-            add(base, mallet(hz(bass), beat * 3, 0.05), 0.55)
-            add(base + beat * 2, mallet(hz(bass), beat * 1.5, 0.05), 0.35)
-            for step in range(8):
-                add(base + step * beat / 2, mallet(hz(chord[[0, 1, 2, 1][step % 4]]), beat * 1.2, 0.2), 0.22)
-            for step in range(8):
-                note = melody[bar * 8 + step]
-                if note:
-                    add(base + step * beat / 2, mallet(hz(note), beat * 1.6, 0.4), 0.42)
-    save("bgm", out, 0.5)
-
-
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     sfx()
-    bgm()
     print("✓ 中间音频已生成到", OUT)
 
 
