@@ -34,6 +34,10 @@ def _balls(name):
         return [(0, 0, .2, .35)]
     if name.startswith("milk"):
         return [(0, 0, .3, .2)]
+    if name == "sunflowers":
+        return [(0, 0, .65, .3)]
+    if name in ("mushrooms", "grass_tuft", "stump", "trough"):
+        return [(0, 0, .25, .4)]
     return []
 
 

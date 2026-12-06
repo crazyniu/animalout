@@ -155,7 +155,8 @@ def decorate(canvas,xx,yy,w,h,objects,fences):
     for name,x,y,z,size,angle in objects:
         radius = ({"tree_round_a":1.17,"tree_round_b":.90,"tree_round_c":.89,
                    "pine_a":.95,"pine_b":.808,"bush":.55,"bush_flowering":.55,
-                   "rock_a":.30,"rock_b":.25,"milk_can":.16,"hay_round":.71}[name])*size
+                   "rock_a":.30,"rock_b":.25,"milk_can":.16,"hay_round":.71,"bush_berries":.55,
+                   "mushrooms":.40,"grass_tuft":.24,"sunflowers":.30,"trough":.65,"stump":.36}[name])*size
         allowed &= (xx-x)**2+(yy-y)**2 > (radius+.09)**2
     hx,hy = house_origin(w,h)
     hs = house_scale(w,h)
