@@ -40,6 +40,16 @@ export interface TasksSave {
   claimed: number[];
 }
 
+/** 出圈这款游戏主页入口的存档（docs/01 第 3.1 节，core/herd/home.ts） */
+export interface HerdSave {
+  /** 免费礼包：day 哪一天的，opened 那天开了几个（按顺序开） */
+  gift: { day: number; opened: number };
+  /** 集市：day 哪一天的货，items 货（「道具:个数」），sale 打折的那格（-1 没有），bought 买过的格，rerolls 那天看广告换过几次 */
+  market: { day: number; items: string[]; sale: number; bought: number[]; rerolls: number };
+  /** 签到哪一天自动弹过（一天只自动弹一次） */
+  signinAsk: number;
+}
+
 export interface SaveData {
   version: number;
   level: number;
@@ -55,6 +65,7 @@ export interface SaveData {
   /** adDay：看完了重试广告、还没进成关的那一天（进关时核销；读关卡失败、重启后不用重看） */
   challenge: { wonDay: number; streak: number; tryDay: number; tries: number; adDay: number; level: number };
   signin: { count: number; lastDay: number; doubledDay: number };
+  herd: HerdSave;
   week: WeekSave;
   tasks: TasksSave;
   daily: DailySave;

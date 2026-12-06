@@ -30,6 +30,11 @@ export function create(eco: EconomyConfig): SaveData {
     album: { claimed: [], final: false, frame: false },
     challenge: DailyChallenge.fresh(),
     signin: { count: 0, lastDay: -1, doubledDay: -1 },
+    herd: {
+      gift: { day: -1, opened: 0 },
+      market: { day: -1, items: [], sale: -1, bought: [], rerolls: 0 },
+      signinAsk: -1,
+    },
     week: { id: -1, cleared: 0, points: 0, taskClaimed: [] },
     tasks: Tasks.fresh(),
     daily: Daily.fresh(-1),
@@ -51,7 +56,7 @@ export function create(eco: EconomyConfig): SaveData {
 /** 键不固定、值是数量的表（别的表只看键在不在，值不管） */
 const COUNT_MAPS = new Set(['tools', 'cards', 'stars', 'tasks.prog', 'paid', 'paidTools']);
 /** 装字符串的数组（别的数组都装数字） */
-const TEXT_LISTS = new Set(['tasks.ids', 'iap', 'iapAll']);
+const TEXT_LISTS = new Set(['tasks.ids', 'iap', 'iapAll', 'herd.market.items']);
 /** 可有可无的文字字段：[表的路径, 字段] */
 const OPTIONAL_TEXT: [string, string][] = [['', 'avatar'], ['settings', 'lang']];
 

@@ -24,6 +24,12 @@
     "rv_signin_double": {
       "type": "rewarded"
     },
+    "rv_gift": {
+      "type": "rewarded"
+    },
+    "rv_market_refresh": {
+      "type": "rewarded"
+    },
     "int_level_end": {
       "type": "interstitial"
     },

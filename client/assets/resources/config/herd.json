@@ -144,5 +144,36 @@
     45,
     50
   ],
-  "milestoneCoins": 50
+  "milestoneCoins": 50,
+  "home": {
+    "_comment": "主页两边的入口（docs/01 第 3.1 节，core/herd/home.ts）。open 第几关开放（存档里接着要打的那一关）；signin 七天签到一天一格（coins 金币、tools 道具个数）；gift 每天三个免费礼包；market 集市：slots 几格、sale 打折那格的折扣、rerolls 每天看广告换几次、offers 道具货单（tool 道具、n 个数、price 价钱）",
+    "open": { "signin": 3, "gift": 5, "market": 8 },
+    "signin": [
+      { "coins": 100 },
+      { "tools": { "flip": 1 } },
+      { "tools": { "shuffle": 1 } },
+      { "coins": 200 },
+      { "tools": { "remove": 1 } },
+      { "coins": 300 },
+      { "coins": 500, "tools": { "remove": 1 } }
+    ],
+    "gift": [
+      { "coins": 150 },
+      { "tools": { "flip": 1, "shuffle": 1 } },
+      { "tools": { "remove": 1 }, "coins": 200 }
+    ],
+    "market": {
+      "slots": 6,
+      "sale": 0.7,
+      "rerolls": 1,
+      "offers": [
+        { "tool": "flip", "n": 1, "price": 200 },
+        { "tool": "shuffle", "n": 1, "price": 300 },
+        { "tool": "remove", "n": 1, "price": 400 },
+        { "tool": "flip", "n": 3, "price": 540 },
+        { "tool": "shuffle", "n": 3, "price": 810 },
+        { "tool": "remove", "n": 3, "price": 1080 }
+      ]
+    }
+  }
 }

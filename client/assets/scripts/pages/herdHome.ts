@@ -3,6 +3,7 @@
 // 版式是这款游戏自己的（不用底座的主页版式），部件用底座的（ui/kit.ts，docs/09）：金币条、设置键、开始键是平面按钮（底下一道深色粗边），
 // 设置是底座的设置弹窗。文字一律现场画（多语言）。
 import { Color, Label, Node } from 'cc';
+import { lab } from '../devtools/levelLab';
 import * as TestMode from '../devtools/testMode';
 import { herdConfig, levelReady, loadLevel, prepareLevel } from '../game/herd/herdPage';
 import { coinBar, levelLabel } from '../game/herd/hud';
@@ -11,17 +12,16 @@ import { hurry } from '../game/herd/pool3d';
 import { App } from '../services/app';
 import * as fx from '../ui/fx';
 import { tr } from '../ui/i18n';
-import { at, blockInput, box, button, Capsule, fmtCoins, img, keyButton, redDot, sizeOf, text, tint } from '../ui/kit';
+import { at, blockInput, box, button, Capsule, fmtCoins, img, keyButton, opacity, redDot, sizeOf, text, tint } from '../ui/kit';
 import { openPopup } from '../ui/popup';
 import { settingsPopup, storeOpen } from '../ui/popups';
 import { Screen } from '../ui/screen';
 import { Page, ui } from '../ui/shell';
+import { arriveHome, openSide, sideState, SideId } from './herdSide';
 
 /** 新档第一次打开直接进第 1 关（一次启动只跳一回） */
 let jumped = false;
 
-/** 两边的入口键：签到、礼包、集市、装扮 */
-type SideId = 'signin' | 'gift' | 'market' | 'dress';
 /** 入口键的边长 */
 const SIDE = 124;
 /**
@@ -40,6 +40,8 @@ export class HerdHomePage extends Page {
   private testLevel = 0;
   /** 入口键右上角的红点 */
   private dots = new Map<SideId, Node>();
+  /** 入口键：还没开放的压暗图标、右下角一把小锁 */
+  private sides = new Map<SideId, { glyph: Node; lock: Node }>();
   private root!: Node;
   /** 正等着进关（这一关要用的还在读）：再点不进第二遍 */
   private entering = false;
@@ -66,12 +68,16 @@ export class HerdHomePage extends Page {
     this.testKey = test.node;
     at(this.testKey, Screen.right - 78, hudY - 84);
 
-    // 两边的入口键：签到、礼包、集市、装扮。底座的蓝色方键（keyButton，下面一道深色粗边，和设置键、局内道具键一家），
-    // 上面的图标是从原来的黄色圆牌里抠出来的（client/tools/home_icons.py）。右上角一个红点，有东西可领时亮（setDot）。
-    // 还没接上功能的先提示「敬请期待」
+    // 两边的入口键：签到、礼包、集市、装扮（docs/01 第 3.1 节，pages/herdSide.ts）。底座的蓝色方键（keyButton，下面一道深色粗边，
+    // 和设置键、局内道具键一家），上面的图标是从原来的黄色圆牌里抠出来的（client/tools/home_icons.py）。
+    // 右上角一个红点，有东西可领时亮（setDot）；还没开放的图标压暗、右下角一把小锁，点了提示第几关开放
     const side = (id: SideId, x: number, y: number): void => {
-      const b = keyButton(root, 'blue', `herd2/home_${id}`, SIDE, () => this.openSide(id), 0.72);
+      const b = keyButton(root, 'blue', `herd2/home_${id}`, SIDE, () => void openSide(id, () => this.sideChanged()), 0.72);
       at(b, x, y);
+      const lock = img(b, 'kit/ic_lock', 46, 46, 'lock');
+      at(lock, SIDE / 2 - 18, -SIDE / 2 + 22);
+      lock.active = false;
+      this.sides.set(id, { glyph: b.getChildByName('glyph')!, lock });
       const dot = redDot(b, SIDE / 2 - 8, SIDE / 2 - 6, 28);
       dot.active = false;
       this.dots.set(id, dot);
@@ -80,7 +86,6 @@ export class HerdHomePage extends Page {
     side('signin', Screen.left + sx, 30);
     side('gift', Screen.left + sx, 30 - SIDE - 26);
     side('market', Screen.right - sx, 30);
-    side('dress', Screen.right - sx, 30 - SIDE - 26);
 
     // 开始键：底座的绿色主按钮，下面白字写关号。放在一个壳里呼吸（按钮自己按下时要缩放，两样动画不能抢同一个节点）
     const shell = box('play', root);
@@ -102,6 +107,8 @@ export class HerdHomePage extends Page {
       return;
     }
     jumped = true;
+    // 入口键的锁和红点；补发该有的饰品，有新饰品弹「新饰品」，今天没签到自动弹签到（pages/herdSide.ts）
+    void arriveHome(() => this.sideChanged());
     // 当前这一关要用的在后台备好（关卡、模型、整景读进来，牛的模型在池子里补够）：点「开始」当场进
     const level = App.save.data.level;
     void prepareLevel(level);
@@ -160,9 +167,21 @@ export class HerdHomePage extends Page {
     this.testKey.active = TestMode.isOn();
   }
 
-  /** 点了两边的入口键：功能接上了的开它的页面，没接的提示「敬请期待」 */
-  private openSide(_id: SideId): void {
-    ui.toast(tr('HERD_SOON'));
+  /** 入口弹窗里存档变了：金币、入口键的锁和红点跟着刷新 */
+  private sideChanged(): void {
+    if (!this.root?.isValid) return;
+    this.refresh();
+    // 道具、金币变了：下一关先备好（点「开始」当场进）
+    void prepareLevel(App.save.data.level);
+    void herdConfig().then((c) => {
+      if (!this.root?.isValid) return;
+      for (const [id, n] of this.sides) {
+        const st = sideState(c, id);
+        n.lock.active = !st.open;
+        opacity(n.glyph).opacity = st.open ? 255 : 120;
+        this.setDot(id, st.dot);
+      }
+    });
   }
 
   /** 入口键的红点：有东西可领时亮 */
@@ -180,18 +199,23 @@ export class HerdHomePage extends Page {
   }
 
   /**
-   * 测试模式的键（调试用，字直接写）：选一关，跳过去，或者让机器人从这关起代打。
+   * 测试模式的键（调试用，字直接写）：选一关，跳过去，或者让机器人从这关起代打；测试包再加「金币 +1000」（真存档）和难度调试页。
    * 关多了一关一个键摆不下（70 关时弹窗比屏幕还高、关闭键都出了屏幕），所以是加减着选关：-10 / -1 / +1 / +10。
    * 用临时存档（Save.sandbox，docs/10 第 9 节）：进度、金币只在内存里，回主页换回真存档
    */
   private async testPopup(): Promise<void> {
     const levels = (await herdConfig()).levels;
     const clamp = (k: number): number => Math.min(levels, Math.max(1, k));
-    const p = openPopup({ w: 620, h: 440, title: '测试' });
+    // 金币 +1000 只在能作弊的包（开发版、package.sh 打的测试包，docs/10 第 9 节）；难度调试页看 game.json 的 levelLab
+    const coins = App.platform.testCheats();
+    const labOn = lab.enabled;
+    const extra = coins || labOn ? 124 : 0;
+    const p = openPopup({ w: 620, h: 440 + extra, title: '测试' });
+    const dy = extra / 2;
     // 上次选到哪一关接着用；第一次从真存档打到的那一关起
     let n = clamp(this.testLevel || App.save.data.level);
     const label = text(p.body, '', 56);
-    at(label.node, 0, 112);
+    at(label.node, 0, 112 + dy);
     const show = (): void => {
       this.testLevel = n;
       label.string = `第 ${n} 关 / 共 ${levels} 关`;
@@ -202,7 +226,7 @@ export class HerdHomePage extends Page {
         n = clamp(n + d);
         show();
       } });
-      at(b.node, (i - 1.5) * 140, 2);
+      at(b.node, (i - 1.5) * 140, 2 + dy);
     });
     const start = (bot: boolean): void => {
       p.close();
@@ -210,8 +234,24 @@ export class HerdHomePage extends Page {
       App.flags.autoplay = bot;
       this.enter(n);
     };
-    at(button(p.body, { color: 'green', w: 270, h: 104, label: '跳到这一关', fontSize: 36, onTap: () => start(false) }).node, -143, -128);
-    at(button(p.body, { color: 'yellow', w: 270, h: 104, label: '机器人代打', fontSize: 36, onTap: () => start(true) }).node, 143, -128);
+    at(button(p.body, { color: 'green', w: 270, h: 104, label: '跳到这一关', fontSize: 36, onTap: () => start(false) }).node, -143, -128 + dy);
+    at(button(p.body, { color: 'yellow', w: 270, h: 104, label: '机器人代打', fontSize: 36, onTap: () => start(true) }).node, 143, -128 + dy);
+    const row = [
+      coins && { label: '金币 +1000', tap: (): void => {
+        App.save.data.coins += 1000;
+        App.save.write();
+        this.refresh();
+        ui.toast('+1000');
+      } },
+      labOn && { label: '难度调试', tap: (): void => {
+        p.close();
+        ui.go('lab');
+      } },
+    ].filter((x): x is { label: string; tap: () => void } => !!x);
+    row.forEach((r, i) => {
+      const x = row.length === 1 ? 0 : (i - 0.5) * 286;
+      at(button(p.body, { color: 'blue', w: 270, h: 96, label: r.label, fontSize: 34, onTap: r.tap }).node, x, -128 - dy);
+    });
     show();
   }
 }
