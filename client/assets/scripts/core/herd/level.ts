@@ -1,7 +1,7 @@
 // 关卡生成：按规模随机摆满，再用求解器验一遍「不用道具能清空」，清不完就改掉卡住的那几只再验。
 // 生成是离线做的（tools/level/gen.ts），结果写成关卡文件，带参考解；游戏里只读文件。
 import { Rng } from '../rng/rng';
-import { CALF, Cage, Dir, exitable, footprint, GameState, HerdLevel, inside, TAG, Unit } from './rules';
+import { CALF, Cage, Dir, DX, DY, exitable, footprint, GameState, held, HerdLevel, inside, TAG, Unit } from './rules';
 import { solve, SolveOptions, SOLVE_DEFAULT } from './solver';
 
 export interface GenParams {
@@ -22,10 +22,11 @@ export interface GenParams {
   fixed?: readonly number[];
   /**
    * 特殊的牛（都挑普通牛来挂）：lock 每把锁上的数（几把锁就几个数），rope 每头拴着的牛几圈绳子，scissors 几头背剪刀，
-   * bomb 每头背炸弹的经得起几次碰撞（参考游戏都是 3）。
-   * 绳子最多的那头的圈数不能比剪刀多（剪不完就解不开）
+   * bomb 每头背炸弹的经得起几次碰撞（参考游戏都是 3），home 几头拴在木桩上，timer 每个计时炸弹几秒。
+   * 绳子最多的那头的圈数不能比剪刀多（剪不完就解不开）。
+   * 计时炸弹不影响能不能清空，摆完验过以后才挂：挑挡路的不多的（先放走挡路的、每只按 TIMER_PACE 秒算来得及），开局就能走的不挑
    */
-  tags?: { lock?: readonly number[]; rope?: readonly number[]; scissors?: number; bomb?: readonly number[] };
+  tags?: { lock?: readonly number[]; rope?: readonly number[]; scissors?: number; bomb?: readonly number[]; home?: number; timer?: readonly number[] };
   /** 笼子（5×5，位置随机、互不重叠）：n 还要放走几只才开，look 长相（0 木头围栏、1 灌木围栏） */
   cages?: readonly { n: number; look?: number }[];
   /** 各花色的比重 */
@@ -231,6 +232,7 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
   for (const n of p.tags?.rope ?? []) tags.push([TAG.ROPE, n]);
   for (let k = 0; k < (p.tags?.scissors ?? 0); k++) tags.push([TAG.SCISSORS, 0]);
   for (const n of p.tags?.bomb ?? []) tags.push([TAG.BOMB, n]);
+  for (let k = 0; k < (p.tags?.home ?? 0); k++) tags.push([TAG.HOME, 0]);
   const plain = lay.units.filter((u) => u.kind === 0);
   if (plain.length < tags.length) return null;
   rng.shuffle(plain);
@@ -245,10 +247,11 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
     let fix = exitable(start).filter((k) => lv.units[k].kind === CALF);
     if (fix.length === 0) {
       const sol = solve(start, opt);
-      if (sol.left === 0) {
+      if (sol.left === 0 && timers(lv, p.tags?.timer ?? [], start, rng)) {
         lv.solution = sol.steps;
         return lv;
       }
+      if (sol.left === 0) return null;
       fix = sol.stuck;
     }
     const i = rng.pick(fix);
@@ -263,6 +266,68 @@ export function generate(p: GenParams, id: number, seed: number, opt: SolveOptio
     if (lay.units.length < p.count) return null;
   }
   return null;
+}
+
+/** 计时炸弹给玩家留的：先放走挡路的每一只算几秒（挡路的 n 只，挂的秒数至少 (n + 1) × 这么多） */
+export const TIMER_PACE = 3;
+
+/**
+ * 挡在第 i 只出路上的（连挡着挡路的那些也算进来，一直追下去）：玩家想尽快放它走，至少要先放走这些。
+ * 路上有关着的笼子、锁着拴着的、拴在木桩上的，返回 null（快不了，不挑它挂计时炸弹）
+ */
+export function blockers(s: GameState, i: number, cap = 40): Set<number> | null {
+  const out = new Set<number>();
+  const todo = [i];
+  while (todo.length) {
+    const k = todo.pop()!;
+    const u = s.units[k]!;
+    const dx = DX[u.dir];
+    const dy = DY[u.dir];
+    const cells: number[] = [];
+    if (dx !== 0) {
+      for (let x = dx > 0 ? u.x + u.w : u.x - 1; x >= 0 && x < s.w; x += dx) for (let y = u.y; y < u.y + u.h; y++) cells.push(y * s.w + x);
+    } else {
+      for (let y = dy > 0 ? u.y + u.h : u.y - 1; y >= 0 && y < s.h; y += dy) for (let x = u.x; x < u.x + u.w; x++) cells.push(y * s.w + x);
+    }
+    for (const c of cells) {
+      const v = s.grid[c];
+      if (v === 0) continue;
+      if (v > s.units.length) return null;
+      const j = v - 1;
+      if (j === i || out.has(j)) continue;
+      const b = s.units[j]!;
+      if (held(b) || b.tag === TAG.HOME) return null;
+      out.add(j);
+      if (out.size > cap) return null;
+      if (b.kind !== CALF) todo.push(j);
+    }
+  }
+  return out;
+}
+
+/**
+ * 挂计时炸弹：挑开局走不了、挡路的不多（放得走）、没挂别的普通牛。挑不出来返回 false（这一份候选不要）
+ */
+function timers(lv: HerdLevel, secs: readonly number[], start: GameState, rng: Rng): boolean {
+  if (secs.length === 0) return true;
+  const open = new Set(exitable(start));
+  // 几个计时炸弹一起走秒：秒数短的先挑，后挑的要连前面的（和它们挡路的）一起放得完
+  const need = new Set<number>();
+  for (const sec of [...secs].sort((a, b) => a - b)) {
+    const pick: [number, Set<number>][] = [];
+    lv.units.forEach((u, i) => {
+      if (need.has(i) || open.has(i) || u.kind !== 0 || u.tag || start.units[i]?.cage !== undefined) return;
+      const b = blockers(start, i);
+      if (!b || b.size < 2) return;
+      const all = new Set([...need, ...b, i]);
+      if (all.size * TIMER_PACE <= sec) pick.push([i, all]);
+    });
+    if (pick.length === 0) return false;
+    const [i, all] = rng.pick(pick);
+    for (const k of all) need.add(k);
+    Object.assign(lv.units[i], { tag: TAG.TIMER, n: sec });
+  }
+  return true;
 }
 
 /** 量一关：开局能走几只、参考解撞几次、不撞会剩几只 */

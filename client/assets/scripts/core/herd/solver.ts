@@ -257,7 +257,8 @@ function unstick(q: Lean, opt: SolveOptions): { taps: number[]; state: Lean } | 
     const cur = nodes[head];
     if (cur.depth >= opt.depth) continue;
     for (let i = 0; i < q.n; i++) {
-      if (!cur.state.tappable(i)) continue;
+      // 拴在木桩上的撞完被拉回原地，撞它没用
+      if (!cur.state.tappable(i) || q.tag[i] === TAG.HOME) continue;
       const r = cur.state.reach(i);
       if (r <= 0) continue;
       const hit = cur.state.hit;
@@ -310,9 +311,10 @@ export function solve(s: GameState, opt: SolveOptions = SOLVE_DEFAULT): Solution
   return { steps, bumps, left: q.left, stuck };
 }
 
-/** 提示：下一步该点谁。能出去的先点；都出不去就给一步有用的碰撞；没招返回 -1 */
+/** 提示：下一步该点谁。能出去的先点（背计时炸弹的最先）；都出不去就给一步有用的碰撞；没招返回 -1 */
 export function hint(s: GameState, opt: SolveOptions = SOLVE_DEFAULT): number {
   const q = Lean.from(s);
+  for (let i = 0; i < q.n; i++) if (q.tag[i] === TAG.TIMER && q.tappable(i) && q.reach(i) === -1) return i;
   for (let i = 0; i < q.n; i++) if (q.tappable(i) && q.reach(i) === -1) return i;
   const way = unstick(q, opt);
   return way ? way.taps[0] : -1;

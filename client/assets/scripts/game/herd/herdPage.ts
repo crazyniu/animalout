@@ -7,7 +7,7 @@ import { comboCoins, comboNext } from '../../core/herd/combo';
 import { HerdConfig, levelFile, milestoneProgress } from '../../core/herd/config';
 import { decode, LevelFile } from '../../core/herd/level';
 import { newcomer, Newcomer } from '../../core/herd/intro';
-import { exitable, GameEvent, GameState, HerdLevel, revive, Status, tap, useFlip, useRemove, useShuffle } from '../../core/herd/rules';
+import { elapse, exitable, GameEvent, GameState, HerdLevel, revive, Status, TAG, tap, useFlip, useRemove, useShuffle } from '../../core/herd/rules';
 import { hint } from '../../core/herd/solver';
 import * as Meta from '../../core/meta/meta';
 import { spendCoins, spendTool } from '../../core/meta/wallet';
@@ -379,6 +379,12 @@ export class HerdPage extends Page {
     ambienceTick(1);
     if (this.busy) return;
     this.seconds++;
+    // 计时炸弹走秒（第一下动了才走；暂停、弹窗、结算、点了道具在挑牛的时候不走）。只换数字，炸了照炸弹的输法
+    const timer = this.mode ? [] : elapse(this.s, 1);
+    if (timer.length && this.world) {
+      const dur = this.world.play(timer);
+      if (this.s.status === Status.LOST) this.blowUp(dur);
+    }
     // 场上隔 6–10 秒有牛叫一声
     if (--this.mooIn <= 0) {
       const [lo, hi] = this.cfg.mooEvery;
@@ -588,10 +594,7 @@ export class HerdPage extends Page {
       const shut = this.world.closeDoors(dur);
       fx.delay(this.stage!, dur + shut + 0.35, () => run === this.run && this.win());
     } else if (this.s.status === Status.LOST) {
-      // 炸弹炸了（docs/01 第 1 节「炸弹」）：等炸完，出复活窗 / 失败窗
-      this.say(null);
-      this.clearGuide();
-      fx.delay(this.stage!, dur + 0.5, () => run === this.run && this.s.status === Status.LOST && this.lose());
+      this.blowUp(dur);
     } else if (this.s.status === Status.STUCK) {
       // 没有能动的了：等动画停了，手指指道具（参考游戏 GameUI.ShowPropAutoPanel）
       fx.delay(this.stage!, dur + 0.3, () => run === this.run && this.s.status === Status.STUCK && !this.mode && this.showStuck());
@@ -832,6 +835,14 @@ export class HerdPage extends Page {
     for (const [, key] of this.keys) key.node.active = on;
   }
 
+  /** 炸弹炸了（docs/01 第 1 节「炸弹」）：等炸完，出复活窗 / 失败窗 */
+  private blowUp(dur: number): void {
+    const run = this.run;
+    this.say(null);
+    this.clearGuide();
+    fx.delay(this.stage!, dur + 0.5, () => run === this.run && this.s.status === Status.LOST && this.lose());
+  }
+
   /**
    * 输了（炸弹炸了）：每关能看一次广告复活，炸了的炸弹补回开局的数接着玩；不复活、没有广告就是失败窗：重试 / 回主页。
    * 出圈玩法没有生命，输了不扣命。机器人代打不该碰上（求解器绕开炸弹），碰上了就重打这一关
@@ -844,8 +855,10 @@ export class HerdPage extends Page {
     }
     this.paused = true;
     if (!this.revived && offerAd('rv_revive')) {
+      // 计时炸弹炸的：说时间回满；背炸弹的炸的：说炸弹补满
+      const timer = this.s.units.some((u) => u?.tag === TAG.TIMER && u.n === 0);
       revivePopup({
-        line: tr('REVIVE_BOMB'),
+        line: tr(timer ? 'REVIVE_TIMER' : 'REVIVE_BOMB'),
         onRevive: () => {
           this.revived = true;
           this.paused = false;
